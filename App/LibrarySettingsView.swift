@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import SwiftUI
 
-/// Settings → Library: retention (PRD §6, Q8) and the learned "Not a person" boxes (Layer 7).
+/// Settings → Snapshots: retention (PRD §6, Q8) and the learned "Not a person" boxes (Layer 7).
 struct LibrarySettingsView: View {
     @Environment(AppModel.self) private var model
 
@@ -9,6 +9,7 @@ struct LibrarySettingsView: View {
         let lib = model.library
         let s = lib.settings
         Form {
+            SnapshotsSummarySection()
             Section {
                 Toggle(isOn: Binding(get: { s.keepDaysEnabled }, set: { v in lib.updateSettings { $0.keepDaysEnabled = v } })) {
                     Stepper(value: Binding(get: { s.keepDays }, set: { v in lib.updateSettings { $0.keepDays = v } }),

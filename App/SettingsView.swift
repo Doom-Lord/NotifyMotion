@@ -2,29 +2,70 @@
 import ServiceManagement
 import SwiftUI
 
-struct SettingsView: View {
-    var body: some View {
-        TabView {
-            Tab("General", systemImage: "gearshape") {
-                GeneralSettingsView()
-            }
-            Tab("Camera", systemImage: "video") {
-                CameraSettingsView()
-            }
-            Tab("Sounds", systemImage: "speaker.wave.2") {
-                SoundSettingsView()
-            }
-            Tab("Tapo Hub", systemImage: "light.beacon.max") {
-                TapoSettingsView()
-            }
-            Tab("Library", systemImage: "photo.on.rectangle") {
-                LibrarySettingsView()
-            }
-            Tab("Advanced", systemImage: "slider.horizontal.3") {
-                FilterSettingsView()
-            }
+/// Settings → one page per category in a sidebar (System Settings / SecuritySpy style).
+enum SettingsPane: String, CaseIterable, Identifiable {
+    case general, camera, detection, sounds, tapo, snapshots, advanced
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .general: "General"
+        case .camera: "Camera"
+        case .detection: "Detection"
+        case .sounds: "Sounds"
+        case .tapo: "Tapo Hub"
+        case .snapshots: "Snapshots"
+        case .advanced: "Advanced"
         }
-        .frame(width: 620, height: 560)
+    }
+
+    var icon: String {
+        switch self {
+        case .general: "gearshape"
+        case .camera: "video"
+        case .detection: "person.fill.viewfinder"
+        case .sounds: "speaker.wave.2"
+        case .tapo: "light.beacon.max"
+        case .snapshots: "photo.on.rectangle"
+        case .advanced: "slider.horizontal.3"
+        }
+    }
+}
+
+struct SettingsView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        NavigationSplitView {
+            List(SettingsPane.allCases, selection: Binding(get: { model.settingsPane }, set: { if let p = $0 { model.settingsPane = p } })) { pane in
+                Label(pane.title, systemImage: pane.icon).tag(pane)
+            }
+            .navigationSplitViewColumnWidth(min: 170, ideal: 180, max: 220)
+            .toolbar(removing: .sidebarToggle)
+        } detail: {
+            page(model.settingsPane)
+                .navigationTitle(model.settingsPane.title)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .frame(minWidth: 760, idealWidth: 820, minHeight: 520, idealHeight: 620)
+        .environment(model.camera)
+        .environment(model.detection)
+        .environment(model.sound)
+        .environment(model.zoneEditor)
+    }
+
+    @ViewBuilder private func page(_ pane: SettingsPane) -> some View {
+        switch pane {
+        case .general: GeneralSettingsView()
+        case .camera: CameraSettingsView()
+        case .detection: DetectionSettingsView()
+        case .sounds: SoundSettingsView()
+        case .tapo: TapoSettingsView()
+        case .snapshots: LibrarySettingsView()
+        case .advanced: FilterSettingsView()
+        }
     }
 }
 
@@ -39,46 +80,61 @@ private struct CameraSettingsView: View {
         let camera = model.camera
         Form {
             Section {
-                TextField("Main stream URL", text: $mainURL, prompt: Text(RTSPURL.defaultMain))
-                    .autocorrectionDisabled()
-                TextField("Detect stream URL", text: $detectURL, prompt: Text("automatic (…/102 if the camera has it)"))
-                    .autocorrectionDisabled()
-                Toggle("Use sub-stream for detection", isOn: Binding(
-                    get: { camera.settings.rtsp.useSubStreamForDetection },
-                    set: { camera.setUseSubStream($0) }
-                ))
-            } header: {
-                Text("IP camera (RTSP over TCP)")
-            } footer: {
-                Text("Don't put the username or password in these URLs: NotifyMotion asks for them in the login sheet and keeps them in memory (and in the Keychain if you tick Remember there). If you paste a URL with a login, the login is removed before the URL is saved.")
-                    .foregroundStyle(.secondary)
+                Picker("Source", selection: Binding(
+                    get: { camera.settings.source },
+                    set: { $0 == .rtsp ? camera.useIPCamera() : camera.useWebcam() }
+                )) {
+                    Text("IP camera").tag(AppSettings.SourceKind.rtsp)
+                    Text("Webcam").tag(AppSettings.SourceKind.webcam)
+                }
+                .pickerStyle(.segmented)
             }
-            if camera.settings.rtsp.rememberLogin {
+            if camera.settings.source == .webcam {
+                Section("Webcam") { WebcamSection() }
+            } else {
+                IPCameraStatusSection()
                 Section {
-                    HStack {
-                        Text("The camera login is saved in the Keychain.")
-                        Spacer()
-                        Button("Forget Saved Login", role: .destructive) { camera.forgetRememberedLogin() }
-                    }
+                    TextField("Main stream URL", text: $mainURL, prompt: Text(RTSPURL.defaultMain))
+                        .autocorrectionDisabled()
+                    TextField("Detect stream URL", text: $detectURL, prompt: Text("automatic (…/102 if the camera has it)"))
+                        .autocorrectionDisabled()
+                    Toggle("Use sub-stream for detection", isOn: Binding(
+                        get: { camera.settings.rtsp.useSubStreamForDetection },
+                        set: { camera.setUseSubStream($0) }
+                    ))
+                } header: {
+                    Text("IP camera (RTSP over TCP)")
                 } footer: {
-                    Text("Forgetting it keeps this session connected; the login sheet asks again at the next launch.")
+                    Text("Don't put the username or password in these URLs: NotifyMotion asks for them in the login sheet and keeps them in memory (and in the Keychain if you tick Remember there). If you paste a URL with a login, the login is removed before the URL is saved.")
                         .foregroundStyle(.secondary)
                 }
-            }
-            HStack {
-                if let error { Text(error).foregroundStyle(.red).font(.callout) }
-                else if saved { Text("Saved.").foregroundStyle(.secondary).font(.callout) }
-                Spacer()
-                Button("Apply") {
-                    do {
-                        try camera.applyStreamURLs(main: mainURL, detect: detectURL)
-                        mainURL = camera.settings.rtsp.url
-                        detectURL = camera.settings.rtsp.detectStreamURL ?? ""
-                        error = nil
-                        saved = true
-                    } catch let e {
-                        error = e.localizedDescription
-                        saved = false
+                if camera.settings.rtsp.rememberLogin {
+                    Section {
+                        HStack {
+                            Text("The camera login is saved in the Keychain.")
+                            Spacer()
+                            Button("Forget Saved Login", role: .destructive) { camera.forgetRememberedLogin() }
+                        }
+                    } footer: {
+                        Text("Forgetting it keeps this session connected; the login sheet asks again at the next launch.")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                HStack {
+                    if let error { Text(error).foregroundStyle(.red).font(.callout) }
+                    else if saved { Text("Saved.").foregroundStyle(.secondary).font(.callout) }
+                    Spacer()
+                    Button("Apply") {
+                        do {
+                            try camera.applyStreamURLs(main: mainURL, detect: detectURL)
+                            mainURL = camera.settings.rtsp.url
+                            detectURL = camera.settings.rtsp.detectStreamURL ?? ""
+                            error = nil
+                            saved = true
+                        } catch let e {
+                            error = e.localizedDescription
+                            saved = false
+                        }
                     }
                 }
             }

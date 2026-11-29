@@ -1,40 +1,49 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import SwiftUI
 
-/// Settings → Advanced: a Sensitivity preset, and behind "Show all settings" every pigeon-defence
-/// knob from DETECTION_AND_PIGEONS.md. Zones can override a few of them (side panel → zone → Rules).
+/// The Sensitivity preset (Settings → Detection). A preset rewrites the knobs in Settings → Advanced.
+struct SensitivitySection: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let d = model.detection
+        let f = d.filters
+        Section("Sensitivity") {
+            Picker("Detection", selection: Binding<FilterSettings.Sensitivity?>(
+                get: { f.sensitivity },
+                set: { p in if let p { d.updateFilters { $0 = $0.applying(p) } } })) {
+                ForEach(FilterSettings.Sensitivity.allCases) { Text($0.label).tag(Optional($0)) }
+                if f.sensitivity == nil { Text("Custom").tag(FilterSettings.Sensitivity?.none) }
+            }
+            .pickerStyle(.segmented)
+            Text(f.sensitivity?.summary ?? "Changed by hand in Advanced. Pick a preset to reset those knobs (zones, masks, cooldown and learned boxes stay).")
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Settings → Advanced: every pigeon-defence knob from DETECTION_AND_PIGEONS.md. Zones can
+/// override a few of them (zone → Rules).
 struct FilterSettingsView: View {
     @Environment(AppModel.self) private var model
-    @State private var showAll = false
 
     var body: some View {
         let d = model.detection
         let f = d.filters
         Form {
-            Section("Sensitivity") {
-                Picker("Detection", selection: Binding<FilterSettings.Sensitivity?>(
-                    get: { f.sensitivity },
-                    set: { p in if let p { d.updateFilters { $0 = $0.applying(p) } } })) {
-                    ForEach(FilterSettings.Sensitivity.allCases) { Text($0.label).tag(Optional($0)) }
-                    if f.sensitivity == nil { Text("Custom").tag(FilterSettings.Sensitivity?.none) }
-                }
-                .pickerStyle(.segmented)
-                Text(f.sensitivity?.summary ?? "Changed by hand below. Pick a preset to reset these knobs (zones, masks, cooldown and learned boxes stay).")
+            Section {
+                LabeledContent("Sensitivity preset", value: f.sensitivity?.label ?? "Custom")
+            } footer: {
+                Text("A sound only plays when every layer below agrees; the debug overlay (Settings → Detection) shows which layer rejected each grey box. Changing anything here makes the preset Custom.")
                     .foregroundStyle(.secondary)
-                Toggle("Show all settings", isOn: $showAll)
             }
-            if showAll { allSettings(d, f) }
-            ModelInfoSection()
+            allSettings(d, f)
         }
         .formStyle(.grouped)
     }
 
     @ViewBuilder
     private func allSettings(_ d: DetectionController, _ f: FilterSettings) -> some View {
-        Section {
-            Text("A sound only plays when every layer agrees. Turn on the debug overlay to see which layer rejected each grey box.")
-                .foregroundStyle(.secondary)
-        }
         Section("Confidence (Layer 3)") {
             row("Per-frame minimum score", f.minScore, \.minScore, 0.25...0.95, 0.05, pct,
                 help: "Person boxes below this are dropped before tracking.")
@@ -81,7 +90,7 @@ struct FilterSettingsView: View {
                         .disabled(model.camera.settings.falsePositives.isEmpty)
                 }
             }
-            .help("“Not a person” on a snapshot adds a box here; Settings → Library lists them.")
+            .help("“Not a person” on a snapshot adds a box here; Settings → Snapshots lists them.")
         }
         Section("Cooldown (Layer 8)") {
             row("Cooldown after a trigger", f.cooldownSeconds, \.cooldownSeconds, 0...600, 5, { "\(Int($0)) s" })

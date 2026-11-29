@@ -281,6 +281,7 @@ struct SoundSettingsView: View {
     var body: some View {
         let sound = model.sound
         Form {
+            SoundSection()
             Section {
                 Stepper(value: Binding(get: { sound.settings.loopMaxSeconds }, set: { sound.setLoopMax($0) }),
                         in: SoundSettings.loopMaxRange, step: 30) {

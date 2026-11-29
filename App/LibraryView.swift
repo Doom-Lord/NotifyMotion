@@ -234,7 +234,7 @@ struct LibraryView: View {
             if !selection.isEmpty { Text("\(selection.count) selected") }
             if library.saving > 0 { ProgressView().controlSize(.small); Text("saving \(library.saving)…") }
             Spacer()
-            Text("Keeps \(library.policyLabel)").help("Change in Settings → Library")
+            Text("Keeps \(library.policyLabel)").help("Change in Settings → Snapshots")
         }
         .font(.caption)
         .foregroundStyle(.secondary)
@@ -424,7 +424,7 @@ struct NotAPersonButton: View {
             if snapshot.notPerson {
                 Button { model.library.setNotPerson(snapshot, false) } label: { Label("Marked “Not a person”: Undo", systemImage: "arrow.uturn.backward") }
                     .keyboardShortcut(shortcut ? KeyboardShortcut("n", modifiers: [.command, .shift]) : nil)
-                Text("A still box at this spot is ignored from now on (Settings → Library lists these).")
+                Text("A still box at this spot is ignored from now on (Settings → Snapshots lists these).")
                     .font(.caption).foregroundStyle(.secondary)
             } else {
                 Button { model.library.setNotPerson(snapshot, true) } label: { Label("Not a Person", systemImage: "person.slash") }

@@ -14,6 +14,8 @@ final class AppModel {
     }
 
     private(set) var modelStatus: ModelStatus = .notLoaded
+    /// Page shown in the Settings window (set before `openSettings()` to jump to one).
+    var settingsPane: SettingsPane = .general
     let camera: CameraController
     let detection: DetectionController
     let sound: SoundController
