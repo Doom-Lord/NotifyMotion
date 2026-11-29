@@ -3,11 +3,59 @@
 > Claude updates this file at the end of every session. Newest entry on top.
 
 ## Current status
-- Phase: **1 — done** (2026-11-29). Next: **Phase 2 — Person detection & overlay**
+- Phase: **2 — done** (2026-11-29). Next: **Phase 3 — Zones, tracker, pigeon defence**
 - GitHub repo: https://github.com/Doom-Lord/NotifyMotion (public, GPL-3.0-or-later)
-- Last working build: Phase 1 on `main`, CI green (47 tests locally; RTSP integration + C922 hardware tests skip in CI). Before: Phase 0 on `main`, Xcode 27.2 / macOS 27.2 (Mac mini M4), CI green on `macos-latest` (Xcode 26.6 / macOS 26.7: 7/7 tests, the runner has no ANE so the log shows devices=GPU,CPU)
+- Last working build: Phase 2 on `main` (70 tests locally; RTSP integration + C922 hardware tests skip in CI). Phase 1: CI green. Phase 0: Xcode 27.2 / macOS 27.2 (Mac mini M4), CI on `macos-latest` (Xcode 26.6 / macOS 26.7, no ANE on the runner so it logs devices=GPU,CPU)
 
 ## Phase log
+
+### Phase 2 — Person detection & overlay (2026-11-29)
+Done:
+- **Letterbox** (`Sources/Detection/Letterbox.swift`): `LetterboxGeometry` = YOLOv9's letterbox exactly (round half to even, pad = round(d/2 − 0.1), colour 114), optional crop rect, maps model-input boxes back to normalised full-frame coords. `Letterboxer` (vImage): NV12 → crop → scale Y + CbCr planes → YCbCr→BGRA (BT.601/709 from the attachment, video/full range from the format) straight into the padded region of a pooled IOSurface 640×640 BGRA buffer; odd sizes go through a scratch buffer; BGRA input path for tests. Scratch/temp buffers reused.
+- **YOLOPostprocess**: FP16 output (strided rows) → Float (vImage, one thread) → class max (`vDSP_vmax`) → argmax (`vDSP_maxvi`), keep if best class ∈ {person, bird} and ≥ 0.25 → class-wise greedy NMS 0.45 (max 300) → normalised boxes. `Detection` / `DetectionResult` carry what Phase 3 needs (class, score, normalised rect, feet point, frame size, arrival time, timings).
+- **ModelRunner.detect(_:crop:)**: actor on its own serial dispatch queue (sync Core ML call blocks that queue, not a cooperative thread; no re-entry mid-frame; a concurrent call gets `.busy`), output written into a reused IOSurface FP16 `MLMultiArray`.
+- **DetectionPipeline** (actor): reads `detectHub.frames()` (1-frame buffer = drop when busy), `DetectThrottle` (target 5 fps, 2–15, steady cadence, no burst after a stall), skips frames > 1 s old, EMA stats (pre/model/post ms, frame→boxes latency, fps, skipped, errors), first-detection + once-a-minute summary log lines. `DetectionController` (main actor) follows the detect hub when the sub-stream starts/stops (`CameraController.onDetectHubChange`).
+- **Overlay**: `person 87%` boxes in green over the aspect-fit preview, drawn with reused Core Animation layers fed directly at ≤ 10 Hz (not SwiftUI state, see Decisions). **Debug overlay** toggle: birds (cyan, dashed), persons < 50 % (grey, "low score"), HUD with fps / pre · model · post ms / latency / counts / skipped / errors (1 Hz). Side panel "Detection": detect-rate stepper, debug toggle, "Seeing N people". Status bar: `detecting 5.0 fps · 12 ms`. Boxes vanish 1.5 s after the last result.
+- **Settings**: `detection.fps` (clamped 2–15) and `detection.showDebugOverlay`, tolerant decoding (Phase 1 files load).
+- Preview: per-frame `CMVideoFormatDescriptionMatchesImageBuffer` (reads IOSurface attachments through the kernel) replaced by a size/format check + full check every 30 frames.
+- **Tools**: `tools/bench_model/` (Core ML wall p50/p95 + CPU ms per inference via `getrusage`, every compute-unit option, optional pacing). `make_stream.swift` takes an optional photo (slow pan) so the test server streams people + pigeons.
+- Tests: 70 (+23): letterbox geometry vs the fixture params + camera sizes + rounding + crop mapping; postprocess on the rebuilt fixture tensor; FP16 vs Float path with padded strides; NMS; argmax; letterbox pixels (BGRA, NV12 at 1920×1080 / 640×360 / odd 1001×333, crop snapping, bad format); end to end JPEG → model → detections (BGRA and NV12); busy guard; throttle; EMA; overlay geometry/labels; detection settings.
+
+Swift vs Python fixtures (`expected_coreml`):
+| Test | Result |
+|---|---|
+| Raw fixture tensor → Swift postprocess (all 3 images) | same count, all matched, box Δ ≤ 1 px, score Δ ≤ 0.01 (exact in practice) |
+| JPEG → vImage → Core ML (CPU) → postprocess, BGRA | people_pigeons 23/23 matched, confident (≥ 0.5) box Δ ≤ 2.25 px; +2 extra birds at 0.26–0.27. Portrait: 1/2 (missed person 0.32). Pigeon: 1/1, 0.75 px |
+| Same, via NV12 (4:2:0) | people_pigeons 23/23, confident Δ ≤ 2.0 px, +5 extra birds 0.25–0.28. Portrait 2/2, 0.25 px. Pigeon 1/1, 1.25 px |
+Differences are only in low-score boxes (ImageIO + vImage Lanczos vs OpenCV libjpeg + bilinear).
+
+Benchmark (`tools/bench_model/run.sh`, Mac mini M4, macOS 27.2, 640 = bundled, 320 = `convert.py --imgsz 320` in work/, not bundled):
+| Model | Units | Paced 5 fps: p50 / p95 ms | CPU ms/inference | Back to back p50 ms (CPU ms) |
+|---|---|---|---|---|
+| yolov9-s 640 | all (= ANE) | 9.7 / 11.4 | 4.7 | 3.0 (1.1) |
+| yolov9-s 640 | cpuAndNeuralEngine | 9.6 / 11.4 | 4.7 | 3.0 (1.1) |
+| yolov9-s 640 | cpuAndGPU | 23.8 / 25.7 | 17.0 | 11.0 (5.5) |
+| yolov9-s 640 | cpuOnly | 45.4 / 54.0 | 61.7 | 24.4 (33.9) |
+| yolov9-s 320 | all (= ANE) | 4.9 / 5.7 | 1.8 | 1.5 (0.4) |
+| yolov9-s 320 | cpuAndGPU | 13.4 / 16.1 | 14.2 | 6.7 (3.6) |
+| yolov9-s 320 | cpuOnly | 26.3 / 29.0 | 27.8 | 8.2 (10.0) |
+Paced calls cost more than back-to-back ones (the ANE/CPU wake up for every call), so the paced column is the one that matches the app.
+
+App CPU (% of one core, `ps` CPU-time delta over 60 s; ±2 points noise from other camera software on this Mac):
+| Setup | Build | 5 detect fps |
+|---|---|---|
+| Test server 1920×1080 main + 640×360 sub, 10 people + pigeons | optimised (-O) | 13–16 % (2 fps ≈ 10 %, 15 fps ≈ 22 %) |
+| same | Debug (-Onone) | 17.7 % (was 22.8 % before the fixes below) |
+| C922 webcam 1920×1080 (detects on 1080p) | optimised | 11.8 % (4.9 fps, person in 286/286 frames, max 0.96) |
+| Real camera (H.265 1920×1080 main + 640×360 sub) | Debug | 11.8 % |
+Latency frame arrival → boxes: 12–13 ms (pre 0.3–2.7 / model ~10 / post 0.8–1.3 ms).
+
+Acceptance check:
+- [x] **Person boxes with % track the user on the webcam**: C922 → `person 95%` box following the owner (window capture), debug HUD 5.0 fps / 13 ms; log `person in 286 (max 0.96)` of 286 frames.
+- [x] **…and on the camera**: real camera, owner logged in and walked through the view: live after 2.44 s, sub-stream 640×360 used for detection, log `person in 180 (max 0.93)` of 300 frames that minute, then 50 as they left; 0 errors. Also on the test server (people photo): 10 people boxed on the 1080p preview from 640×360 sub-stream detections (window capture).
+- [x] **≥ 5 detect fps with < 25 % CPU on Apple silicon**: 5.0 fps at 11.8–16 % (table above), Debug build ≤ 17.7 %.
+- [x] **Tests pass**: 70/70 (`xcodebuild test`), Release build OK.
+- Also: 0 unredacted `user:pass@` in 75 min of info+debug logs after the real login (only `admin:***@`, `testuser:***@`).
 
 ### Phase 1 — Video sources & live preview (2026-11-29)
 Done:
@@ -57,6 +105,12 @@ Reference results (Core ML FP16 vs PyTorch FP32, same detections on all 3 images
 | pigeon_only (1280×960) | 1 bird (0.96) | 0.4 px | 0.001 |
 
 ## Decisions made (and why)
+- **Model input 640 with `.all` (Neural Engine); 320 not bundled; yolov9-t not needed** (Phase 2 benchmark): 640 costs 4.7 ms CPU per inference (≈ 2.4 % of a core at 5 fps). 320 would save ~3 ms CPU per inference but halves the pixels on small, far people, which is exactly what person-vs-pigeon separation needs, and would add 14 MB. The 320 conversion works (`convert.py --imgsz 320`, output `[1,84,2100]`) if a slower Mac ever needs it.
+- **Overlay drawn with Core Animation layers fed directly, not SwiftUI state**: profiling showed each result invalidating SwiftUI views made AppKit re-layout the window (side-panel Form included), ~10 ms main-thread CPU per update, more than the inference. Now SwiftUI only sees counts (on change) and stats (1 Hz).
+- **Postprocess in vImage/vDSP, not hand-written SIMD**: a `SIMD16<Float16>` max loop was 0.1 ms with -O but ~20 ms per frame in -Onone Debug builds, which the owner runs. Library code is fast in both (Debug 1.3 ms, -O 0.8 ms). Same reason for a `while` loop instead of `for a in 0..<n` (Range iteration is generic calls at -Onone).
+- **ModelRunner runs on its own serial dispatch queue** (custom actor executor) and calls the synchronous Core ML `prediction`: the async variant needed sending a non-Sendable `MLModel` out of the actor (Swift 6 error), and a blocking call on a cooperative thread would stall other tasks.
+- **Postprocess keeps everything ≥ 0.25** (fixture rule); the overlay shows persons ≥ 0.50 (= Layer 3 `minScore`), lower ones only in the debug overlay. Phase 3 filters properly.
+- **No box interpolation**: boxes update at the detect rate (5 Hz) and may trail a walking person by up to 200 ms. Fine for this phase; the Phase 3 tracker could smooth.
 - **FFmpeg statically linked** (2026-11-29, asked the owner): the hardened ad-hoc Release build refused the embedded FFmpeg dylibs ("mapping process and mapped file (non-platform) have different Team IDs"; this Mac has no signing identity). Alternatives were `cs.disable-library-validation` or no hardened runtime. Static keeps library validation; LGPL §6 relinking is covered by the public GPL source + `build.sh` (Vendor/FFmpeg/README.md). LICENSING.md updated.
 - **RTSP over TCP only, UDP option dropped**: in the sandbox FFmpeg's RTP `bind()` fails ("Operation not permitted") without `network.server`, which PERMISSIONS_AND_PRIVACY.md excludes. TCP is the PRD default anyway. PRD/ARCHITECTURE note it.
 - **Wrong password → login sheet at once** when the credentials never worked in this session (instead of 3 retries): Hikvision cameras lock accounts after a few bad logins. A session that was already working gets the PRD's 3 tries (camera rebooting).
@@ -78,13 +132,18 @@ Reference results (Core ML FP16 vs PyTorch FP32, same detections on all 3 images
 - Defaults used for unanswered questions: Q5 (menu bar), Q6 (output device), Q7 (credentials), Q8 (retention), Q11 (arming), Q12 (no Developer ID → ad-hoc signing). They matter in later phases.
 
 ## Known issues / tech debt
+- **Core ML converts the BGRA input to planar float on the CPU** (`vConvert_ARGB8888toPlanarF`, ~2 ms CPU per inference, the largest remaining detection cost) and runs a small part of the graph on CPU (BNNS). Avoiding it needs a re-converted model (e.g. FP16 multi-array input). Not worth it at 5 fps (see backlog).
+- **ROI crop vs the sub-stream**: detection runs on the 640×360 sub-stream when it exists, so a zone crop (min 640 px) gains nothing there. For small far people Phase 3's ROI crop / second look needs main-stream (1920×1080) frames. `ModelRunner.detect(_:crop:)` already supports crops.
+- Webcam C922 at 1920×1080 costs pre 2.6 ms (scaling 1080p planes); still the "C922 delivers 1080p" item below.
+- App CPU before detection isn't isolated: Phase 1 measured 2.4 % (720p + sub, Debug, by a different method); Phase 2 measured 8 % on the 720p synthetic stream at 2 detect fps. The Release build's CPU wasn't measured directly (it needs the login sheet); the -O build stands in for it.
+- A test server left over from an earlier session can still hold port 8554; start a second one with `--port 8574 --control-port 8575`.
 - Debug builds aren't hardened-runtime signed (see Decisions). FFmpeg is now static, so nothing is embedded; Release is checked (5 entitlements, `runtime` flag, only system dylibs).
 - C922 delivers **1920×1080** frames although the session preset is 1280×720 (log `webcam live: 1920x1080`). Harmless for the preview; Phase 2 letterboxing handles any size. If CPU matters, pick the 720p `activeFormat` explicitly.
 - Snapshots must come from the main stream "nearest in time" (PRD §2.1) — `FrameHub` keeps only the latest frame; Phase 5 needs a short main-stream ring buffer.
 - Camera permission (TCC) for ad-hoc builds is tied to the code signature, so a rebuilt app may ask again.
 - Each sub-stream probe opens one extra RTSP session for ≤ 5 s.
-- The model is valid at 640×640 only: anchors/strides are baked in at trace time. The 320 option in Phase 2 needs a second conversion (`convert.py --imgsz 320`) and a second bundled model.
-- `people_pigeons` has one low-score box that moves 7.8 px between FP32 and FP16. Phase 2 Swift tests should compare against `expected_coreml`, not `expected_torch`, and allow for JPEG-decoder and resize differences (vImage vs OpenCV).
+- The model is valid at 640×640 only: anchors/strides are baked in at trace time. A 320 model needs a second conversion (`convert.py --imgsz 320`); benchmarked in Phase 2, not bundled (see Decisions).
+- `people_pigeons` has one low-score box that moves 7.8 px between FP32 and FP16; Swift tests compare against `expected_coreml`. End to end (ImageIO + vImage vs OpenCV) only low-score boxes differ (see the Phase 2 table).
 - `TabView` uses the macOS 15 `Tab` API, so the deployment target can't go below 15 without changes (fine, it's 15).
 - Xcode test runs log harmless `com.apple.linkd.autoShortcut` connection errors (App Intents, not used).
 
@@ -92,3 +151,5 @@ Reference results (Core ML FP16 vs PyTorch FP32, same detections on all 3 images
 - See Phase 7 in docs/PHASES.md.
 - Optional "remember username" (QUESTIONS.md Q7) — not done, default is nothing saved.
 - RTSP over UDP / multicast would need `network.server`; only if a camera can't do TCP (ask first).
+- Re-convert the model with an FP16 multi-array (or planar) input so Core ML skips its CPU BGRA→float conversion (~2 ms CPU per inference); the letterbox would write FP16 planes directly.
+- Interpolate/track boxes between detections so the overlay follows a walking person smoothly at 25 fps.

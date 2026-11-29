@@ -6,7 +6,7 @@ a sound you choose, on the speaker you choose, when a **person** (not a pigeon) 
 into one of two zones you draw. It keeps still JPEG snapshots of the events that played a
 sound. It does no video recording, uses no cloud and needs no account.
 
-> **Status:** early development, Phase 1 (camera sources + live preview). See [PROGRESS.md](PROGRESS.md).
+> **Status:** early development, Phase 2 (live person detection + overlay; zones and sounds come next). See [PROGRESS.md](PROGRESS.md).
 
 ## Requirements
 - Apple silicon Mac, macOS 15 or later
@@ -36,6 +36,13 @@ to rebuild it run `Vendor/FFmpeg/build.sh` (see [Vendor/FFmpeg/README.md](Vendor
   (changeable: 50 / 60 Hz / Off) every time the camera connects and shows the value the camera reports.
   The microphone is never used.
 - Testing without a camera: [tools/rtsp_test_server/](tools/rtsp_test_server/README.md).
+
+## Detection
+- YOLOv9-s runs on the Neural Engine at 5 frames per second by default (2–15, side panel →
+  Detection). It uses the camera's sub-stream when there is one. Each person gets a box labelled
+  like `person 87%` on the preview.
+- **Debug overlay** (side panel) also shows birds, low-score boxes and the detector's speed.
+- Benchmark the model on your Mac: `tools/bench_model/run.sh Resources/Models/yolov9-s.mlpackage --fps 5`.
 
 ## Privacy & permissions
 - Runs in the App Sandbox with Hardened Runtime and only the entitlements listed in

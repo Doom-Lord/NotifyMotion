@@ -7,7 +7,7 @@ with an API key — we can NOT redistribute them). The open path Frigate documen
 export the **original YOLOv9 from WongKinYiu/yolov9** (COCO-80 labels) — that's what we bundle.
 
 - Source: https://github.com/WongKinYiu/yolov9 — **GPL-3.0**.
-- Weights: `yolov9-s-converted.pt` (default) from that repo's v0.1 release. (`-t` for low-power Macs if Phase 2 benchmarks say so.)
+- Weights: `yolov9-s-converted.pt` (default) from that repo's v0.1 release. (Phase 2 benchmark: -s at 640 needs ~5 ms CPU per inference on the M4's Neural Engine, so `-t` isn't needed.)
 - We convert to Core ML with a reproducible script in `tools/convert_model/` (pinned Python deps, `uv`/`requirements.txt`) and **commit the resulting `.mlpackage`** (FP16, ~15 MB) so the app builds without Python.
 - Labels: COCO-80 names (CC BY 4.0 dataset annotations; label names are not copyrightable in practice, attribute anyway).
 
