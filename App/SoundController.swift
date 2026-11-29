@@ -32,14 +32,17 @@ final class SoundController {
 
     @ObservationIgnored let library: SoundLibrary
     @ObservationIgnored private let camera: CameraController
+    /// Tapo hub siren: rings with a zone's sound, stops with Stop / Disarm / Mute.
+    let tapo: TapoController
     @ObservationIgnored private var player: SoundPlayer!
     @ObservationIgnored private var watcher: AudioDeviceWatcher?
     @ObservationIgnored private var tokens: [UUID: UInt64] = [:]
     @ObservationIgnored private var nextToken: UInt64 = 0
     @ObservationIgnored private var snoozeTask: Task<Void, Never>?
 
-    init(camera: CameraController, library: SoundLibrary = SoundLibrary()) {
+    init(camera: CameraController, tapo: TapoController, library: SoundLibrary = SoundLibrary()) {
         self.camera = camera
+        self.tapo = tapo
         self.library = library
         player = SoundPlayer { [weak self] event in
             Task { @MainActor in self?.handle(event) }
@@ -52,7 +55,8 @@ final class SoundController {
 
     var settings: SoundSettings { camera.settings.sound }
     var armed: Bool { settings.armed }
-    var isPlaying: Bool { !playing.isEmpty }
+    /// A zone's sound plays or the Tapo hub siren we rang is on (Stop button, menu-bar bell).
+    var isPlaying: Bool { !playing.isEmpty || tapo.isRinging }
     var isMuted: Bool { snooze.isActive(at: Date()) }
     var entries: [SoundLibrary.Entry] { library.entries(imported: settings.imported) }
 
@@ -122,7 +126,10 @@ final class SoundController {
                                           oneAlarmAtATime: settings.oneAlarmAtATime, hasSound: url != nil || isSpoken(zone.sound.soundID))
         lastDecision[zone.id] = decision
         Log.audio.notice("trigger \(zone.name, privacy: .public): \(decision.label, privacy: .public)")
-        if decision.plays { play(zone) }
+        if decision.plays {
+            play(zone)
+            if zone.sound.ringsHub { tapo.ring(reason: zone.name) }
+        }
         return decision
     }
 
@@ -139,6 +146,7 @@ final class SoundController {
 
     /// Stop button, ⌘., menu-bar Stop.
     func stopAll() {
+        tapo.stop()
         guard !playing.isEmpty else { return }
         Log.audio.notice("stop all sounds")
         player.stopAll()

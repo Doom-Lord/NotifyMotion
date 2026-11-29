@@ -14,6 +14,9 @@ struct SettingsView: View {
             Tab("Sounds", systemImage: "speaker.wave.2") {
                 SoundSettingsView()
             }
+            Tab("Tapo Hub", systemImage: "light.beacon.max") {
+                TapoSettingsView()
+            }
             Tab("Library", systemImage: "photo.on.rectangle") {
                 LibrarySettingsView()
             }

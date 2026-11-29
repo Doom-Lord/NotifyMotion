@@ -23,6 +23,8 @@ struct AppSettings: Codable, Equatable, Sendable {
     var sound = SoundSettings()
     /// Snapshot retention (PRD §6).
     var library = LibrarySettings()
+    /// Tapo hub siren (H200) on the LAN.
+    var tapo = TapoSettings()
     /// The 3-step "Getting started" guide (source → zones → sounds) was finished or skipped.
     var onboardingCompleted = false
 
@@ -74,6 +76,7 @@ struct AppSettings: Codable, Equatable, Sendable {
         falsePositives = c.value(.falsePositives, d.falsePositives)
         sound = c.value(.sound, d.sound)
         library = c.value(.library, d.library)
+        tapo = c.value(.tapo, d.tapo)
         onboardingCompleted = c.value(.onboardingCompleted, d.onboardingCompleted)
     }
 
@@ -96,6 +99,7 @@ struct AppSettings: Codable, Equatable, Sendable {
         s.falsePositives = Array(s.falsePositives.suffix(200))
         s.sound = s.sound.sanitized()
         s.library = s.library.sanitized()
+        s.tapo = s.tapo.sanitized()
         return s
     }
 

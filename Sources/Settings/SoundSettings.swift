@@ -80,6 +80,8 @@ struct ZoneSound: Codable, Equatable, Sendable {
     /// Own output device; nil = the global choice.
     var outputDeviceUID: String?
     var outputDeviceName: String?
+    /// Also ring the Tapo hub's siren (when the hub is set up in Settings → Tapo Hub).
+    var ringsHub = true
 
     init(soundID: String = ZoneSound.defaultSoundID) {
         self.soundID = soundID
@@ -95,6 +97,7 @@ struct ZoneSound: Codable, Equatable, Sendable {
         gapSeconds = c.value(.gapSeconds, d.gapSeconds)
         outputDeviceUID = c.optional(.outputDeviceUID)
         outputDeviceName = c.optional(.outputDeviceName)
+        ringsHub = c.value(.ringsHub, d.ringsHub)
     }
 
     func sanitized() -> ZoneSound {

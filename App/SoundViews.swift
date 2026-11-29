@@ -167,6 +167,10 @@ struct ZoneSoundView: View {
             if let f = sound.zoneFallback(zone), zone.sound.outputDeviceUID != sound.settings.outputDeviceUID {
                 FallbackWarning(fallback: f)
             }
+            if sound.tapo.settings.enabled {
+                Toggle("Ring the Tapo hub", isOn: Binding(get: { s.ringsHub }, set: { on in sound.updateSound(zone.id) { $0.ringsHub = on } }))
+                    .help("Also ring the Tapo hub's siren when this zone triggers (Settings → Tapo Hub).")
+            }
             HStack {
                 if sound.playing.contains(zone.id) {
                     Button("Stop") { sound.stop(zone.id) }

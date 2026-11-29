@@ -29,7 +29,7 @@ final class AppModel {
         self.camera = camera
         self.runner = runner
         let detection = DetectionController(camera: camera, runner: runner)
-        let sound = SoundController(camera: camera)
+        let sound = SoundController(camera: camera, tapo: TapoController(camera: camera))
         let library = LibraryController(camera: camera, detection: detection) { [weak sound, weak camera] id in
             sound?.library.name(of: id, imported: camera?.settings.sound.imported ?? []) ?? id
         }
@@ -49,6 +49,7 @@ final class AppModel {
         Log.app.notice("NotifyMotion starting, version \(Bundle.main.appVersion, privacy: .public)")
         Log.capture.notice("\(FFmpegInfo.describe(), privacy: .public)")
         sound.start()
+        sound.tapo.start()
         library.start()
         camera.startAtLaunch()
         modelStatus = .loading
