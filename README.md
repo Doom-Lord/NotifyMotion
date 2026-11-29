@@ -56,6 +56,15 @@ later in **Settings → General**.
 3. **Pick a sound and arm.** Each zone has its own sound (Test plays it). **Arm** turns sounds on;
    disarmed, detection keeps running and the zone still flashes, so you can tune without noise.
 
+**Optional: a Tapo hub siren.** If you have a TP-Link Tapo hub with a siren (H200), NotifyMotion
+can ring it too: **Settings → Tapo Hub**, enter the hub's IP address (give it a fixed address in your
+router) and the email and password of your Tapo app account, then **Connect**. Pick the hub's siren
+sound, volume and how long it rings, and press **Test Hub Alarm**. Every zone rings the hub with its
+sound (armed and not muted); a zone's sound settings have a "Ring the Tapo hub" switch to leave it out.
+Stop Sound, Disarm and Mute stop the siren. NotifyMotion talks to the hub directly on your network,
+no cloud and no Python. If the login is refused although the password is right, turn on Tapo app →
+Me → Tapo Lab → **Third-Party Compatibility**. The older H100 hub isn't supported yet.
+
 ![Getting started guide](docs/images/onboarding.jpg)
 
 ### Everyday use
@@ -77,9 +86,13 @@ later in **Settings → General**.
 ## Privacy
 NotifyMotion is built to know as little as possible and to keep all of it on your Mac.
 - **Nothing leaves your Mac.** No telemetry, analytics, crash uploads or update checks. The only
-  network connection is to the camera address you enter (RTSP over TCP on your local network).
+  network connections are to the camera address you enter (RTSP over TCP on your local network) and,
+  if you set one up, to your Tapo hub's address (HTTPS on your local network).
 - **The camera password is never stored**: memory only, gone when you quit; never in a file or a log
   (logs show `user:***@`).
+- **The Tapo hub password** (only if you set up a hub) is saved in your **Keychain** while
+  "Remember the password in the Keychain" is on, so the siren works after a restart; turn it off to
+  keep it in memory only. **Forget Hub** removes it. It is never in a file or a log.
 - **No recording.** Only still JPEG snapshots of events that played a sound, with no location or
   other metadata. They stay in the app's own folder until retention deletes them, you delete them,
   or you export them.
@@ -111,6 +124,8 @@ the retention limits.
    `rm -rf ~/Library/Containers/com.doomlord.NotifyMotion`
 5. Optional, forget its permissions: `tccutil reset All com.doomlord.NotifyMotion`
    (Local Network is listed in System Settings → Privacy & Security → Local Network).
+6. If you used a Tapo hub with "Remember": `security delete-generic-password -s com.doomlord.NotifyMotion.tapo`
+   (or Forget Hub in Settings → Tapo Hub before deleting the app).
 
 ## Build from source
 Requirements: Xcode 16 or later (developed with Xcode 27.2 on macOS 27.2) and

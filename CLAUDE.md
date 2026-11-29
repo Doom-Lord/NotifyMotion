@@ -18,7 +18,7 @@ detections that fired a sound. No video recording. No cloud. No account.
 
 ## Hard rules
 1. **Least permissions.** Follow docs/PERMISSIONS_AND_PRIVACY.md. Never add an entitlement, Info.plist usage string or framework that triggers a new permission prompt without asking me first and recording why in PROGRESS.md.
-2. **Credentials never touch disk or logs.** RTSP username/password live in memory only for the app session. Never print a URL containing credentials; log with `user:***@`.
+2. **Credentials never touch disk or logs.** RTSP username/password live in memory only for the app session. Never print a URL containing credentials; log with `user:***@`. Only exception (owner-approved 2026-11-29): the Tapo hub account password may be kept in the macOS Keychain when the user leaves "Remember" on; never in settings.json or logs.
 3. **Everything bundled.** The model ships inside the app bundle. The app must work with the network cable to the internet unplugged (LAN only).
 4. **Licence compliance.** Follow docs/LICENSING.md. Every third-party file or binary gets an entry in `THIRD_PARTY_NOTICES.md`.
 5. **No recording.** Only still JPEG snapshots of events that played a sound.
@@ -42,6 +42,7 @@ NOTIFYMOTION_DEBUG_RTSP_URL='rtsp://testuser:testpass@127.0.0.1:8554/Streaming/C
 (cd tools/rtsp_test_server && swift make_stream.swift h264 1920 1080 25 10 work/people_main.264 ../../Tests/Fixtures/images/people_pigeons.jpg && swift make_stream.swift h264 640 360 25 10 work/people_sub.264 ../../Tests/Fixtures/images/people_pigeons.jpg && python3 server.py --main work/people_main.264 --sub work/people_sub.264)
 # Snapshot library (Debug only): ⌥⌘⇧E = "Simulate 100 Snapshot Events" (current frame, spread over 40 days, then retention);
 # NOTIFYMOTION_DEBUG_HANGS=1 logs main-thread stalls > 100 ms. Snapshots: ~/Library/Containers/com.doomlord.NotifyMotion/Data/Library/Application Support/NotifyMotion/Snapshots/
+python3 tools/tapo_test_hub/server.py   # fake Tapo H200 hub on https://127.0.0.1:8443 (TEST password testpass, `--md5` = older firmware); hub tests run while it is up; in the app enter 127.0.0.1:8443
 swift tools/make_sounds/make_sounds.swift Resources/Sounds   # only to regenerate the 7 built-in alert tones (deterministic)
 swift tools/fake_speaker/fake_speaker.swift add|remove        # public aggregate output "NM Test Speaker": test speaker unplug/replug without hardware
 tools/bench_model/run.sh Resources/Models/yolov9-s.mlpackage --fps 5   # Core ML latency + CPU ms per inference per compute unit
@@ -62,7 +63,7 @@ NotifyMotion/
   Sources/Capture/          # VideoSource protocol, RTSPSource, WebcamSource, UVCControl
   Sources/Detection/        # ModelRunner, YOLOPostprocess, Tracker, Filters
   Sources/Zones/            # Zone model, polygon geometry, ZoneEngine
-  Sources/Audio/            # AudioDeviceList, SoundPlayer, SoundLibrary
+  Sources/Audio/            # AudioDeviceList, SoundPlayer, SoundLibrary, TapoProtocol + TapoHubClient (hub siren)
   Sources/Library/          # SnapshotStore, SnapshotModel
   Sources/Settings/         # AppSettings (Codable), migration
   Resources/Models/         # yolov9-*.mlpackage (+ labels coco80.txt)

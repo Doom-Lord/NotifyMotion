@@ -27,6 +27,6 @@
 	<key>NSHumanReadableCopyright</key>
 	<string>Copyright © 2026 NotifyMotion contributors. GPL-3.0-or-later.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>NotifyMotion connects to your IP camera on your local network.</string>
+	<string>NotifyMotion connects to your IP camera, and to your Tapo hub if you set one up, on your local network.</string>
 </dict>
 </plist>

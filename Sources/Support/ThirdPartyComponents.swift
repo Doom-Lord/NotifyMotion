@@ -35,5 +35,11 @@ enum ThirdPartyComponents {
             license: "LGPL-2.1+",
             source: URL(string: "https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz")!
         ),
+        ThirdPartyComponent(
+            name: "python-kasa (protocol, ported to Swift)",
+            detail: "The Tapo hub login, encryption and siren commands in TapoProtocol/TapoHubClient are a Swift port of its SSL-AES transport and smartcam alarm module. No Python code ships. © the python-kasa developers.",
+            license: "GPL-3.0",
+            source: URL(string: "https://github.com/python-kasa/python-kasa")!
+        ),
     ]
 }

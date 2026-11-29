@@ -9,6 +9,22 @@
 
 ## Phase log
 
+### Tapo hub siren (H200), native (2026-11-29, owner request)
+The Zorin version (NotifyMotionforZorin) rings a Tapo hub through python-kasa; this is the same feature in Swift, no Python.
+Done:
+- **Protocol** (`Sources/Audio/TapoProtocol.swift`, pure): port of python-kasa's SSL-AES transport: handshake 1 (cnonce → nonce + `device_confirm`, password hash SHA-256 or MD5 picked by matching the confirm), handshake 2 (`digest_passwd` → `stok`, `start_seq`), AES-128-CBC/PKCS#7 via CommonCrypto with `lsk`/`ivb` keys, `Tapo_tag` + `Seq` headers, `multipleRequest` with `getDeviceInfo`, `getSirenTypeList`, `getSirenConfig`, `getSirenStatus`, `setSirenConfig` (duration, volume "1"–"10", siren_type), `setSirenStatus` on/off. Small Sendable `JSONValue` with deterministic encoding (the tag hashes the exact body).
+- **Client** (`TapoHubClient`, actor): URLSession (ephemeral, 10 s), the hub's self-signed certificate accepted for its own address only, the account email first and then `admin` as username (like python-kasa), one re-login + retry on session errors (HTTP 401/500, -40401, -40413…), `setSirenConfig` skipped when unchanged this session. The unencrypted MD5 "less secure" login is **not** implemented (a fake hub could use it to get an unsalted MD5 of the password).
+- **App**: `TapoController` (main actor; commands serialised, off the main thread): connect/check, ring on trigger, stop, test, forget, relaunch reads the Keychain off the main actor. `SoundController.trigger` rings the hub when the zone's sound plays (armed, not muted, policy says play) and `ZoneSound.ringsHub` (default on); `stopAll` (Stop, ⌘., Disarm, Mute) stops it; the Stop button / menu-bar bell also show while the hub rings. **Settings → Tapo Hub** tab (IP, email, password, Remember, Connect, status with model/name, siren sound from the hub's list, volume 1–10, duration 5–300 s, Test Hub Alarm 5 s, Forget Hub) and a per-zone "Ring the Tapo hub" switch.
+- **Settings**: `AppSettings.tapo` (enabled, host[:port], email, rememberPassword, sound, volume, durationSeconds) — tolerant decoding, no schema bump; no password field.
+- **tools/tapo_test_hub/server.py**: fake H200 (stdlib + `openssl enc`): real handshake, tag/seq checks, encrypted multipleRequest, siren state with auto-off, single session (a new login replaces the old one, like a real hub kicking the app), `--md5`.
+- Tests: 192 (+20 with the fake hub up; the 7 integration tests skip without it): vectors computed independently in Python/openssl for hashes, digest, `lsk`/`ivb`, tag and AES; request encoding; clamping; response parsing; address parsing; settings defaults/sanitising/no password key; client ring/stop/wrong password/re-login/unknown sound/unreachable; `TapoController` connect → ring → stop → relaunch from the stored password → Remember off → Forget. All passed against the SHA-256 and the `--md5` fake hub.
+- Checked: Keychain save/update/read/delete from the sandboxed ad-hoc app (one-off test, removed): no prompt.
+
+Not checked (needs the owner):
+- **A real H200.** Everything ran against the fake hub only. If Connect fails, `log show --predicate 'subsystem == "com.doomlord.NotifyMotion" AND category == "hub"'` has the step and error code. Unknowns: whether the hub's TLS suites are among URLSession's (python-kasa adds legacy RSA suites; ATS doesn't apply to IP addresses), and whether the H200 accepts the email or only `admin`.
+- The Settings → Tapo Hub tab and the zone switch were built and compiled but not clicked by Claude (another NotifyMotion soak instance was running on the same settings container, so the app wasn't relaunched).
+
+
 ### Phase 5 — Snapshot library (2026-11-29)
 Done:
 - **Frames**: the main-stream `FrameHub` keeps ~0.4 s of frames (`FrameRing`, ≤ 12, off for other hubs); `DetectionPipeline` attaches the main-stream frame nearest in time to the detect frame whenever it has trigger events.
@@ -169,6 +185,9 @@ Reference results (Core ML FP16 vs PyTorch FP32, same detections on all 3 images
 | pigeon_only (1280×960) | 1 bird (0.96) | 0.4 px | 0.001 |
 
 ## Decisions made (and why)
+- **Tapo password in the Keychain** (owner approved 2026-11-29, exception to CLAUDE.md rule 2): an alarm siren that needs the password typed after every restart would fail silently after a power cut. Off switch = memory only. Login keychain generic password, no entitlement (the data-protection keychain needs a team ID). Ad-hoc builds: after an update macOS may ask once to allow access (listed in PERMISSIONS_AND_PRIVACY.md). No new entitlement, no new framework prompt; the Local Network string now mentions the hub.
+- **H200 (HTTPS + AES) only, IP typed in, no discovery** (owner agreed): discovery is UDP broadcast (needs `network.server` for replies); H100 uses KLAP over HTTP, a separate transport (backlog).
+- **Hub rings with the zone's sound, not instead of it**; per-zone switch default on; the duration is the hub's own timer, so a quit app can't leave it ringing for more than 5 min.
 - **`files.user-selected.read-write` replaces `read-only`** (Phase 5, asked the owner): Export… writes into a folder the user picks in a panel; read-write includes the read the sound import needs, so the app still has exactly five entitlements and no prompt.
 - **Export = a folder panel, not one save panel per file** (Phase 5): exports any selection at once (full frame + crop each, readable names, " 2" suffix on clashes).
 - **Snapshot from the main-stream frame nearest in time, from a 0.4 s ring** (Phase 5): the trigger is ready 10–30 ms after the detect frame arrives, so 0.4 s is plenty; each kept frame holds a decoder buffer (~3 MB at 1080p), so the ring is short and only on the main hub. CPU effect within noise.
@@ -249,6 +268,9 @@ Reference results (Core ML FP16 vs PyTorch FP32, same detections on all 3 images
 - Xcode test runs log harmless `com.apple.linkd.autoShortcut` connection errors (App Intents, not used).
 
 ## Ideas / backlog (not in current scope)
+- Tapo H100 hub (KLAP transport over HTTP, python-kasa `klaptransport.py`).
+- Tapo hub: ring only while armed at night / per-zone siren sound / ring a Tapo camera's own siren (same smartcam protocol).
+- Event clips (pre-roll ring of compressed main-stream packets, passthrough MP4) — discussed 2026-11-29, not now; would relax hard rule 5.
 - Large view as its own window instead of a sheet (no animation pause, can sit beside the main window).
 - Library search by time-of-day, "Not a person" filter, per-zone retention.
 - Snapshot sequence (2–3 frames around the trigger) from the same ring buffer, still no video.
