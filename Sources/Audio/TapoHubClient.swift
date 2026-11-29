@@ -209,27 +209,11 @@ actor TapoHubClient {
         return (status, (try? JSONValue(parsing: data)) ?? .null)
     }
 
-    /// What the user typed ("192.168.1.50", "https://192.168.1.50/", "127.0.0.1:8443") → address + optional port.
-    nonisolated static func endpoint(_ s: String) -> (host: String, port: Int?) {
-        var h = s.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let r = h.range(of: "://") { h = String(h[r.upperBound...]) }
-        if let slash = h.firstIndex(of: "/") { h = String(h[..<slash]) }
-        if h.hasPrefix("["), let end = h.firstIndex(of: "]") {
-            let rest = h[h.index(after: end)...]
-            return (String(h[h.index(after: h.startIndex)..<end]), rest.hasPrefix(":") ? Int(rest.dropFirst()) : nil)
-        }
-        if h.filter({ $0 == ":" }).count == 1, let colon = h.firstIndex(of: ":") {
-            return (String(h[..<colon]), Int(h[h.index(after: colon)...]))
-        }
-        return (h, nil)
-    }
+    /// See `TapoSettings.endpoint` (lives with the settings so Settings doesn't depend on Audio).
+    nonisolated static func endpoint(_ s: String) -> (host: String, port: Int?) { TapoSettings.endpoint(s) }
 
-    /// Normalised form kept in the settings: "host" or "host:port" (port only when not 443).
-    nonisolated static func normalizedHost(_ s: String) -> String {
-        let e = endpoint(s)
-        guard let p = e.port, p != 443 else { return e.host }
-        return (e.host.contains(":") ? "[\(e.host)]" : e.host) + ":\(p)"
-    }
+    /// See `TapoSettings.normalizedHost`.
+    nonisolated static func normalizedHost(_ s: String) -> String { TapoSettings.normalizedHost(s) }
 }
 
 /// Accepts the hub's self-signed certificate, for the hub's address only.

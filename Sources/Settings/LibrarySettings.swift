@@ -31,8 +31,4 @@ struct LibrarySettings: Codable, Equatable, Sendable {
         if !s.keepDaysEnabled && !s.maxCountEnabled { s.maxCountEnabled = true }
         return s
     }
-
-    var policy: RetentionPolicy {
-        RetentionPolicy(maxAgeDays: keepDaysEnabled ? keepDays : nil, maxCount: maxCountEnabled ? maxCount : nil)
-    }
 }

@@ -5,6 +5,8 @@ import Foundation
 /// it is in memory, and in the macOS Keychain only when `rememberPassword` is on (owner-approved, PROGRESS.md).
 struct TapoSettings: Codable, Equatable, Sendable {
     static let durationRange = 5...300
+    /// The hub's own volume steps.
+    static let volumeRange = 1...10
 
     /// Ring the hub when a zone with "Ring the Tapo hub" triggers.
     var enabled = false
@@ -39,10 +41,32 @@ struct TapoSettings: Codable, Equatable, Sendable {
 
     func sanitized() -> TapoSettings {
         var s = self
-        s.host = TapoHubClient.normalizedHost(s.host)
+        s.host = Self.normalizedHost(s.host)
         s.email = s.email.trimmingCharacters(in: .whitespacesAndNewlines)
-        s.volume = min(max(s.volume, TapoProtocol.volumeRange.lowerBound), TapoProtocol.volumeRange.upperBound)
+        s.volume = min(max(s.volume, Self.volumeRange.lowerBound), Self.volumeRange.upperBound)
         s.durationSeconds = min(max(s.durationSeconds, Self.durationRange.lowerBound), Self.durationRange.upperBound)
         return s
+    }
+
+    /// What the user typed ("192.168.1.50", "https://192.168.1.50/", "127.0.0.1:8443") → address + optional port.
+    static func endpoint(_ s: String) -> (host: String, port: Int?) {
+        var h = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let r = h.range(of: "://") { h = String(h[r.upperBound...]) }
+        if let slash = h.firstIndex(of: "/") { h = String(h[..<slash]) }
+        if h.hasPrefix("["), let end = h.firstIndex(of: "]") {
+            let rest = h[h.index(after: end)...]
+            return (String(h[h.index(after: h.startIndex)..<end]), rest.hasPrefix(":") ? Int(rest.dropFirst()) : nil)
+        }
+        if h.filter({ $0 == ":" }).count == 1, let colon = h.firstIndex(of: ":") {
+            return (String(h[..<colon]), Int(h[h.index(after: colon)...]))
+        }
+        return (h, nil)
+    }
+
+    /// Normalised form kept in the settings: "host" or "host:port" (port only when not 443).
+    static func normalizedHost(_ s: String) -> String {
+        let e = endpoint(s)
+        guard let p = e.port, p != 443 else { return e.host }
+        return (e.host.contains(":") ? "[\(e.host)]" : e.host) + ":\(p)"
     }
 }

@@ -10,7 +10,7 @@ import Foundation
 enum TapoProtocol {
     /// The username Tapo cameras and hubs log in with when the account email isn't accepted.
     static let defaultUsername = "admin"
-    static let volumeRange = 1...10
+    static let volumeRange = TapoSettings.volumeRange
     static let durationRange = 1...300
 
     // MARK: Hashes (uppercase hex, like the device)

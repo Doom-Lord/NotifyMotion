@@ -23,3 +23,10 @@ struct RetentionPolicy: Equatable, Sendable {
         return out
     }
 }
+
+extension LibrarySettings {
+    /// The retention job's policy for these settings (here, not in Settings, so Settings doesn't depend on Library).
+    var policy: RetentionPolicy {
+        RetentionPolicy(maxAgeDays: keepDaysEnabled ? keepDays : nil, maxCount: maxCountEnabled ? maxCount : nil)
+    }
+}
