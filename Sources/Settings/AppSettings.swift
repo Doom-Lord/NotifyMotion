@@ -10,6 +10,7 @@ struct AppSettings: Codable, Equatable, Sendable {
     var source: SourceKind = .rtsp
     var rtsp = RTSPSettings()
     var webcam = WebcamSettings()
+    var detection = DetectionSettings()
 
     enum SourceKind: String, Codable, Sendable, CaseIterable {
         case rtsp
@@ -34,6 +35,14 @@ struct AppSettings: Codable, Equatable, Sendable {
         var powerLineFrequency: PowerLineFrequency = .hz50
     }
 
+    struct DetectionSettings: Codable, Equatable, Sendable {
+        static let fpsRange = 2...15
+        /// Detections per second (ARCHITECTURE.md: default 5, configurable 2–15).
+        var fps = 5
+        /// Debug overlay: birds, low-score boxes, inference fps/latency (PRD §3).
+        var showDebugOverlay = false
+    }
+
     init() {}
 
     // Tolerant decoding: missing keys take defaults, so adding a field never needs a migration.
@@ -44,6 +53,7 @@ struct AppSettings: Codable, Equatable, Sendable {
         source = (try? c.decodeIfPresent(SourceKind.self, forKey: .source)) ?? d.source
         rtsp = (try? c.decodeIfPresent(RTSPSettings.self, forKey: .rtsp)) ?? d.rtsp
         webcam = (try? c.decodeIfPresent(WebcamSettings.self, forKey: .webcam)) ?? d.webcam
+        detection = (try? c.decodeIfPresent(DetectionSettings.self, forKey: .detection)) ?? d.detection
     }
 
     /// Makes sure nothing secret or invalid is ever persisted.
@@ -54,6 +64,7 @@ struct AppSettings: Codable, Equatable, Sendable {
         if let detect = s.rtsp.detectStreamURL {
             s.rtsp.detectStreamURL = (try? RTSPURL.sanitize(detect).url)
         }
+        s.detection.fps = min(max(s.detection.fps, DetectionSettings.fpsRange.lowerBound), DetectionSettings.fpsRange.upperBound)
         return s
     }
 }
@@ -74,6 +85,15 @@ extension AppSettings.WebcamSettings {
         let d = Self()
         deviceID = try? c.decodeIfPresent(String.self, forKey: .deviceID)
         powerLineFrequency = (try? c.decodeIfPresent(PowerLineFrequency.self, forKey: .powerLineFrequency)) ?? d.powerLineFrequency
+    }
+}
+
+extension AppSettings.DetectionSettings {
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = Self()
+        fps = (try? c.decodeIfPresent(Int.self, forKey: .fps)) ?? d.fps
+        showDebugOverlay = (try? c.decodeIfPresent(Bool.self, forKey: .showDebugOverlay)) ?? d.showDebugOverlay
     }
 }
 

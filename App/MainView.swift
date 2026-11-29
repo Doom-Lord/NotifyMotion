@@ -18,6 +18,7 @@ struct MainView: View {
             StatusBar()
         }
         .environment(model.camera)
+        .environment(model.detection)
         .sheet(isPresented: $camera.showLogin) {
             LoginSheet().environment(model.camera)
         }
@@ -33,6 +34,7 @@ private struct PreviewArea: View {
         ZStack {
             Color.black
             PreviewView(hub: camera.previewHub)
+            if camera.state.isLive { DetectionOverlay() }
             StateOverlay()
         }
     }
@@ -161,6 +163,7 @@ private struct SidePanel: View {
                 case .webcam: WebcamSection()
                 }
             }
+            DetectionSection()
             Section("Zones") {
                 Text("Zone editing arrives in Phase 3.").foregroundStyle(.secondary)
             }
@@ -169,6 +172,30 @@ private struct SidePanel: View {
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+private struct DetectionSection: View {
+    @Environment(AppModel.self) private var model
+    @Environment(DetectionController.self) private var detection
+
+    var body: some View {
+        Section("Detection") {
+            Stepper(value: Binding(get: { detection.settings.fps }, set: { detection.setFPS($0) }),
+                    in: AppSettings.DetectionSettings.fpsRange) {
+                LabeledContent("Detect rate", value: "\(detection.settings.fps) fps")
+            }
+            .help("How many frames per second the person detector looks at. 5 is plenty for people walking; more costs CPU/energy.")
+            Toggle("Debug overlay", isOn: Binding(get: { detection.settings.showDebugOverlay }, set: { detection.setShowDebugOverlay($0) }))
+                .help("Also show birds, low-score boxes and the detector's speed on the preview.")
+            LabeledContent("Seeing") { Text(seeingText).foregroundStyle(.secondary) }
+        }
+    }
+
+    private var seeingText: String {
+        guard case .loaded = model.modelStatus else { return "model not loaded" }
+        let persons = detection.personCount, birds = detection.birdCount
+        return "\(persons) \(persons == 1 ? "person" : "people")" + (detection.settings.showDebugOverlay ? " · \(birds) \(birds == 1 ? "bird" : "birds")" : "")
     }
 }
 
@@ -268,6 +295,12 @@ private struct StatusBar: View {
             }
             Divider().frame(height: 12)
             modelLabel
+            if camera.state.isLive, model.detection.stats.processed > 0 {
+                Divider().frame(height: 12)
+                Text("detecting \(String(format: "%.1f", model.detection.stats.fps)) fps · \(Int(model.detection.stats.totalMS.rounded())) ms")
+                    .monospacedDigit()
+                    .help("Person detector rate and time per frame (letterbox + model + decode)")
+            }
             Spacer()
             Label("Disarmed", systemImage: "shield.slash")
         }

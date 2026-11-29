@@ -14,9 +14,18 @@ final class AppModel {
     }
 
     private(set) var modelStatus: ModelStatus = .notLoaded
-    let camera = CameraController()
-    private let runner = ModelRunner()
+    let camera: CameraController
+    let detection: DetectionController
+    private let runner: ModelRunner
     private var started = false
+
+    init() {
+        let camera = CameraController()
+        let runner = ModelRunner()
+        self.camera = camera
+        self.runner = runner
+        detection = DetectionController(camera: camera, runner: runner)
+    }
 
     func start() async {
         guard !started else { return }
@@ -28,6 +37,7 @@ final class AppModel {
         do {
             let info = try await runner.load()
             modelStatus = .loaded(info)
+            detection.start()
         } catch {
             Log.detect.error("model load failed: \(error.localizedDescription, privacy: .public)")
             modelStatus = .failed(error.localizedDescription)

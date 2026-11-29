@@ -51,6 +51,8 @@ final class PreviewRenderer: @unchecked Sendable {
     // queue-only state
     private var lastEnqueue: ContinuousClock.Instant?
     private var format: CMVideoFormatDescription?
+    private var formatKey: (width: Int, height: Int, pixelFormat: OSType)?
+    private var framesSinceFullCheck = 0
 
     init(layer: AVSampleBufferDisplayLayer) {
         self.layer = layer
@@ -89,10 +91,23 @@ final class PreviewRenderer: @unchecked Sendable {
     }
 
     private func makeSampleBuffer(_ pixelBuffer: CVPixelBuffer) -> CMSampleBuffer? {
-        if format == nil || !CMVideoFormatDescriptionMatchesImageBuffer(format!, imageBuffer: pixelBuffer) {
+        // CMVideoFormatDescriptionMatchesImageBuffer reads the IOSurface attachments through the kernel
+        // (~1 % CPU at 25 fps), so compare size + pixel format every frame and do the full check
+        // (colour attachments) only about once a second.
+        let key = (width: CVPixelBufferGetWidth(pixelBuffer), height: CVPixelBufferGetHeight(pixelBuffer),
+                   pixelFormat: CVPixelBufferGetPixelFormatType(pixelBuffer))
+        framesSinceFullCheck += 1
+        var stale = format == nil || formatKey.map { $0 != key } ?? true
+        if !stale, framesSinceFullCheck >= 30 {
+            framesSinceFullCheck = 0
+            stale = !CMVideoFormatDescriptionMatchesImageBuffer(format!, imageBuffer: pixelBuffer)
+        }
+        if stale {
             var newFormat: CMVideoFormatDescription?
             CMVideoFormatDescriptionCreateForImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: pixelBuffer, formatDescriptionOut: &newFormat)
             format = newFormat
+            formatKey = key
+            framesSinceFullCheck = 0
         }
         guard let format else { return nil }
         var timing = CMSampleTimingInfo(duration: .invalid, presentationTimeStamp: CMClockGetTime(CMClockGetHostTimeClock()), decodeTimeStamp: .invalid)

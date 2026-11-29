@@ -36,8 +36,8 @@ final class YOLOPostprocessor {
 
     var config: Config
     let numClasses: Int
-    private var floats: [Float] = []
     private var maxScores: [Float] = []
+    private var maxScores16: [Float16] = []
 
     init(config: Config = Config(), numClasses: Int = 80) {
         self.config = config
@@ -50,31 +50,23 @@ final class YOLOPostprocessor {
     func detections(raw: UnsafeBufferPointer<Float>, numAnchors: Int, rowStride: Int? = nil,
                     geometry: LetterboxGeometry) -> [Detection] {
         let stride = rowStride ?? numAnchors
-        let kept = nms(decode(raw: raw, numAnchors: numAnchors, rowStride: stride))
-        return kept.compactMap { c in
+        return map(nms(decode(raw: raw, numAnchors: numAnchors, rowStride: stride)), geometry)
+    }
+
+    private func map(_ kept: [Candidate], _ geometry: LetterboxGeometry) -> [Detection] {
+        kept.compactMap { c in
             let rect = geometry.normalized(x1: c.x1, y1: c.y1, x2: c.x2, y2: c.y2)
             guard rect.width > 0, rect.height > 0 else { return nil }
             return Detection(classID: c.classID, score: c.score, rect: rect)
         }
     }
 
-    /// Raw output as Float16 (what the bundled FP16 model returns). Converted to Float32 with vImage
-    /// into a reused buffer, then decoded.
+    /// Raw output as Float16 (what the bundled FP16 model returns). The class maxima are computed
+    /// directly in FP16 with SIMD (no conversion of the 705 k values); only candidate columns are
+    /// read as Float.
     func detections(raw16: UnsafeRawPointer, numAnchors: Int, rowStride: Int, geometry: LetterboxGeometry) -> [Detection] {
-        let rows = 4 + numClasses
-        if floats.count != rows * numAnchors { floats = [Float](repeating: 0, count: rows * numAnchors) }
-        floats.withUnsafeMutableBytes { dstBytes in
-            var src = vImage_Buffer(data: UnsafeMutableRawPointer(mutating: raw16), height: vImagePixelCount(rows),
-                                    width: vImagePixelCount(numAnchors), rowBytes: rowStride * 2)
-            var dst = vImage_Buffer(data: dstBytes.baseAddress, height: vImagePixelCount(rows),
-                                    width: vImagePixelCount(numAnchors), rowBytes: numAnchors * 4)
-            _ = vImageConvert_Planar16FtoPlanarF(&src, &dst, vImage_Flags(kvImageNoFlags))
-        }
-        // Move the scratch out while decoding so `self` isn't borrowed twice.
-        let buffer = floats
-        return buffer.withUnsafeBufferPointer {
-            detections(raw: $0, numAnchors: numAnchors, rowStride: numAnchors, geometry: geometry)
-        }
+        let kept = nms(decode(raw16: raw16.assumingMemoryBound(to: Float16.self), numAnchors: numAnchors, rowStride: rowStride))
+        return map(kept, geometry)
     }
 
     // MARK: - Steps
@@ -91,19 +83,57 @@ final class YOLOPostprocessor {
                 vDSP_vmax(bestBase, 1, base + (4 + c) * rowStride, 1, bestBase, 1, vDSP_Length(n))
             }
         }
+        let conf = config.confidence
+        return maxScores.withUnsafeBufferPointer { best in
+            candidates(anchors: n, isCandidate: { best[$0] >= conf }, value: { base[$0 * rowStride + $1] })
+        }
+    }
+
+    /// FP16 version of `decode(raw:)`: same result as converting to Float first (FP16 → Float is exact,
+    /// and comparing in FP16 against the FP16-rounded threshold only pre-selects; the exact check is in Float).
+    func decode(raw16 base: UnsafePointer<Float16>, numAnchors n: Int, rowStride: Int) -> [Candidate] {
+        if maxScores16.count != n { maxScores16 = [Float16](repeating: 0, count: n) }
+        let lanes = 16
+        let vectorEnd = n - n % lanes
+        maxScores16.withUnsafeMutableBufferPointer { best in
+            let b = best.baseAddress!
+            b.update(from: base + 4 * rowStride, count: n)
+            for c in 1..<numClasses {
+                let row = base + (4 + c) * rowStride
+                var a = 0
+                while a < vectorEnd {
+                    let v = UnsafeRawPointer(row + a).loadUnaligned(as: SIMD16<Float16>.self)
+                    let m = UnsafeRawPointer(b + a).loadUnaligned(as: SIMD16<Float16>.self)
+                    UnsafeMutableRawPointer(b + a).storeBytes(of: m.replacing(with: v, where: v .> m), as: SIMD16<Float16>.self)
+                    a += lanes
+                }
+                while a < n { b[a] = max(b[a], row[a]); a += 1 }
+            }
+        }
+        // Round the threshold *down* to FP16 so no anchor that is ≥ conf in Float is missed.
+        var conf16 = Float16(config.confidence)
+        if Float(conf16) > config.confidence { conf16 = conf16.nextDown }
+        return maxScores16.withUnsafeBufferPointer { best in
+            candidates(anchors: n, isCandidate: { best[$0] >= conf16 }, value: { Float(base[$0 * rowStride + $1]) })
+        }
+    }
+
+    /// For every anchor passing the pre-check: argmax over all classes (first index wins ties, like
+    /// torch.max), keep if score ≥ confidence and the class is wanted. `value(row, anchor)`.
+    @inline(__always)
+    private func candidates(anchors n: Int, isCandidate: (Int) -> Bool, value: (Int, Int) -> Float) -> [Candidate] {
         var out: [Candidate] = []
         let conf = config.confidence
-        for a in 0..<n where maxScores[a] >= conf {
-            // argmax (first index wins ties, like torch.max)
+        for a in 0..<n where isCandidate(a) {
             var bestClass = 0
-            var bestScore = base[4 * rowStride + a]
+            var bestScore = value(4, a)
             for c in 1..<numClasses {
-                let s = base[(4 + c) * rowStride + a]
+                let s = value(4 + c, a)
                 if s > bestScore { bestScore = s; bestClass = c }
             }
-            guard config.keepClasses.contains(bestClass) else { continue }
-            let cx = base[a], cy = base[rowStride + a]
-            let hw = base[2 * rowStride + a] / 2, hh = base[3 * rowStride + a] / 2
+            guard bestScore >= conf, config.keepClasses.contains(bestClass) else { continue }
+            let cx = value(0, a), cy = value(1, a)
+            let hw = value(2, a) / 2, hh = value(3, a) / 2
             out.append(Candidate(classID: bestClass, score: bestScore, x1: cx - hw, y1: cy - hh, x2: cx + hw, y2: cy + hh))
         }
         out.sort { $0.score > $1.score }

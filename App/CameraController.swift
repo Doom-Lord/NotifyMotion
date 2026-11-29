@@ -40,6 +40,8 @@ final class CameraController {
     private let subHub = FrameHub(name: "detect")
     /// Frames for detection: the sub-stream when it runs, otherwise the preview stream.
     var detectHub: FrameHub { detectSource != nil ? subHub : previewHub }
+    /// Called whenever `detectHub` switches between the preview and the sub-stream hub.
+    @ObservationIgnored var onDetectHubChange: ((FrameHub) -> Void)?
 
     @ObservationIgnored private var credentials: RTSPCredentials?
     @ObservationIgnored private var source: (any VideoSource)?
@@ -187,8 +189,10 @@ final class CameraController {
         probeTask = nil
         source?.stop()
         source = nil
+        let hadDetectSource = detectSource != nil
         detectSource?.stop()
         detectSource = nil
+        if hadDetectSource { onDetectHubChange?(detectHub) }
         previewHub.reset()
         subHub.reset()
         state = .idle
@@ -258,6 +262,7 @@ final class CameraController {
         let sub = RTSPSource(options: options, hub: subHub)
         detectSource = sub
         detectStream = .separate(url: url, width: width, height: height)
+        onDetectHubChange?(detectHub)
         sub.start { [weak self] state in
             Task { @MainActor in
                 guard let self, self.generation == gen else { return }
@@ -273,15 +278,18 @@ final class CameraController {
     private func stopDetectSource() {
         probeTask?.cancel()
         probeTask = nil
+        let had = detectSource != nil
         detectSource?.stop()
         detectSource = nil
         subHub.reset()
         if case .separate = detectStream { detectStream = .sameAsPreview }
+        if had { onDetectHubChange?(detectHub) }
     }
 
     // MARK: - Settings, devices, stats
 
-    private func updateSettings(_ change: (inout AppSettings) -> Void) {
+    /// The one place settings change (also used by `DetectionController`); saves off the main thread.
+    func updateSettings(_ change: (inout AppSettings) -> Void) {
         var s = settings
         change(&s)
         guard s != settings else { return }

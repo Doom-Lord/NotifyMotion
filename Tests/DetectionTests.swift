@@ -401,3 +401,72 @@ func toNV12(_ bgra: CVPixelBuffer) throws -> CVPixelBuffer {
     #expect(status == noErr)
     return nv12
 }
+
+// MARK: - Pipeline pieces
+
+@Suite("Detect throttle")
+struct DetectThrottleTests {
+    /// Frames every `frameMS` for `seconds`; returns how many the throttle lets through.
+    private func run(_ t: inout DetectThrottle, frameMS: Int, seconds: Int, start: ContinuousClock.Instant) -> Int {
+        var n = 0
+        for i in 0..<(seconds * 1000 / frameMS) where t.shouldRun(at: start + .milliseconds(i * frameMS)) { n += 1 }
+        return n
+    }
+
+    @Test func fiveFPSFrom25And30FPSSources() {
+        let start = ContinuousClock.now
+        var t = DetectThrottle(fps: 5)
+        #expect(run(&t, frameMS: 40, seconds: 10, start: start) == 50)
+        var t30 = DetectThrottle(fps: 5)
+        // 33 ms frames: slots fall between frames, the tolerance keeps the average at 5 fps
+        let n = run(&t30, frameMS: 33, seconds: 10, start: start)
+        #expect((48...51).contains(n), "\(n)")
+    }
+
+    @Test func clampsToSupportedRange() {
+        #expect(DetectThrottle.interval(for: 100) == .milliseconds(1000.0 / 15))
+        #expect(DetectThrottle.interval(for: 0) == .milliseconds(500))
+    }
+
+    @Test func noBurstAfterAStall() {
+        let start = ContinuousClock.now
+        var t = DetectThrottle(fps: 5)
+        // source stalls for 3 s, then frames resume at 25 fps: one detection, then the normal cadence
+        let resume = start + .seconds(3)
+        let ran = [start, resume, resume + .milliseconds(40), resume + .milliseconds(160), resume + .milliseconds(200)]
+            .map { t.shouldRun(at: $0) }
+        #expect(ran == [true, true, false, false, true])
+    }
+
+    @Test func emaSmooths() {
+        var e = EMA(alpha: 0.5)
+        #expect(e.value == nil)
+        e.add(10); e.add(20)
+        #expect(e.value == 15)
+    }
+}
+
+@Suite("Overlay geometry")
+@MainActor
+struct OverlayGeometryTests {
+    @Test func aspectFitMatchesResizeAspect() {
+        let r = DetectionOverlay.videoRect(content: CGSize(width: 1920, height: 1080), in: CGSize(width: 800, height: 600))
+        #expect(r == CGRect(x: 0, y: 75, width: 800, height: 450))
+        let tall = DetectionOverlay.videoRect(content: CGSize(width: 640, height: 360), in: CGSize(width: 400, height: 100))
+        #expect(abs(tall.width - 177.777) < 0.01 && tall.height == 100 && abs(tall.minX - 111.11) < 0.01)
+        #expect(DetectionOverlay.videoRect(content: .zero, in: CGSize(width: 10, height: 10)) == .zero)
+    }
+
+    @Test func stylesAndLabels() {
+        let person = Detection(classID: 0, score: 0.874, rect: .zero)
+        let weak = Detection(classID: 0, score: 0.31, rect: .zero)
+        let bird = Detection(classID: 14, score: 0.64, rect: .zero)
+        let p = try! #require(DetectionOverlay.style(for: person, debug: false))
+        #expect(DetectionOverlay.label(for: person, style: p) == "person 87%")
+        #expect(DetectionOverlay.style(for: weak, debug: false) == nil)
+        #expect(DetectionOverlay.style(for: bird, debug: false) == nil)
+        let w = try! #require(DetectionOverlay.style(for: weak, debug: true))
+        #expect(DetectionOverlay.label(for: weak, style: w) == "person 31% · low score")
+        #expect(DetectionOverlay.style(for: bird, debug: true) != nil)
+    }
+}

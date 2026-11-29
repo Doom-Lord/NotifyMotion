@@ -258,6 +258,22 @@ struct SettingsTests {
         #expect(store.load().rtsp.useSubStreamForDetection == false)
     }
 
+    @Test func detectionSettingsDefaultClampAndTolerateOldFiles() throws {
+        #expect(AppSettings().detection.fps == 5)
+        #expect(!AppSettings().detection.showDebugOverlay)
+        // a Phase 1 file (no "detection" key) loads with the defaults
+        let old = try SettingsStore.decode(Data(#"{"schemaVersion":1,"source":"rtsp"}"#.utf8))
+        #expect(old.detection == AppSettings.DetectionSettings())
+        var s = AppSettings()
+        s.detection.fps = 99
+        s.detection.showDebugOverlay = true
+        let back = try SettingsStore.decode(SettingsStore.encode(s))
+        #expect(back.detection.fps == 15)
+        #expect(back.detection.showDebugOverlay)
+        let partial = try SettingsStore.decode(Data(#"{"detection":{"fps":"fast"}}"#.utf8))
+        #expect(partial.detection.fps == 5)
+    }
+
     @Test func powerLineValues() {
         #expect(PowerLineFrequency.allCases.map(\.uvcValue) == [0, 1, 2])
         #expect(PowerLineFrequency(uvcValue: 1) == .hz50)
