@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import CoreML
+import CoreVideo
 import Foundation
 
 /// Facts about the loaded model, safe to pass to the UI.
@@ -19,23 +20,41 @@ struct ModelInfo: Sendable, Equatable {
 enum ModelError: Error, LocalizedError {
     case missingResource(String)
     case unexpectedDescription(String)
+    case notLoaded
+    case busy
+    case unexpectedOutput(String)
 
     var errorDescription: String? {
         switch self {
         case .missingResource(let name): "Bundled resource not found: \(name)"
         case .unexpectedDescription(let what): "Unexpected model description: \(what)"
+        case .notLoaded: "The model is not loaded"
+        case .busy: "The model is already running"
+        case .unexpectedOutput(let what): "Unexpected model output: \(what)"
         }
     }
 }
 
-/// Owns the bundled YOLOv9 Core ML model. Runs off the main actor.
-/// Phase 0: load + describe. Phase 2 adds preprocessing and inference.
+/// Owns the bundled YOLOv9 Core ML model and runs it off the main actor:
+/// frame → letterbox (vImage, pooled buffers) → Core ML (`.all`: ANE/GPU/CPU) → YOLO decode + NMS.
+/// One inference at a time (the pipeline never queues); a second concurrent call gets `.busy`.
+///
+/// The actor runs on its own serial dispatch queue, so the synchronous Core ML prediction blocks
+/// that queue, never a Swift-concurrency cooperative thread (and nothing can re-enter mid-frame).
 actor ModelRunner {
     static let modelResourceName = "yolov9-s"
     static let labelsResourceName = "coco80"
 
+    private let queue = DispatchSerialQueue(label: "com.doomlord.NotifyMotion.model", qos: .userInitiated)
+    nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
+
     private(set) var model: MLModel?
+    private(set) var info: ModelInfo?
     private(set) var labels: [String] = []
+    private var letterboxer: Letterboxer?
+    private let postprocessor = YOLOPostprocessor()
+    private var outputBacking: (array: MLMultiArray, buffer: CVPixelBuffer)?
+    private var running = false
 
     /// Loads the compiled model (`.mlmodelc`, compiled by Xcode from the `.mlpackage`) and labels from `bundle`.
     @discardableResult
@@ -49,8 +68,6 @@ actor ModelRunner {
         let config = MLModelConfiguration()
         config.computeUnits = computeUnits
         let model = try await MLModel.load(contentsOf: modelURL, configuration: config)
-        self.model = model
-
         let info = try Self.describe(
             model.modelDescription,
             name: Self.modelResourceName,
@@ -58,6 +75,14 @@ actor ModelRunner {
             labelCount: labels.count,
             loadSeconds: (ContinuousClock.now - start).seconds
         )
+        guard info.inputWidth == info.inputHeight, info.outputShape.count == 3, info.outputShape[0] == 1,
+              info.outputShape[1] == 4 + labels.count else {
+            throw ModelError.unexpectedDescription("input \(info.inputWidth)x\(info.inputHeight), output \(info.outputShape)")
+        }
+        self.model = model
+        self.info = info
+        letterboxer = try Letterboxer(inputSize: info.inputWidth)
+        outputBacking = Self.makeOutputBacking(rows: info.outputShape[1], anchors: info.outputShape[2])
         Log.detect.notice("""
             model loaded from bundle: \(info.name, privacy: .public) \
             input=\(info.inputName, privacy: .public) \(info.inputWidth, privacy: .public)x\(info.inputHeight, privacy: .public) \
@@ -68,6 +93,75 @@ actor ModelRunner {
             loadTime=\(String(format: "%.2f", info.loadSeconds), privacy: .public)s
             """)
         return info
+    }
+
+    // MARK: - Inference
+
+    /// Runs the model on one frame. `crop` (frame pixels) letterboxes only that region; boxes are
+    /// still returned in normalised **full-frame** coordinates.
+    func detect(_ frame: Frame, crop: CGRect? = nil) throws -> DetectionResult {
+        guard let model, let info, let letterboxer else { throw ModelError.notLoaded }
+        guard !running else { throw ModelError.busy }
+        running = true
+        defer { running = false }
+
+        let t0 = ContinuousClock.now
+        let (input, geometry) = try letterboxer.letterbox(frame.pixelBuffer, crop: crop)
+        let t1 = ContinuousClock.now
+
+        let options = MLPredictionOptions()
+        if let backing = outputBacking { options.outputBackings = [info.outputName: backing.array] }
+        let features = try MLDictionaryFeatureProvider(dictionary: [info.inputName: MLFeatureValue(pixelBuffer: input)])
+        let result = try model.prediction(from: features, options: options)
+        let t2 = ContinuousClock.now
+
+        guard let output = result.featureValue(for: info.outputName)?.multiArrayValue else {
+            throw ModelError.unexpectedOutput("no multi-array named \(info.outputName)")
+        }
+        let detections = try decode(output, anchors: info.outputShape[2], geometry: geometry)
+        let t3 = ContinuousClock.now
+
+        return DetectionResult(
+            detections: detections,
+            frameWidth: frame.width,
+            frameHeight: frame.height,
+            frameReceivedAt: frame.receivedAt,
+            finishedAt: t3,
+            timings: DetectTimings(preprocessMS: (t1 - t0).seconds * 1000,
+                                   inferenceMS: (t2 - t1).seconds * 1000,
+                                   postprocessMS: (t3 - t2).seconds * 1000)
+        )
+    }
+
+    private func decode(_ output: MLMultiArray, anchors: Int, geometry: LetterboxGeometry) throws -> [Detection] {
+        let strides = output.strides.map(\.intValue)
+        guard output.shape.map(\.intValue) == [1, 4 + postprocessor.numClasses, anchors], strides.last == 1 else {
+            throw ModelError.unexpectedOutput("shape \(output.shape) strides \(strides)")
+        }
+        let rowStride = strides[1]
+        switch output.dataType {
+        case .float16:
+            return output.withUnsafeBytes { raw in
+                postprocessor.detections(raw16: raw.baseAddress!, numAnchors: anchors, rowStride: rowStride, geometry: geometry)
+            }
+        case .float32:
+            return output.withUnsafeBufferPointer(ofType: Float.self) { buf in
+                postprocessor.detections(raw: buf, numAnchors: anchors, rowStride: rowStride, geometry: geometry)
+            }
+        default:
+            throw ModelError.unexpectedOutput("data type \(output.dataType.rawValue)")
+        }
+    }
+
+    /// An IOSurface-backed FP16 array the model writes into directly (no per-frame output allocation;
+    /// the ANE can write to it without a copy). Nil → Core ML allocates the output itself.
+    private static func makeOutputBacking(rows: Int, anchors: Int) -> (array: MLMultiArray, buffer: CVPixelBuffer)? {
+        var buffer: CVPixelBuffer?
+        let attrs: [CFString: Any] = [kCVPixelBufferIOSurfacePropertiesKey: [CFString: Any]()]
+        guard CVPixelBufferCreate(kCFAllocatorDefault, anchors, rows, kCVPixelFormatType_OneComponent16Half,
+                                  attrs as CFDictionary, &buffer) == kCVReturnSuccess, let buffer else { return nil }
+        let array = MLMultiArray(pixelBuffer: buffer, shape: [1, NSNumber(value: rows), NSNumber(value: anchors)])
+        return (array, buffer)
     }
 
     static func loadLabels(from bundle: Bundle) throws -> [String] {
