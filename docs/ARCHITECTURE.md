@@ -70,9 +70,18 @@ Layer 7 → `ZoneEngine` (feet / any-overlap, persistence, dwell, stationary, co
 
 ### Settings
 - `AppSettings: Codable` with `schemaVersion`; stored at `Application Support/NotifyMotion/settings.json`; atomic writes; migration function per version. Credentials are **not** a field of this type.
+- Decoding is tolerant per field (missing or bad values take defaults, unknown keys are dropped), so adding a field needs no migration step; `SettingsStore.migrate` has a step only when a value's meaning changes. **Schema 1** = Phases 0–5, **schema 2** = v1.0: `onboardingCompleted` (a schema-1 file means an existing user → `true`; no file → `false`, the guide shows). An unreadable file is copied to `settings.unreadable.json` and a file from a newer version to `settings.v<N>.json` before anything is saved over it. `Tests/Fixtures/settings/settings_phase1…5.json` are migrated in `SettingsMigrationTests`.
+
+### App lifecycle (Phase 6)
+- **Menu-bar extra** (`MenuBarExtra`, always inserted, Q5): shield (armed / disarmed / muted) or bell (playing); status lines, Stop, Arm/Disarm, Mute, Open window, Library, Settings, Quit.
+- **Keeps running**: `AppDelegate.applicationShouldTerminateAfterLastWindowClosed` → false; capture, detection and sounds don't depend on the window; Dock click or the menu reopens it.
+- **Power**: `PowerAssertion` (`PreventUserIdleSystemSleep`) held by `SoundController` while armed.
+- **Start at login**: `LoginItemController` wraps `SMAppService.mainApp` (Settings → General). At launch the RTSP login sheet still appears (credentials are never stored).
+- **Getting started** (`OnboardingSteps` + `GettingStartedSection`): 3 non-modal steps at the top of the side panel, each ticked by real state (camera live, ≥ 1 zone, armed); first run doesn't show the login sheet by itself.
+- **Steady state**: `SteadyStateTests` counts heap allocations per frame through libmalloc's `malloc_logger` hook (pools/reused backings: no frame-sized allocations except vImageScale's internal shear buffers) and checks the footprint stays flat.
 
 ### Concurrency
 - `DetectionPipeline` is an `actor`. Capture threads hand frames over via a single-slot "latest frame" box (drop older). UI observes `@Observable` view models on `@MainActor`, updated at ≤ 10 Hz.
 
 ### Logging
-- `os.Logger` with subsystem `com.<you>.NotifyMotion`; categories capture/detect/zone/audio/library. Credentials redacted. Optional "Export diagnostics" (last 1 h of logs + settings without secrets) in Phase 6.
+- `os.Logger` with subsystem `com.<you>.NotifyMotion`; categories capture/detect/zone/audio/library. Credentials redacted. **Help → Export Diagnostics…** (Phase 6): settings + this run's log lines from the last hour (`OSLogStore(scope: .currentProcessIdentifier)`), redacted again, saved where the user picks.

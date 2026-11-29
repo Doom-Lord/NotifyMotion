@@ -20,7 +20,7 @@ Answer: **All three modes, plus built-in alerts.** → Per zone: Play once (defa
 
 **Q5. Should the app live in the menu bar, keep running when the window is closed, and/or start at login?**
 Default: menu-bar icon on; closing the window keeps it running; no auto-start.
-Answer:
+Answer: **Default + a "Start at login" switch** (2026-11-29). → Menu-bar shield always shown (armed / disarmed / muted / bell while playing: Stop, Arm/Disarm, Mute, Open, Library, Settings, Quit); closing the window keeps the app running; Settings → General → "Start NotifyMotion at login" via `SMAppService.mainApp`, off by default.
 
 **Q6. One output device for both zones, or a different speaker per zone?** (e.g. zone 1 = HomePod via AirPlay, zone 2 = Mac speakers)
 Default: one device for all, per-zone override available.
@@ -47,4 +47,4 @@ Answer:
 
 **Q12. Do you have an Apple Developer account (for Developer ID signing / notarisation)?**
 Default: no — ad-hoc signed builds.
-Answer:
+Answer: **No** (2026-11-29). → v1.0.0 is ad-hoc signed with hardened runtime, not notarised; README and the DMG explain the Gatekeeper "Open Anyway" step.
