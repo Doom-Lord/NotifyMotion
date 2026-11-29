@@ -86,7 +86,35 @@ targets:
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: "-"
         GENERATE_INFOPLIST_FILE: YES
+  # tools/replay: the app's detection chain over images/clips (not shipped, not sandboxed: it reads samples/).
+  replay:
+    type: tool
+    platform: macOS
+    sources:
+      - path: tools/replay
+        excludes: ["*.md", "*.sh", "*.json"]
+      - path: Sources/Detection
+      - path: Sources/Zones
+      - path: Sources/Settings
+      - path: Sources/Support/Log.swift
+      - path: Sources/Capture/VideoSource.swift
+      - path: Sources/Capture/FrameHub.swift
+      - path: Sources/Capture/RTSPURL.swift
+    dependencies:
+      - sdk: VideoToolbox.framework
+    settings:
+      base:
+        PRODUCT_NAME: replay
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        ENABLE_HARDENED_RUNTIME: NO
 schemes:
+  replay:
+    build:
+      targets:
+        replay: all
+    run:
+      config: Release
   NotifyMotion:
     build:
       targets:

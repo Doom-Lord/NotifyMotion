@@ -59,11 +59,20 @@ actor ModelRunner {
     /// Loads the compiled model (`.mlmodelc`, compiled by Xcode from the `.mlpackage`) and labels from `bundle`.
     @discardableResult
     func load(from bundle: Bundle = .main, computeUnits: MLComputeUnits = .all) async throws -> ModelInfo {
-        let start = ContinuousClock.now
         guard let modelURL = bundle.url(forResource: Self.modelResourceName, withExtension: "mlmodelc") else {
             throw ModelError.missingResource("\(Self.modelResourceName).mlmodelc")
         }
-        labels = try Self.loadLabels(from: bundle)
+        guard let labelsURL = bundle.url(forResource: Self.labelsResourceName, withExtension: "txt") else {
+            throw ModelError.missingResource("\(Self.labelsResourceName).txt")
+        }
+        return try await load(compiledModel: modelURL, labels: labelsURL, computeUnits: computeUnits)
+    }
+
+    /// Loads a compiled model (`.mlmodelc`) and a labels file from anywhere (tools/replay).
+    @discardableResult
+    func load(compiledModel modelURL: URL, labels labelsURL: URL, computeUnits: MLComputeUnits = .all) async throws -> ModelInfo {
+        let start = ContinuousClock.now
+        labels = Self.parseLabels(try String(contentsOf: labelsURL, encoding: .utf8))
 
         let config = MLModelConfiguration()
         config.computeUnits = computeUnits
