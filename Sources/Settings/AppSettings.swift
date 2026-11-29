@@ -11,6 +11,13 @@ struct AppSettings: Codable, Equatable, Sendable {
     var rtsp = RTSPSettings()
     var webcam = WebcamSettings()
     var detection = DetectionSettings()
+    /// Detection zones (max 2) and ignore masks (max 4), normalised coordinates (PRD §4).
+    var zones: [Zone] = []
+    var masks: [IgnoreMask] = []
+    /// Pigeon-defence filters (DETECTION_AND_PIGEONS.md), shown in Settings → Advanced.
+    var filters = FilterSettings()
+    /// Layer 7 "Not a person" boxes.
+    var falsePositives: [LearnedFalsePositive] = []
 
     enum SourceKind: String, Codable, Sendable, CaseIterable {
         case rtsp
@@ -54,6 +61,10 @@ struct AppSettings: Codable, Equatable, Sendable {
         rtsp = (try? c.decodeIfPresent(RTSPSettings.self, forKey: .rtsp)) ?? d.rtsp
         webcam = (try? c.decodeIfPresent(WebcamSettings.self, forKey: .webcam)) ?? d.webcam
         detection = (try? c.decodeIfPresent(DetectionSettings.self, forKey: .detection)) ?? d.detection
+        zones = c.value(.zones, d.zones)
+        masks = c.value(.masks, d.masks)
+        filters = c.value(.filters, d.filters)
+        falsePositives = c.value(.falsePositives, d.falsePositives)
     }
 
     /// Makes sure nothing secret or invalid is ever persisted.
@@ -65,7 +76,26 @@ struct AppSettings: Codable, Equatable, Sendable {
             s.rtsp.detectStreamURL = (try? RTSPURL.sanitize(detect).url)
         }
         s.detection.fps = min(max(s.detection.fps, DetectionSettings.fpsRange.lowerBound), DetectionSettings.fpsRange.upperBound)
+        s.filters = s.filters.sanitized()
+        s.zones = Array(s.zones.map(Self.sanitized).filter(\.isValid).prefix(Zone.maxCount))
+        s.masks = Array(s.masks.map { m in
+            var m = m
+            m.points = Array(m.points.prefix(Zone.maxPoints)).map(Geometry.clampUnit)
+            return m
+        }.filter(\.isValid).prefix(IgnoreMask.maxCount))
+        s.falsePositives = Array(s.falsePositives.suffix(200))
         return s
+    }
+
+    private static func sanitized(_ zone: Zone) -> Zone {
+        var z = zone
+        z.points = Array(z.points.prefix(Zone.maxPoints)).map(Geometry.clampUnit)
+        z.threshold = z.threshold.map { min(max($0, 0.25), 0.99) }
+        z.minHeight = z.minHeight.map { min(max($0, 0), 1) }
+        z.persistenceFrames = z.persistenceFrames.map { min(max($0, 1), 30) }
+        z.minDwellSeconds = z.minDwellSeconds.map { min(max($0, 0), 600) }
+        z.cooldownSeconds = z.cooldownSeconds.map { min(max($0, 0), 3600) }
+        return z
     }
 }
 
