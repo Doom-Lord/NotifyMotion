@@ -103,14 +103,17 @@ enum AllocationCounter {
 /// (pixel buffers and model outputs come from pools / reused backings) and must not grow.
 @Suite("Steady state", .serialized)
 struct SteadyStateTests {
-    /// CI runners (virtual Macs) have no Neural Engine, so Core ML runs the model on the CPU there.
-    /// NM_STEADY_CPU_ONLY=1 forces that path on a Mac that has one (to reproduce CI).
-    static let onCPU = ProcessInfo.processInfo.environment["NM_STEADY_CPU_ONLY"] != nil
+    /// CI runners (virtual Macs) have no Neural Engine, so Core ML runs the model on the CPU there
+    /// (`.cpuAndNeuralEngine` falls back to it). NM_STEADY_CPU_ONLY=1 forces that path with `.cpuOnly`
+    /// on a Mac that has one (to reproduce CI's numbers; on the runner itself `.cpuOnly` hung the
+    /// test process ~340 frames in, 2026-11-29, so CI keeps the fallback).
+    static let forceCPU = ProcessInfo.processInfo.environment["NM_STEADY_CPU_ONLY"] != nil
+    static let onCPU = forceCPU
         || !MLComputeDevice.allComputeDevices.contains { if case .neuralEngine = $0 { true } else { false } }
 
     @Test func framePipelineHasNoPerFrameBufferAllocationsAndDoesNotGrow() async throws {
         let runner = ModelRunner()
-        try await runner.load(from: .main, computeUnits: Self.onCPU ? .cpuOnly : .cpuAndNeuralEngine)
+        try await runner.load(from: .main, computeUnits: Self.forceCPU ? .cpuOnly : .cpuAndNeuralEngine)
         let zone = rectZone("Square", 0, 0.45, 0.55, 0.55)
         var filters = FilterSettings.strict
         filters.cooldownSeconds = 1

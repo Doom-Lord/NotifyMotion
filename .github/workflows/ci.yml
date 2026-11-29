@@ -29,6 +29,11 @@ jobs:
         run: xcodebuild -project NotifyMotion.xcodeproj -scheme NotifyMotion -configuration Debug -derivedDataPath build build
       - name: Test
         run: xcodebuild -project NotifyMotion.xcodeproj -scheme NotifyMotion -derivedDataPath build test
+      - name: Crash reports (if the tests failed)
+        if: failure()
+        run: |
+          ls -lt ~/Library/Logs/DiagnosticReports/ 2>/dev/null | head -20 || true
+          for f in $(ls -t ~/Library/Logs/DiagnosticReports/NotifyMotion* 2>/dev/null | head -2); do echo "== $f"; head -120 "$f"; done
       - name: Build (Release) and check entitlements
         run: |
           xcodebuild -project NotifyMotion.xcodeproj -scheme NotifyMotion -configuration Release -derivedDataPath build build
