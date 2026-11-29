@@ -458,15 +458,22 @@ struct OverlayGeometryTests {
     }
 
     @Test func stylesAndLabels() {
-        let person = Detection(classID: 0, score: 0.874, rect: .zero)
-        let weak = Detection(classID: 0, score: 0.31, rect: .zero)
+        let counts = PersonAnnotation(detection: Detection(classID: 0, score: 0.874, rect: .zero), rejection: nil, note: "cooldown")
+        let weak = PersonAnnotation(detection: Detection(classID: 0, score: 0.31, rect: .zero), rejection: .lowScore)
+        let outside = PersonAnnotation(detection: Detection(classID: 0, score: 0.8, rect: .zero), rejection: .outsideZones)
+        let young = PersonAnnotation(detection: Detection(classID: 0, score: 0.8, rect: .zero), rejection: .notPersistent, note: "2/3 frames")
         let bird = Detection(classID: 14, score: 0.64, rect: .zero)
-        let p = try! #require(DetectionOverlay.style(for: person, debug: false))
-        #expect(DetectionOverlay.label(for: person, style: p) == "person 87%")
+        let p = try! #require(DetectionOverlay.style(for: counts, debug: false))
+        #expect(p.color == .systemGreen)
+        #expect(DetectionOverlay.label(for: counts.detection, style: p) == "person 87%")
         #expect(DetectionOverlay.style(for: weak, debug: false) == nil)
-        #expect(DetectionOverlay.style(for: bird, debug: false) == nil)
+        #expect(DetectionOverlay.style(for: outside, debug: false)?.color == .systemGray)
+        #expect(DetectionOverlay.birdStyle(debug: false) == nil)
         let w = try! #require(DetectionOverlay.style(for: weak, debug: true))
-        #expect(DetectionOverlay.label(for: weak, style: w) == "person 31% · low score")
-        #expect(DetectionOverlay.style(for: bird, debug: true) != nil)
+        #expect(DetectionOverlay.label(for: weak.detection, style: w) == "person 31% · low score")
+        let y = try! #require(DetectionOverlay.style(for: young, debug: true))
+        #expect(DetectionOverlay.label(for: young.detection, style: y) == "person 80% · too short-lived (2/3 frames)")
+        #expect(DetectionOverlay.label(for: counts.detection, style: DetectionOverlay.style(for: counts, debug: true)!) == "person 87% · cooldown")
+        #expect(DetectionOverlay.birdStyle(debug: true) != nil)
     }
 }

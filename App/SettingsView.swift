@@ -8,10 +8,10 @@ struct SettingsView: View {
                 CameraSettingsView()
             }
             Tab("Advanced", systemImage: "slider.horizontal.3") {
-                ModelSettingsView()
+                FilterSettingsView()
             }
         }
-        .frame(width: 560, height: 400)
+        .frame(width: 620, height: 560)
     }
 }
 
@@ -63,30 +63,5 @@ private struct CameraSettingsView: View {
             mainURL = camera.settings.rtsp.url
             detectURL = camera.settings.rtsp.detectStreamURL ?? ""
         }
-    }
-}
-
-private struct ModelSettingsView: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        Form {
-            Section("Detection model") {
-                switch model.modelStatus {
-                case .loaded(let info):
-                    LabeledContent("Model", value: info.name)
-                    LabeledContent("Input", value: "\(info.inputName) \(info.inputWidth)×\(info.inputHeight)")
-                    LabeledContent("Output", value: "\(info.outputName) \(info.outputShape.map(String.init).joined(separator: "×"))")
-                    LabeledContent("Compute units", value: info.computeUnits)
-                    LabeledContent("Devices", value: info.availableDevices.joined(separator: ", "))
-                    LabeledContent("Labels", value: "\(info.labelCount)")
-                case .failed(let message):
-                    Text(message).foregroundStyle(.red)
-                default:
-                    Text("Loading…").foregroundStyle(.secondary)
-                }
-            }
-        }
-        .formStyle(.grouped)
     }
 }

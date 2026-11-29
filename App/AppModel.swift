@@ -16,6 +16,7 @@ final class AppModel {
     private(set) var modelStatus: ModelStatus = .notLoaded
     let camera: CameraController
     let detection: DetectionController
+    let zoneEditor = ZoneEditorModel()
     private let runner: ModelRunner
     private var started = false
 

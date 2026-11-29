@@ -3,9 +3,9 @@ import AppKit
 import QuartzCore
 import SwiftUI
 
-/// Boxes over the live preview (PRD §3): `person 87%` in green. The debug overlay adds birds,
-/// low-score persons (with the reason) and the detector's fps/latency.
-/// Phase 3 adds zones: then grey = detected but ignored, green = inside a zone and counts.
+/// Boxes over the live preview (PRD §3): `person 87%` in green when it is inside a zone and counts,
+/// grey when it is detected but ignored (outside the zones or filtered). The debug overlay adds the
+/// reason next to each grey box, birds, low-score persons, the detect region (ROI crop) and a HUD.
 ///
 /// The boxes are Core Animation layers in a plain NSView that the `DetectionController` feeds
 /// directly. Drawing them through SwiftUI made every result (5–10 Hz) run a SwiftUI graph update and
@@ -37,13 +37,16 @@ struct DetectionOverlay: View {
         var note: String?
     }
 
-    static func style(for d: Detection, debug: Bool) -> Style? {
-        if d.isPerson {
-            if d.score >= DetectionController.displayMinScore { return Style(color: .systemGreen) }
-            return debug ? Style(color: .systemGray, dashed: true, note: "low score") : nil
-        }
-        if d.isBird { return debug ? Style(color: .systemCyan, dashed: true) : nil }
-        return nil
+    /// Green = counts in a zone; grey = ignored. Low-score boxes and reasons only in the debug overlay.
+    static func style(for a: PersonAnnotation, debug: Bool) -> Style? {
+        guard let why = a.rejection else { return Style(color: .systemGreen, note: debug ? a.note : nil) }
+        if why == .lowScore { return debug ? Style(color: .systemGray, dashed: true, note: why.label) : nil }
+        guard debug else { return Style(color: .systemGray) }
+        return Style(color: .systemGray, note: a.note.map { "\(why.label) (\($0))" } ?? why.label)
+    }
+
+    static func birdStyle(debug: Bool) -> Style? {
+        debug ? Style(color: .systemCyan, dashed: true) : nil
     }
 
     static func label(for d: Detection, style: Style) -> String {
@@ -63,8 +66,8 @@ private struct BoxesView: NSViewRepresentable {
     func makeNSView(context: Context) -> BoxesNSView {
         let view = BoxesNSView(hub: hub)
         view.debug = debug
-        detection.overlaySink = { [weak view] result in view?.show(result) }
-        view.show(detection.latestResult)
+        detection.overlaySink = { [weak view] frame in view?.show(frame) }
+        view.show(detection.latest)
         return view
     }
 
@@ -82,7 +85,7 @@ private struct BoxesView: NSViewRepresentable {
 final class BoxesNSView: NSView {
     var hub: FrameHub
     var debug = false { didSet { if debug != oldValue { redraw() } } }
-    private var result: DetectionResult?
+    private var current: OverlayFrame?
     private var boxes: [BoxLayer] = []
 
     init(hub: FrameHub) {
@@ -96,8 +99,8 @@ final class BoxesNSView: NSView {
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    func show(_ result: DetectionResult?) {
-        self.result = result
+    func show(_ frame: OverlayFrame?) {
+        current = frame
         redraw()
     }
 
@@ -120,23 +123,34 @@ final class BoxesNSView: NSView {
         defer { CATransaction.commit() }
 
         var used = 0
-        if let result {
+        if let frame = current {
+            let result = frame.result
             let content = hub.latest?.size ?? CGSize(width: result.frameWidth, height: result.frameHeight)
             let video = DetectionOverlay.videoRect(content: content, in: bounds.size)
-            for d in result.detections.reversed() { // lowest score first, so the best box ends on top
-                guard let style = DetectionOverlay.style(for: d, debug: debug) else { continue }
+            let videoBox = CGRect(x: video.minX, y: bounds.height - video.maxY, width: video.width, height: video.height)
+            func place(_ rect: CGRect, _ text: String, _ style: DetectionOverlay.Style) {
                 if used == boxes.count {
                     let b = BoxLayer(scale: window?.backingScaleFactor ?? 2)
                     root.addSublayer(b.container)
                     boxes.append(b)
                 }
                 // view coordinates are bottom-up; detections are top-down
-                let r = CGRect(x: video.minX + d.rect.minX * video.width,
-                               y: bounds.height - (video.minY + d.rect.maxY * video.height),
-                               width: d.rect.width * video.width, height: d.rect.height * video.height)
-                boxes[used].configure(rect: r, video: CGRect(x: video.minX, y: bounds.height - video.maxY, width: video.width, height: video.height),
-                                      text: DetectionOverlay.label(for: d, style: style), style: style)
+                let r = CGRect(x: video.minX + rect.minX * video.width,
+                               y: bounds.height - (video.minY + rect.maxY * video.height),
+                               width: rect.width * video.width, height: rect.height * video.height)
+                boxes[used].configure(rect: r, video: videoBox, text: text, style: style)
                 used += 1
+            }
+            if debug, let roi = frame.output.roi {
+                place(roi, "detect region", DetectionOverlay.Style(color: .white.withAlphaComponent(0.6), dashed: true))
+            }
+            if let style = DetectionOverlay.birdStyle(debug: debug) {
+                for d in frame.output.birds.reversed() { place(d.rect, DetectionOverlay.label(for: d, style: style), style) }
+            }
+            // lowest score first, so the best box ends on top
+            for a in frame.output.persons.sorted(by: { $0.detection.score < $1.detection.score }) {
+                guard let style = DetectionOverlay.style(for: a, debug: debug) else { continue }
+                place(a.detection.rect, DetectionOverlay.label(for: a.detection, style: style), style)
             }
         }
         for b in boxes[used...] where !b.container.isHidden { b.container.isHidden = true }
@@ -203,7 +217,9 @@ private struct DebugHUD: View {
             Text("detect \(f1(s.fps)) / \(Int(s.targetFPS)) fps on \(camera.detectStats.width)×\(camera.detectStats.height)")
             Text("pre \(f1(s.preprocessMS)) · model \(f1(s.inferenceMS)) · post \(f1(s.postprocessMS)) ms")
             Text("latency \(Int(s.latencyMS.rounded())) ms (frame → boxes)")
-            Text("persons ≥ \(Int(DetectionController.displayMinScore * 100))%: \(detection.personCount) · birds \(detection.birdCount)")
+            Text("persons ≥ \(Int((detection.filters.minScore * 100).rounded()))%: \(detection.personCount) · counting \(detection.countingCount) · birds \(detection.birdCount)")
+            Text("second looks \(s.secondLooks) · triggers \(s.events)\(s.roiActive ? " · ROI crop" : "")")
+            Text("\(s.isNight ? "night profile" : "day profile") · chroma \(s.chromaRMS.map { String(format: "%.1f", $0) } ?? "–")")
             Text("skipped \(s.skipped) · errors \(s.errors)")
             if let e = s.lastError { Text(e).foregroundStyle(.red) }
         }

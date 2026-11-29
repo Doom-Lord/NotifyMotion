@@ -67,15 +67,25 @@ actor DetectionPipeline {
         var skipped: UInt64 = 0
         var errors: UInt64 = 0
         var lastError: String?
+        // Phase 3
+        var secondLooks: UInt64 = 0
+        var events: UInt64 = 0
+        var isNight = false
+        var chromaRMS: Double?
+        /// Frames run on a main-stream crop around the zones.
+        var roiActive = false
 
         var totalMS: Double { preprocessMS + inferenceMS + postprocessMS }
     }
 
-    typealias ResultHandler = @Sendable (DetectionResult, Stats) -> Void
+    typealias ResultHandler = @Sendable (FrameProcessor.Output, Stats) -> Void
 
     private let runner: ModelRunner
+    private let processor: FrameProcessor
     private let onResult: ResultHandler
     private var hub: FrameHub?
+    /// Main-stream hub for ROI / second-look crops when detection runs on the sub-stream.
+    private var fullResHub: FrameHub?
     private var task: Task<Void, Never>?
     private var throttle: DetectThrottle
     private var stats = Stats()
@@ -83,15 +93,18 @@ actor DetectionPipeline {
     private var pre = EMA(), inference = EMA(), post = EMA(), latency = EMA()
     private var summary = Summary()
 
-    init(runner: ModelRunner, targetFPS: Double = 5, onResult: @escaping ResultHandler) {
+    init(runner: ModelRunner, targetFPS: Double = 5, config: EngineConfig = EngineConfig(), onResult: @escaping ResultHandler) {
         self.runner = runner
+        processor = FrameProcessor(runner: runner, config: config)
         self.onResult = onResult
         throttle = DetectThrottle(fps: targetFPS)
         stats.targetFPS = targetFPS
     }
 
-    /// Start (or move to) a hub. No-op when already running on it.
-    func run(on hub: FrameHub) {
+    /// Start (or move to) a hub. No-op when already running on it. `fullRes` is the preview (main
+    /// stream) hub; it is used for crops only when it has more pixels than `hub`.
+    func run(on hub: FrameHub, fullRes: FrameHub? = nil) {
+        fullResHub = fullRes === hub ? nil : fullRes
         guard hub !== self.hub || task == nil else { return }
         task?.cancel()
         self.hub = hub
@@ -121,6 +134,10 @@ actor DetectionPipeline {
 
     var currentStats: Stats { stats }
 
+    func setConfig(_ c: EngineConfig) {
+        processor.setConfig(c)
+    }
+
     private func handle(_ frame: Frame) async {
         let now = ContinuousClock.now
         // A frame that sat in the buffer longer than a second (source stalled) is not worth detecting.
@@ -129,9 +146,15 @@ actor DetectionPipeline {
             return
         }
         do {
-            let result = try await runner.detect(frame)
-            record(result)
-            onResult(result, stats)
+            let out = try await processor.process(frame, fullRes: fullResHub?.latest)
+            stats.secondLooks &+= UInt64(out.engine.secondLooks.count)
+            stats.events &+= UInt64(out.engine.events.count)
+            stats.isNight = processor.isNight
+            if let rms = out.chromaRMS { stats.chromaRMS = rms }
+            stats.roiActive = out.engine.roi != nil
+            summary.add(out.engine)
+            record(out.result)
+            onResult(out, stats)
         } catch ModelError.busy {
             stats.skipped &+= 1
         } catch {
@@ -179,6 +202,18 @@ actor DetectionPipeline {
         var personFrames = 0
         var maxPerson: Float = 0
         var birdFrames = 0
+        var rejected: [Rejection: Int] = [:]
+        var counted = 0
+        var events = 0
+        var secondLooks = 0
+
+        mutating func add(_ o: EngineOutput) {
+            for p in o.persons {
+                if let r = p.rejection { rejected[r, default: 0] += 1 } else { counted += 1 }
+            }
+            events += o.events.count
+            secondLooks += o.secondLooks.count
+        }
 
         mutating func add(_ r: DetectionResult) {
             frames += 1
@@ -195,6 +230,12 @@ actor DetectionPipeline {
                 post \(String(format: "%.1f", s.postprocessMS), privacy: .public) ms, latency \(String(format: "%.0f", s.latencyMS), privacy: .public) ms; \
                 last 60 s: \(frames, privacy: .public) frames, person in \(personFrames, privacy: .public) (max \(String(format: "%.2f", maxPerson), privacy: .public)), \
                 bird in \(birdFrames, privacy: .public); skipped \(s.skipped, privacy: .public), errors \(s.errors, privacy: .public)
+                """)
+            let reasons = rejected.sorted { $0.key < $1.key }.map { "\($0.key.rawValue) \($0.value)" }.joined(separator: ", ")
+            Log.zone.notice("""
+                zones last 60 s: \(counted, privacy: .public) person boxes counted, rejected: \(reasons.isEmpty ? "none" : reasons, privacy: .public); \
+                second looks \(secondLooks, privacy: .public), triggers \(events, privacy: .public)\(s.isNight ? ", night" : "", privacy: .public)\
+                \(s.roiActive ? ", ROI crop" : "", privacy: .public)
                 """)
         }
     }
