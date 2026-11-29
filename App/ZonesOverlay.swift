@@ -23,8 +23,14 @@ final class ZoneEditorModel {
     private(set) var target: Target?
     var editor = PolygonEditor()
     private(set) var message: String?
+    /// The zone whose tab is open in Settings → Zones (nil or stale = the first zone).
+    var selectedZoneID: UUID?
 
     var isEditing: Bool { target != nil }
+
+    func selectedZone(in zones: [Zone]) -> Zone? {
+        zones.first { $0.id == selectedZoneID } ?? zones.first
+    }
 
     func begin(_ target: Target, points: [CGPoint] = []) {
         self.target = target
@@ -52,6 +58,7 @@ final class ZoneEditorModel {
         case .zone(nil):
             let zone = detection.newZone(points: points)
             detection.updateZones { if $0.count < Zone.maxCount { $0.append(zone) } }
+            selectedZoneID = zone.id
             Log.zone.notice("zone added: \(zone.name, privacy: .public), \(points.count, privacy: .public) points")
         case .mask(let id?):
             detection.updateMasks { masks in
@@ -79,6 +86,8 @@ struct ZonesOverlay: NSViewRepresentable {
     let editorModel: ZoneEditorModel
     let detection: DetectionController
     var interactive = true
+    /// Zones page: this zone is drawn bold, the others faded, and clicking a zone selects it.
+    var highlighted: UUID?
 
     func makeNSView(context: Context) -> ZonesNSView {
         let view = ZonesNSView()
@@ -90,7 +99,8 @@ struct ZonesOverlay: NSViewRepresentable {
     func updateNSView(_ view: ZonesNSView, context: Context) {
         view.update(zones: zones, masks: masks, flashing: flashing, contentSize: contentSize,
                     target: interactive ? editorModel.target : nil,
-                    editor: interactive ? editorModel.editor : PolygonEditor())
+                    editor: interactive ? editorModel.editor : PolygonEditor(),
+                    highlighted: interactive ? highlighted : nil)
     }
 }
 
@@ -103,6 +113,7 @@ final class ZonesNSView: NSView {
     private var contentSize: CGSize = .zero
     private var target: ZoneEditorModel.Target?
     private var editor = PolygonEditor()
+    private var highlighted: UUID?
     private var flashTimer: Timer?
     private var flashOn = false
     private var trackingArea: NSTrackingArea?
@@ -111,10 +122,11 @@ final class ZonesNSView: NSView {
     override var acceptsFirstResponder: Bool { target != nil }
 
     func update(zones: [Zone], masks: [IgnoreMask], flashing: Set<UUID>, contentSize: CGSize,
-                target: ZoneEditorModel.Target?, editor: PolygonEditor) {
+                target: ZoneEditorModel.Target?, editor: PolygonEditor, highlighted: UUID?) {
         let startedEditing = target != nil && self.target == nil
         guard zones != self.zones || masks != self.masks || flashing != self.flashing || contentSize != self.contentSize
-                || target != self.target || editor != self.editor else { return }
+                || target != self.target || editor != self.editor || highlighted != self.highlighted else { return }
+        self.highlighted = highlighted
         self.zones = zones
         self.masks = masks
         self.contentSize = contentSize
@@ -145,8 +157,19 @@ final class ZonesNSView: NSView {
         }
     }
 
+    /// Clicks pass through unless a shape is being edited, or (Zones page) they land on a zone to select.
     override func hitTest(_ point: NSPoint) -> NSView? {
-        target == nil ? nil : super.hitTest(point)
+        if target != nil { return super.hitTest(point) }
+        guard highlighted != nil, super.hitTest(point) != nil, zone(at: convert(point, from: superview)) != nil else { return nil }
+        return self
+    }
+
+    /// Top-most (last drawn) zone under a view point.
+    private func zone(at p: CGPoint) -> Zone? {
+        let v = video
+        guard v.width > 0, v.height > 0 else { return nil }
+        let n = CGPoint(x: (p.x - v.minX) / v.width, y: (p.y - v.minY) / v.height)
+        return zones.last { Geometry.contains(n, polygon: $0.points) }
     }
 
     override func updateTrackingAreas() {
@@ -176,7 +199,11 @@ final class ZonesNSView: NSView {
     // MARK: Mouse & keys (editing only)
 
     override func mouseDown(with event: NSEvent) {
-        guard let model = editorModel, target != nil else { return }
+        guard let model = editorModel else { return }
+        guard target != nil else {
+            if let z = zone(at: convert(event.locationInWindow, from: nil)) { model.selectedZoneID = z.id }
+            return
+        }
         window?.makeFirstResponder(self)
         model.editor.mouseDown(normalised(event), scale: video.size)
     }
@@ -216,11 +243,15 @@ final class ZonesNSView: NSView {
             drawShape(m.points, color: .systemGray, fillAlpha: m.enabled ? 0.30 : 0.10, dashed: true,
                       label: m.enabled ? "\(m.name) · ignored" : "\(m.name) (off)")
         }
-        for z in zones where target != .zone(z.id) {
-            let c = NSColor(z.color)
+        // the highlighted zone last, so it sits on top where zones overlap
+        let ordered = zones.filter { $0.id != highlighted } + zones.filter { $0.id == highlighted }
+        for z in ordered where target != .zone(z.id) {
             let flash = flashing.contains(z.id)
-            drawShape(z.points, color: c, fillAlpha: flash ? (flashOn ? 0.55 : 0.2) : (z.enabled ? 0.18 : 0.06),
-                      dashed: !z.enabled, lineWidth: flash ? 4 : 2,
+            let faded = highlighted != nil && z.id != highlighted && zones.count > 1 && !flash
+            let c = NSColor(z.color).withAlphaComponent(faded ? 0.45 : 1)
+            let fill: CGFloat = flash ? (flashOn ? 0.55 : 0.2) : (z.enabled ? 0.18 : 0.06) * (faded ? 0.4 : 1)
+            let width: CGFloat = flash ? 4 : (highlighted == z.id && zones.count > 1 ? 3 : (faded ? 1.5 : 2))
+            drawShape(z.points, color: c, fillAlpha: fill, dashed: !z.enabled, lineWidth: width,
                       label: z.enabled ? (flash ? "\(z.name) · TRIGGERED" : z.name) : "\(z.name) (off)")
         }
         if let target { drawEditor(target) }

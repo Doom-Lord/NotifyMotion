@@ -2,7 +2,8 @@
 import SwiftUI
 
 // Settings → Zones and Settings → Ignore Masks: a live picture to draw on (Enlarge for a big one),
-// then one row per shape. Only these views edit shapes; the main window just shows them.
+// then the shapes: one tab per zone (Zones), one row per mask (Ignore Masks). Only these views
+// edit shapes; the main window just shows them.
 
 /// Zones + masks over a picture. `interactive` = the zone editor draws and takes clicks here.
 struct ZonesLayer: View {
@@ -10,12 +11,15 @@ struct ZonesLayer: View {
     @Environment(DetectionController.self) private var detection
     @Environment(ZoneEditorModel.self) private var editor
     var interactive = true
+    /// Zones page: emphasise the selected zone and let a click on a zone select it.
+    var highlightSelected = false
 
     var body: some View {
         let size = CGSize(width: camera.previewStats.width, height: camera.previewStats.height)
         ZonesOverlay(zones: detection.zones, masks: detection.masks, flashing: detection.flashing,
                      contentSize: camera.state.isLive ? size : .zero, editorModel: editor, detection: detection,
-                     interactive: interactive)
+                     interactive: interactive,
+                     highlighted: highlightSelected ? editor.selectedZone(in: detection.zones)?.id : nil)
     }
 }
 
@@ -23,13 +27,14 @@ struct ZonesLayer: View {
 /// the shape being drawn must stay visible).
 struct ShapeEditorPicture: View {
     @Environment(CameraController.self) private var camera
+    var highlightSelected = false
 
     var body: some View {
         VStack(spacing: 0) {
             ZStack {
                 Color.black
                 PreviewView(hub: camera.previewHub)
-                ZonesLayer()
+                ZonesLayer(highlightSelected: highlightSelected)
                 if !camera.state.isLive {
                     Text(camera.state == .idle ? "No camera. Choose one in Settings → Camera." : "Waiting for the camera…")
                         .font(.callout)
@@ -48,9 +53,10 @@ struct ShapeEditorPicture: View {
     }
 }
 
-/// Picture + "Add …" + Enlarge, at the top of the Zones and Masks pages.
+/// Picture + (Zones: one tab per zone) + "Add …" + Enlarge, at the top of the Zones and Masks pages.
 private struct EditorHeader: View {
     @Environment(CameraController.self) private var camera
+    @Environment(DetectionController.self) private var detection
     @Environment(ZoneEditorModel.self) private var editor
     @Environment(\.openWindow) private var openWindow
     let masks: Bool
@@ -58,10 +64,23 @@ private struct EditorHeader: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            ShapeEditorPicture()
+            ShapeEditorPicture(highlightSelected: !masks)
                 .frame(maxHeight: 300)
             HStack {
-                if !editor.isEditing {
+                if !masks, !detection.zones.isEmpty {
+                    @Bindable var editor = editor
+                    Picker("Zone", selection: Binding(get: { editor.selectedZone(in: detection.zones)?.id },
+                                                      set: { editor.selectedZoneID = $0 })) {
+                        ForEach(detection.zones) { z in
+                            Text(z.name.isEmpty ? "Unnamed" : z.name).tag(Optional(z.id))
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                    .disabled(editor.isEditing)
+                    .help("Pick the zone to set up, or click it on the picture")
+                } else if !editor.isEditing {
                     Text(masks ? "Pick Add or Edit, then click around the ledge or perch on the picture."
                                : "Pick Add or Edit Shape, then click points on the ground on the picture.")
                         .font(.callout).foregroundStyle(.secondary)
@@ -91,14 +110,15 @@ struct EnlargedEditor: View {
         let masks = model.settingsPane == .masks
         let canAdd = masks ? detection.masks.count < IgnoreMask.maxCount : detection.zones.count < Zone.maxCount
         VStack(spacing: 10) {
-            ShapeEditorPicture()
+            ShapeEditorPicture(highlightSelected: !masks)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             HStack {
                 if canAdd {
                     Button(masks ? "Add Ignore Mask…" : "Add Zone…") { editor.begin(masks ? .mask(nil) : .zone(nil)) }
                         .disabled(editor.isEditing || !model.camera.state.isLive)
                 }
-                Text("Edit Shape on a row in Settings → \(masks ? "Ignore Masks" : "Zones") to change an existing one.")
+                Text(masks ? "Edit on a row in Settings → Ignore Masks to change an existing one."
+                           : "Edit Shape in Settings → Zones to change the selected zone.")
                     .font(.callout).foregroundStyle(.secondary)
                 Spacer()
                 Button("Close") { dismissWindow(id: WindowID.shapeEditor) }
@@ -125,14 +145,13 @@ struct ZonesSettingsView: View {
         VStack(spacing: 0) {
             EditorHeader(masks: false, canAdd: detection.zones.count < Zone.maxCount)
             Form {
-                if detection.zones.isEmpty {
+                if let zone = editor.selectedZone(in: detection.zones) {
+                    ZoneDetail(zone: zone)
+                } else {
                     Section {
                         Text("Draw up to two zones on the ground where people walk. A person counts when their feet are inside.")
                             .foregroundStyle(.secondary)
                     }
-                }
-                ForEach(detection.zones) { zone in
-                    Section { ZoneRow(zone: zone) }
                 }
             }
             .formStyle(.grouped)
@@ -141,26 +160,29 @@ struct ZonesSettingsView: View {
     }
 }
 
-private struct ZoneRow: View {
+/// The selected zone's settings as flat sections: the zone itself, its sound, its rules.
+private struct ZoneDetail: View {
     @Environment(DetectionController.self) private var detection
     @Environment(SoundController.self) private var sound
     @Environment(ZoneEditorModel.self) private var editor
     @Environment(CameraController.self) private var camera
     let zone: Zone
-    @State private var showRules = false
 
     var body: some View {
         let f = detection.filters
-        VStack(alignment: .leading, spacing: 6) {
+        Section {
             HStack {
                 Menu {
                     ForEach(ZoneColor.allCases) { c in
                         Button(c.rawValue.capitalized) { detection.updateZone(zone.id) { $0.color = c } }
                     }
                 } label: {
-                    Circle().fill(Color(zone.color)).frame(width: 12, height: 12)
+                    Image(systemName: "circle.fill")
                 }
                 .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .tint(Color(zone.color))
+                .foregroundStyle(Color(zone.color))
                 .fixedSize()
                 .help("Colour")
                 TextField("Name", text: Binding(get: { zone.name }, set: { name in detection.updateZone(zone.id) { $0.name = name } }))
@@ -171,8 +193,9 @@ private struct ZoneRow: View {
                     .toggleStyle(.switch).controlSize(.mini).labelsHidden()
                     .help(zone.enabled ? "Zone is on" : "Zone is off")
             }
-            Text(activityText).font(.caption).foregroundStyle(detection.flashing.contains(zone.id) ? .red : .secondary)
             HStack {
+                Text(activityText).font(.caption).foregroundStyle(detection.flashing.contains(zone.id) ? .red : .secondary)
+                Spacer()
                 Button("Edit Shape") { editor.begin(.zone(zone.id), points: zone.points) }
                     .disabled(editor.isEditing || !camera.state.isLive)
                 Button("Delete", role: .destructive) {
@@ -182,39 +205,63 @@ private struct ZoneRow: View {
                 .disabled(editor.isEditing)
             }
             .controlSize(.small)
+        }
+        Section("Sound") {
             ZoneSoundView(zone: zone)
-            DisclosureGroup("Rules\(zone.hasOverrides ? " (custom)" : "")", isExpanded: $showRules) {
-                Picker("Person is in the zone when", selection: Binding(get: { zone.rule }, set: { r in detection.updateZone(zone.id) { $0.rule = r } })) {
-                    ForEach(ZoneRule.allCases) { Text($0.label).tag($0) }
-                }
-                Stepper(value: binding(\.threshold, f.threshold), in: 0.3...0.95, step: 0.05) {
-                    LabeledContent("Min confidence", value: "\(Int((zone.threshold ?? f.threshold) * 100)) %")
-                }
-                .help("Median score over the last \(f.scoreWindow) detections a person must reach (Layer 3).")
-                Stepper(value: binding(\.minHeight, f.minHeight), in: 0.01...0.8, step: 0.01) {
-                    LabeledContent("Min person height", value: "\(Int(((zone.minHeight ?? f.minHeight) * 100).rounded())) % of picture")
-                }
-                .help("Smaller boxes are ignored (pigeons far away look small). Use Calibrate size.")
-                CalibrateView(zone: zone)
-                Stepper(value: intBinding(\.persistenceFrames, f.persistenceFrames), in: 1...20) {
-                    LabeledContent("Persistence", value: "\(zone.persistenceFrames ?? f.persistenceFrames) frames")
-                }
-                .help("Consecutive detections inside the zone before it triggers (default \(f.persistenceFrames); 1 = the first frame, confirmed by the second look; at 5 fps each extra frame adds 0.2 s).")
-                Stepper(value: binding(\.minDwellSeconds, f.minDwellSeconds), in: 0...120, step: 1) {
-                    LabeledContent("Min time in zone", value: "\(Int(zone.minDwellSeconds ?? f.minDwellSeconds)) s")
-                }
-                Stepper(value: binding(\.cooldownSeconds, f.cooldownSeconds), in: 0...600, step: 5) {
-                    LabeledContent("Cooldown", value: "\(Int(zone.cooldownSeconds ?? f.cooldownSeconds)) s")
-                }
-                .help("Quiet time after a trigger. The zone re-arms sooner once it has been empty for \(Int(f.rearmAfterSeconds)) s.")
+        }
+        Section {
+            Picker("Person is in the zone when", selection: Binding(get: { zone.rule }, set: { r in detection.updateZone(zone.id) { $0.rule = r } })) {
+                ForEach(ZoneRule.allCases) { Text($0.label).tag($0) }
+            }
+            Stepper(value: binding(\.threshold, f.threshold), in: 0.3...0.95, step: 0.05) {
+                row("Min confidence", "\(Int((zone.threshold ?? f.threshold) * 100)) %", custom: zone.threshold != nil)
+            }
+            .help("Median score over the last \(f.scoreWindow) detections a person must reach (Layer 3).")
+            Stepper(value: binding(\.minHeight, f.minHeight), in: 0.01...0.8, step: 0.01) {
+                row("Min person height", "\(Int(((zone.minHeight ?? f.minHeight) * 100).rounded())) % of picture", custom: zone.minHeight != nil)
+            }
+            .help("Smaller boxes are ignored (pigeons far away look small). Use Calibrate size.")
+            CalibrateView(zone: zone)
+            Stepper(value: intBinding(\.persistenceFrames, f.persistenceFrames), in: 1...20) {
+                row("Persistence", "\(zone.persistenceFrames ?? f.persistenceFrames) frames", custom: zone.persistenceFrames != nil)
+            }
+            .help("Consecutive detections inside the zone before it triggers (default \(f.persistenceFrames); 1 = the first frame, confirmed by the second look; at 5 fps each extra frame adds 0.2 s).")
+            Stepper(value: binding(\.minDwellSeconds, f.minDwellSeconds), in: 0...120, step: 1) {
+                row("Min time in zone", "\(Int(zone.minDwellSeconds ?? f.minDwellSeconds)) s", custom: zone.minDwellSeconds != nil)
+            }
+            Stepper(value: binding(\.cooldownSeconds, f.cooldownSeconds), in: 0...600, step: 5) {
+                row("Cooldown", "\(Int(zone.cooldownSeconds ?? f.cooldownSeconds)) s", custom: zone.cooldownSeconds != nil)
+            }
+            .help("Quiet time after a trigger. The zone re-arms sooner once it has been empty for \(Int(f.rearmAfterSeconds)) s.")
+        } header: {
+            HStack {
+                Text("Rules")
+                Spacer()
                 if zone.hasOverrides {
                     Button("Use Defaults") { detection.updateZone(zone.id) { $0.clearOverrides() } }
                         .controlSize(.small)
+                        .help("Use the Settings → Advanced defaults for every rule of this zone")
                 }
             }
-            .font(.callout)
+        } footer: {
+            Text("Values marked custom differ from the defaults in Settings → Advanced.")
+                .font(.caption).foregroundStyle(.secondary)
         }
-        .padding(.vertical, 2)
+    }
+
+    private func row(_ title: String, _ value: String, custom: Bool) -> some View {
+        LabeledContent(title) {
+            HStack(spacing: 6) {
+                if custom {
+                    Text("custom")
+                        .font(.caption2.weight(.medium))
+                        .padding(.horizontal, 5).padding(.vertical, 1)
+                        .background(Capsule().fill(Color.accentColor.opacity(0.15)))
+                        .foregroundStyle(Color.accentColor)
+                }
+                Text(value).monospacedDigit()
+            }
+        }
     }
 
     private var activityText: String {

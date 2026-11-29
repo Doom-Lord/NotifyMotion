@@ -113,15 +113,15 @@ struct DevicePicker: View {
 
 // MARK: - Per zone
 
+/// A zone's sound controls, laid out flat (one row each) for a Form section.
 struct ZoneSoundView: View {
     @Environment(SoundController.self) private var sound
     let zone: Zone
-    @State private var expanded = false
     @State private var importing = false
 
     var body: some View {
         let s = zone.sound
-        DisclosureGroup(isExpanded: $expanded) {
+        Group {
             Picker("Sound", selection: Binding(get: { s.soundID }, set: { id in
                 if id == Self.importTag { importing = true } else { sound.updateSound(zone.id) { $0.soundID = id } }
             })) {
@@ -183,10 +183,7 @@ struct ZoneSoundView: View {
                 }
             }
             .controlSize(.small)
-        } label: {
-            Label(summary, systemImage: sound.playing.contains(zone.id) ? "speaker.wave.3.fill" : "speaker.wave.2")
         }
-        .font(.callout)
         .fileImporter(isPresented: $importing, allowedContentTypes: [.audio]) { result in
             if case .success(let url) = result, let imp = sound.importSound(from: url) {
                 sound.updateSound(zone.id) { $0.soundID = SoundLibrary.importedID(imp) }
@@ -195,16 +192,6 @@ struct ZoneSoundView: View {
     }
 
     private static let importTag = "\u{0}import"
-
-    private var summary: String {
-        let name = sound.entries.first { $0.id == zone.sound.soundID }?.name ?? "Missing sound"
-        let mode = switch zone.sound.mode {
-        case .once: ""
-        case .repeatCount: " ×\(zone.sound.repeatCount)"
-        case .loop: " (loop)"
-        }
-        return "Sound: \(name)\(mode)"
-    }
 }
 
 extension SoundLibrary.Kind: CaseIterable {
