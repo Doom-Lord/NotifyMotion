@@ -331,7 +331,7 @@ struct LibraryWiringTests {
         let runner = ModelRunner()
         try await runner.load(from: .main, computeUnits: .cpuAndNeuralEngine)
         let pb = try toNV12(try loadBGRA("people_pigeons.jpg"))
-        var filters = FilterSettings()
+        var filters = FilterSettings.strict
         filters.cooldownSeconds = 5 // the statue re-fires every 5 s instead of 30 (shorter test)
         filters.rearmAfterSeconds = 1
         s.camera.updateSettings { $0.filters = filters }

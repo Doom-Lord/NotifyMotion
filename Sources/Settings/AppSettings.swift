@@ -5,8 +5,9 @@ import Foundation
 /// (CLAUDE.md rule 2): the RTSP URLs here are always stored without `user:pass@`; a remembered camera
 /// login and the Tapo password live in the Keychain only.
 struct AppSettings: Codable, Equatable, Sendable {
-    /// 1 = Phases 0–5. 2 = v1.0 (Phase 6): `onboardingCompleted`.
-    static let currentSchemaVersion = 2
+    /// 1 = Phases 0–5. 2 = v1.0 (Phase 6): `onboardingCompleted`. 3 = v1.1: Sensitivity presets
+    /// (files whose filters still match the old defaults move to Balanced).
+    static let currentSchemaVersion = 3
 
     var schemaVersion = AppSettings.currentSchemaVersion
     var source: SourceKind = .rtsp
@@ -77,6 +78,9 @@ struct AppSettings: Codable, Equatable, Sendable {
         zones = c.value(.zones, d.zones)
         masks = c.value(.masks, d.masks)
         filters = c.value(.filters, d.filters)
+        // v1.1: the old defaults (now "Strict") were never chosen, they were just written out. Hand-tuned
+        // filters (Custom) are kept as they are.
+        if schemaVersion < 3, filters.sensitivity == .strict { filters = filters.applying(.balanced) }
         falsePositives = c.value(.falsePositives, d.falsePositives)
         sound = c.value(.sound, d.sound)
         library = c.value(.library, d.library)

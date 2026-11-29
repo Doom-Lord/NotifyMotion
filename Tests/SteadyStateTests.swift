@@ -103,7 +103,7 @@ struct SteadyStateTests {
         let runner = ModelRunner()
         try await runner.load(from: .main, computeUnits: .cpuAndNeuralEngine)
         let zone = rectZone("Square", 0, 0.45, 0.55, 0.55)
-        var filters = FilterSettings()
+        var filters = FilterSettings.strict
         filters.cooldownSeconds = 1
         let processor = FrameProcessor(runner: runner, config: EngineConfig(filters: filters, zones: [zone]))
         let pb = try toNV12(try loadBGRA("people_pigeons.jpg"))

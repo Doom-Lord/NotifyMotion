@@ -2,17 +2,19 @@
 import Foundation
 
 /// Every pigeon-defence knob from docs/DETECTION_AND_PIGEONS.md with its default.
-/// All of them are shown (and editable) in Settings → Advanced. Zones may override a few.
-/// Areas/heights are fractions of the frame (0.06 = 6 %).
+/// Settings → Advanced shows a Sensitivity preset; every knob is behind "Custom settings". Zones may override a few.
+/// Areas/heights are fractions of the frame (0.06 = 6 %). The defaults are the Balanced preset.
 struct FilterSettings: Codable, Equatable, Sendable {
     // Layer 3 — confidence
     /// Per-frame: person detections below this are dropped before tracking.
     var minScore = 0.50
     /// Per-track: median of the last `scoreWindow` scores must reach this ("confirmed person").
-    var threshold = 0.70
+    /// Balanced keeps it equal to `minScore` (no separate median gate); Strict raises it.
+    var threshold = 0.50
     var scoreWindow = 5
     // Layer 4 — persistence
-    var persistenceFrames = 3
+    /// 1 = fire on the first frame in a zone, once the second look on a full-resolution crop agrees.
+    var persistenceFrames = 1
     var minDwellSeconds = 0.0
     var trackIoU = 0.3
     var trackMaxAgeSeconds = 1.5
@@ -20,7 +22,8 @@ struct FilterSettings: Codable, Equatable, Sendable {
     var minArea = 0.004
     var maxArea = 0.60
     var minHeight = 0.06
-    var minAspect = 0.9
+    /// 0.5 lets crouching / bending people through (pigeons are rejected by the model's score already).
+    var minAspect = 0.5
     var maxAspect = 4.5
     // Layer 5 — bird veto
     var birdVetoIoU = 0.4
@@ -51,7 +54,7 @@ struct FilterSettings: Codable, Equatable, Sendable {
         var thresholdDelta = 0.05
         var minHeight = 0.06
         /// Added to the persistence frames at night.
-        var extraPersistenceFrames = 1
+        var extraPersistenceFrames = 0
     }
 
     enum NightMode: String, Codable, Sendable, CaseIterable, Identifiable {
@@ -65,6 +68,62 @@ struct FilterSettings: Codable, Equatable, Sendable {
             }
         }
     }
+
+    /// One-click presets (Settings → Advanced). They set only the knobs below; zones, masks, cooldown,
+    /// bird veto, ROI and learned boxes are left alone. Measured on the owner's clips (PROGRESS.md):
+    /// YOLOv9 never scored a pigeon above 0.47, so the score gate alone stops them.
+    enum Sensitivity: String, Codable, Sendable, CaseIterable, Identifiable {
+        /// Catches far / partly hidden people (e.g. behind the gate bars): lower scores, smaller boxes.
+        case high
+        /// Default: score ≥ 50 %, first frame in the zone + second look. Fastest trigger.
+        case balanced
+        /// The pre-v1.1 defaults: median ≥ 70 % over 3 consecutive frames, upright shapes only.
+        case strict
+        var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .high: "High"
+            case .balanced: "Balanced"
+            case .strict: "Strict"
+            }
+        }
+        var summary: String {
+            switch self {
+            case .high: "Also catches far or partly hidden people. A few more false alarms."
+            case .balanced: "Sounds on the first frame a person is in a zone, after a second look at full resolution."
+            case .strict: "Waits for 3 confident frames in a row (about 0.6 s). Use only if pigeons or shadows still trigger."
+            }
+        }
+    }
+
+    /// These settings with the preset's knobs applied.
+    func applying(_ p: Sensitivity) -> FilterSettings {
+        var s = self
+        switch p {
+        case .high:
+            s.minScore = 0.35; s.threshold = 0.35; s.persistenceFrames = 1
+            s.minHeight = 0.03; s.minAspect = 0.4
+            s.secondLook = true; s.secondLookScore = 0.5
+            s.night.thresholdDelta = 0.05; s.night.minHeight = 0.03; s.night.extraPersistenceFrames = 0
+        case .balanced:
+            s.minScore = 0.50; s.threshold = 0.50; s.persistenceFrames = 1
+            s.minHeight = 0.06; s.minAspect = 0.5
+            s.secondLook = true; s.secondLookScore = 0.6
+            s.night.thresholdDelta = 0.05; s.night.minHeight = 0.06; s.night.extraPersistenceFrames = 0
+        case .strict:
+            s.minScore = 0.50; s.threshold = 0.70; s.persistenceFrames = 3
+            s.minHeight = 0.06; s.minAspect = 0.9
+            s.secondLook = true; s.secondLookScore = 0.6
+            s.night.thresholdDelta = 0.05; s.night.minHeight = 0.06; s.night.extraPersistenceFrames = 1
+        }
+        return s
+    }
+
+    /// The preset these settings match, nil = Custom (a knob was changed by hand).
+    var sensitivity: Sensitivity? { Sensitivity.allCases.first { applying($0) == self } }
+
+    /// The defaults before v1.1 (= Strict on top of today's defaults); tests that count frames use these.
+    static let strict = FilterSettings().applying(.strict)
 
     /// Clamp everything to sane ranges (bad JSON, UI typos).
     func sanitized() -> FilterSettings {

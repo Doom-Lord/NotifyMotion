@@ -89,7 +89,7 @@ struct PolygonEditorTests {
 /// End to end with the real model: fixture photo → ROI crop → YOLO → engine → second look → events.
 @Suite("Frame processor", .serialized)
 struct FrameProcessorTests {
-    func run(_ image: String, zones: [Zone], frames: Int, filters: FilterSettings = FilterSettings()) async throws -> [FrameProcessor.Output] {
+    func run(_ image: String, zones: [Zone], frames: Int, filters: FilterSettings = .strict) async throws -> [FrameProcessor.Output] {
         let runner = ModelRunner()
         try await runner.load(from: .main, computeUnits: .cpuAndNeuralEngine)
         let processor = FrameProcessor(runner: runner, config: EngineConfig(filters: filters, zones: zones))

@@ -77,6 +77,34 @@ struct SettingsMigrationTests {
         #expect(s.filters == FilterSettings().sanitized()) // "filters": {} → all defaults
     }
 
+    @Test func oldDefaultFiltersMoveToBalancedHandTunedOnesStay() throws {
+        // a v1.0 file wrote the old defaults (= Strict) out in full, plus one non-preset change
+        var old = AppSettings()
+        old.filters = FilterSettings.strict
+        old.filters.cooldownSeconds = 45
+        var json = try #require(try JSONSerialization.jsonObject(with: SettingsStore.encode(old)) as? [String: Any])
+        json["schemaVersion"] = 2
+        let s = try SettingsStore.decode(JSONSerialization.data(withJSONObject: json))
+        #expect(s.filters.sensitivity == .balanced && s.filters.persistenceFrames == 1 && s.filters.threshold == 0.5)
+        #expect(s.filters.cooldownSeconds == 45) // only the preset knobs change
+        // a hand-tuned v1.0 file (Custom) is left alone
+        json["filters"] = ["minScore": 0.55, "persistenceFrames": 4]
+        let t = try SettingsStore.decode(JSONSerialization.data(withJSONObject: json))
+        #expect(t.filters.sensitivity == nil && t.filters.minScore == 0.55 && t.filters.persistenceFrames == 4)
+        // Strict picked in v1.1 stays Strict
+        var picked = AppSettings()
+        picked.filters = picked.filters.applying(.strict)
+        #expect(try SettingsStore.decode(SettingsStore.encode(picked)).filters.sensitivity == .strict)
+    }
+
+    @Test func presetsAreDistinctAndSurviveSanitizing() {
+        #expect(FilterSettings().sensitivity == .balanced)
+        for p in FilterSettings.Sensitivity.allCases {
+            let f = FilterSettings().applying(p)
+            #expect(f.sensitivity == p && f.sanitized() == f)
+        }
+    }
+
     @Test func aFreshInstallShowsTheGuide() throws {
         let dir = FileManager.default.temporaryDirectory.appending(path: "nm-fresh-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }

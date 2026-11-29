@@ -503,7 +503,7 @@ private struct ZoneRow: View {
                 Stepper(value: intBinding(\.persistenceFrames, f.persistenceFrames), in: 1...20) {
                     LabeledContent("Persistence", value: "\(zone.persistenceFrames ?? f.persistenceFrames) frames")
                 }
-                .help("Consecutive detections inside the zone before it triggers (\(f.persistenceFrames) at 5 fps ≈ 0.6 s).")
+                .help("Consecutive detections inside the zone before it triggers (default \(f.persistenceFrames); 1 = the first frame, confirmed by the second look; at 5 fps each extra frame adds 0.2 s).")
                 Stepper(value: binding(\.minDwellSeconds, f.minDwellSeconds), in: 0...120, step: 1) {
                     LabeledContent("Min time in zone", value: "\(Int(zone.minDwellSeconds ?? f.minDwellSeconds)) s")
                 }

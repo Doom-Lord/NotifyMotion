@@ -110,7 +110,7 @@ struct GeometryTests {
 
 @Suite("Person filter")
 struct PersonFilterTests {
-    let f = PersonFilter(FilterSettings(), masks: [], minHeight: 0.06)
+    let f = PersonFilter(FilterSettings.strict, masks: [], minHeight: 0.06)
     let aspect = 16.0 / 9
 
     @Test func layer3MinScore() {
@@ -120,7 +120,7 @@ struct PersonFilterTests {
 
     @Test func layer1MaskUsesFeetPoint() {
         let ledge = [CGPoint(x: 0, y: 0.5), CGPoint(x: 1, y: 0.5), CGPoint(x: 1, y: 0.7), CGPoint(x: 0, y: 0.7)]
-        let masked = PersonFilter(FilterSettings(), masks: [ledge], minHeight: 0.06)
+        let masked = PersonFilter(FilterSettings.strict, masks: [ledge], minHeight: 0.06)
         #expect(masked.check(standing(0.1, 0.3), birds: [], frameAspect: aspect) == .masked)  // feet at y 0.6
         #expect(masked.check(standing(0.1, 0.0), birds: [], frameAspect: aspect) == nil)      // box overlaps, feet at 0.3 don't
     }
@@ -207,7 +207,7 @@ struct TrackerTests {
 @Suite("Zone engine")
 struct ZoneEngineTests {
     func config(_ change: (inout FilterSettings) -> Void = { _ in }) -> EngineConfig {
-        var f = FilterSettings()
+        var f = FilterSettings.strict
         change(&f)
         return EngineConfig(filters: f, zones: [leftZone, rightZone])
     }
@@ -239,7 +239,7 @@ struct ZoneEngineTests {
 
     @Test func personInBothZonesFiresBoth() {
         let a = rectZone("A", 0, 0, 0.6, 1), b = rectZone("B", 0.3, 0, 0.7, 1)
-        var r = Runner(EngineConfig(zones: [a, b]))
+        var r = Runner(EngineConfig(filters: .strict, zones: [a, b]))
         r.frames(3, [standing(0.4)]) // feet at x 0.435: inside both
         #expect(Set(r.events.map(\.zoneID)) == [a.id, b.id])
         #expect(r.secondLookCalls == 1) // one re-check per track, not per zone
@@ -248,12 +248,12 @@ struct ZoneEngineTests {
     @Test func feetRuleVersusAnyOverlap() {
         // zone on the left; the person's box pokes into it but the feet (x 0.435) are outside
         var side = rectZone("Side", 0, 0, 0.42, 1)
-        var r = Runner(EngineConfig(zones: [side]))
+        var r = Runner(EngineConfig(filters: .strict, zones: [side]))
         r.frames(5, [standing(0.4)])
         #expect(r.events.isEmpty)
         #expect(r.outputs.last?.persons.first?.rejection == .outsideZones)
         side.rule = .anyOverlap
-        var r2 = Runner(EngineConfig(zones: [side]))
+        var r2 = Runner(EngineConfig(filters: .strict, zones: [side]))
         r2.frames(5, [standing(0.4)])
         #expect(r2.events.count == 1)
     }
@@ -295,7 +295,7 @@ struct ZoneEngineTests {
         var strict = leftZone
         strict.threshold = 0.95
         strict.persistenceFrames = 5
-        var r = Runner(EngineConfig(zones: [strict, rightZone]))
+        var r = Runner(EngineConfig(filters: .strict, zones: [strict, rightZone]))
         r.frames(4, [standing(0.1, 0.3, 0.97), standing(0.7, 0.3, 0.9)])
         #expect(r.events.map(\.zoneID) == [rightZone.id])
         r.frame([standing(0.1, 0.3, 0.97), standing(0.7, 0.3, 0.9)])
@@ -303,8 +303,8 @@ struct ZoneEngineTests {
         // a zone can allow smaller people than the global minimum height
         var near = leftZone
         near.minHeight = 0.03
-        var r2 = Runner(EngineConfig(zones: [near, rightZone]))
-        var f = FilterSettings()
+        var r2 = Runner(EngineConfig(filters: .strict, zones: [near, rightZone]))
+        var f = FilterSettings.strict
         f.minArea = 0.001
         r2 = Runner(EngineConfig(filters: f, zones: [near, rightZone]))
         r2.frames(3, [person(0.1, 0.3, 0.025, 0.045), person(0.7, 0.3, 0.025, 0.045)])
@@ -409,11 +409,11 @@ struct ZoneEngineTests {
     @Test func disabledZonesAndMasksAreIgnored() {
         var off = leftZone
         off.enabled = false
-        var r = Runner(EngineConfig(zones: [off, rightZone]))
+        var r = Runner(EngineConfig(filters: .strict, zones: [off, rightZone]))
         r.frames(5, [standing(0.1)])
         #expect(r.events.isEmpty)
         let mask = IgnoreMask(name: "ledge", points: leftZone.points)
-        var r2 = Runner(EngineConfig(zones: [leftZone], masks: [mask]))
+        var r2 = Runner(EngineConfig(filters: .strict, zones: [leftZone], masks: [mask]))
         r2.frames(5, [standing(0.1)])
         #expect(r2.events.isEmpty)
         #expect(r2.outputs.last?.persons.first?.rejection == .masked)
@@ -421,7 +421,7 @@ struct ZoneEngineTests {
 
     @Test func pigeonLikeBoxesNeverFire() {
         // wide (bird-shaped), tiny far, and low-score boxes in a whole-frame zone for 20 s
-        var r = Runner(EngineConfig(zones: [rectZone("All", 0, 0, 1, 1)]))
+        var r = Runner(EngineConfig(filters: .strict, zones: [rectZone("All", 0, 0, 1, 1)]))
         for i in 0..<100 {
             let x = 0.1 + 0.005 * Double(i % 20)
             r.frame([person(x, 0.2, 0.25, 0.2, 0.9), person(0.6, 0.1, 0.015, 0.05, 0.8), person(0.4, 0.5, 0.07, 0.3, 0.45)])
@@ -547,7 +547,7 @@ struct ZoneSettingsTests {
                   {"name":"B","points":[[0,0],[1,0],[1,1]],"color":"nope"},{"name":"C","points":[[0,0],[1,0],[0,1]]}]}
         """#
         let t = try SettingsStore.decode(Data(bad.utf8))
-        #expect(t.filters.minScore == 0.99 && t.filters.threshold == 0.70)
+        #expect(t.filters.minScore == 0.99 && t.filters.threshold == 0.50)
         #expect(t.filters.maxAspect >= t.filters.minAspect)
         #expect(t.zones.map(\.name) == ["A", "B"])             // invalid dropped, max 2
         #expect(t.zones[0].points[1] == CGPoint(x: 1, y: 0))    // clamped into the frame
@@ -557,7 +557,7 @@ struct ZoneSettingsTests {
     @Test func engineConfigSkipsDisabledAndInvalid() {
         var off = leftZone
         off.enabled = false
-        let c = EngineConfig(zones: [off, rightZone, Zone(name: "x", color: .blue, points: [])])
+        let c = EngineConfig(filters: .strict, zones: [off, rightZone, Zone(name: "x", color: .blue, points: [])])
         #expect(c.zones == [rightZone])
     }
 }
