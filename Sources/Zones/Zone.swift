@@ -77,11 +77,15 @@ struct IgnoreMask: Codable, Equatable, Sendable, Identifiable {
     var isValid: Bool { points.count >= 3 && Geometry.area(points) > 0.0001 }
 }
 
-/// Layer 7: a box the user marked "Not a person" (Phase 5 adds the button; the filter is here).
+/// Layer 7: a box the user marked "Not a person" on a snapshot (normalised, top-left origin).
 struct LearnedFalsePositive: Codable, Equatable, Sendable, Identifiable {
     var id = UUID()
     var rect: CGRect
     var added: Date
+    /// The snapshot it came from (it may have been deleted since) and its zone, for Settings → Library.
+    var snapshotID: UUID?
+    var zoneName: String?
+    var snapshotDate: Date?
 }
 
 extension Zone {

@@ -20,6 +20,8 @@ struct AppSettings: Codable, Equatable, Sendable {
     var falsePositives: [LearnedFalsePositive] = []
     /// Arm state, output device, imported sounds (PRD §5, §7). Per-zone sound is on `Zone`.
     var sound = SoundSettings()
+    /// Snapshot retention (PRD §6).
+    var library = LibrarySettings()
 
     enum SourceKind: String, Codable, Sendable, CaseIterable {
         case rtsp
@@ -68,6 +70,7 @@ struct AppSettings: Codable, Equatable, Sendable {
         filters = c.value(.filters, d.filters)
         falsePositives = c.value(.falsePositives, d.falsePositives)
         sound = c.value(.sound, d.sound)
+        library = c.value(.library, d.library)
     }
 
     /// Makes sure nothing secret or invalid is ever persisted.
@@ -88,6 +91,7 @@ struct AppSettings: Codable, Equatable, Sendable {
         }.filter(\.isValid).prefix(IgnoreMask.maxCount))
         s.falsePositives = Array(s.falsePositives.suffix(200))
         s.sound = s.sound.sanitized()
+        s.library = s.library.sanitized()
         return s
     }
 
