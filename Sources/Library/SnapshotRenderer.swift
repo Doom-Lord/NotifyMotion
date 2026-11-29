@@ -133,9 +133,13 @@ enum SnapshotRenderer {
     }
 
     /// "person 87% · Courtyard · 14:03:22"
-    static func label(score: Double, zoneName: String, date: Date) -> String {
+    private static let timeFormatter: DateFormatter = {
         let f = DateFormatter()
         f.dateFormat = "HH:mm:ss"
-        return "person \(Int((score * 100).rounded()))% · \(zoneName) · \(f.string(from: date))"
+        return f
+    }()
+
+    static func label(score: Double, zoneName: String, date: Date) -> String {
+        "person \(Int((score * 100).rounded()))% · \(zoneName) · \(timeFormatter.string(from: date))"
     }
 }

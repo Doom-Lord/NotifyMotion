@@ -285,10 +285,14 @@ private struct DayHeader: View {
         .background(.background.opacity(0.92))
     }
 
-    static func title(_ day: String) -> String {
+    private static let dayParser: DateFormatter = {
         let p = DateFormatter()
         p.dateFormat = "yyyy-MM-dd"
-        guard let d = p.date(from: day) else { return day }
+        return p
+    }()
+
+    static func title(_ day: String) -> String {
+        guard let d = dayParser.date(from: day) else { return day }
         let cal = Calendar.current
         if cal.isDateInToday(d) { return "Today" }
         if cal.isDateInYesterday(d) { return "Yesterday" }

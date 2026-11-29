@@ -178,7 +178,7 @@ actor TapoHubClient {
             }
         }
         let code = a["error_code"]?.int ?? 0
-        if TapoError.authCodes.contains(code) || code == -40411 || code == -40401 { return .wrongPassword }
+        if TapoError.wrongPasswordCodes.contains(code) { return .wrongPassword }
         return code == 0 ? .protocolError("unexpected login answer") : .device(code)
     }
 

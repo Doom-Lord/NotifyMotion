@@ -201,6 +201,9 @@ enum TapoError: Error, Equatable, LocalizedError {
     static let sessionCodes: Set<Int> = [1002, 1112, -1001, 9999, -40401, -40413]
     /// python-kasa SMART_AUTHENTICATION_ERRORS: the login itself was refused.
     static let authCodes: Set<Int> = [-1501, 1111, -1005, 1100, 1003, -40412]
+    /// A login answered with one of these means the password was wrong: the auth codes plus
+    /// -40411 (bad credentials) and -40401 (session/hash refused at login).
+    static let wrongPasswordCodes = authCodes.union([-40411, -40401])
     static let invalidNonce = -40413
     static let deviceBlocked = -40404
 

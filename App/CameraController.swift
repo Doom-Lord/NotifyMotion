@@ -266,16 +266,10 @@ final class CameraController {
     /// Stops the camera and the detect stream (also used by tests).
     func stopSources() {
         generation += 1
-        probeTask?.cancel()
-        probeTask = nil
+        stopDetectSource()
         source?.stop()
         source = nil
-        let hadDetectSource = detectSource != nil
-        detectSource?.stop()
-        detectSource = nil
-        if hadDetectSource { onDetectHubChange?(detectHub) }
         previewHub.reset()
-        subHub.reset()
         state = .idle
         antiFlicker = .unknown
         detectStream = .sameAsPreview

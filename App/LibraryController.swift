@@ -195,9 +195,14 @@ final class LibraryController {
         }
     }
 
-    nonisolated static func exportName(_ s: SnapshotInfo) -> String {
+    private nonisolated static let exportDateFormatter: DateFormatter = {
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd HH.mm.ss"
+        return f
+    }()
+
+    nonisolated static func exportName(_ s: SnapshotInfo) -> String {
+        let f = exportDateFormatter
         let zone = s.zoneName.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
         return "\(f.string(from: s.date)) \(zone)"
     }

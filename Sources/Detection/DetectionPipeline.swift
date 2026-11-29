@@ -14,7 +14,7 @@ struct DetectThrottle: Sendable {
         interval = Self.interval(for: fps)
     }
 
-    static let fpsRange: ClosedRange<Double> = 2...15
+    static let fpsRange = Double(AppSettings.DetectionSettings.fpsRange.lowerBound)...Double(AppSettings.DetectionSettings.fpsRange.upperBound)
 
     static func interval(for fps: Double) -> Duration {
         .milliseconds(1000 / min(max(fps, fpsRange.lowerBound), fpsRange.upperBound))

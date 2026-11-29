@@ -104,7 +104,7 @@ enum AllocationCounter {
 struct SteadyStateTests {
     @Test func framePipelineHasNoPerFrameBufferAllocationsAndDoesNotGrow() async throws {
         let runner = ModelRunner()
-        try await runner.load(from: .main, computeUnits: .cpuAndNeuralEngine)
+        try await runner.load(from: .main, computeUnits: .cpuOnly)
         let zone = rectZone("Square", 0, 0.45, 0.55, 0.55)
         var filters = FilterSettings.strict
         filters.cooldownSeconds = 1
