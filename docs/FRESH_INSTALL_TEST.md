@@ -28,7 +28,8 @@ message, something that didn't work) next to the step.
 ## 3. First run: Getting started
 - [ ] The window shows **Getting started** at the top of the side panel, and **no login sheet**.
 - [ ] A **shield** (with a slash = disarmed) is in the menu bar.
-- [ ] Step 1 → **IP Camera…** → login sheet → enter the camera's URL/username/password → Connect.
+- [ ] Step 1 → **IP Camera…** → login sheet → enter the camera's URL/username/password, leave
+      **Remember the login** off for now → Connect.
 - [ ] **Local Network** prompt → **Allow**. (Expected.)
 - [ ] The camera is live within a few seconds; step 1 gets a green tick.
 - [ ] Step 2 → **Draw Zone** → click 4 points on the ground → click the first point. Tick.
@@ -49,8 +50,11 @@ message, something that didn't work) next to the step.
 - [ ] Settings (⌘,) → General → **Start NotifyMotion at login** on → a "Login Items added" notice
       (a notice, not a question). Turn it off again.
 - [ ] Help → **Export Diagnostics…** → save to Desktop. Open it: no password anywhere.
-- [ ] Quit (menu-bar shield → Quit). Open again: the **login sheet** appears (the password is never
-      saved), the zone, sound and armed state are kept, the guide does not come back.
+- [ ] Quit (menu-bar shield → Quit). Open again: the **login sheet** appears (Remember was off), the
+      zone, sound and armed state are kept, the guide does not come back.
+- [ ] On that login sheet tick **Remember the login in the Keychain** → Connect. Quit, open again: it
+      connects without the sheet and **without a Keychain prompt**. Settings → Camera → **Forget Saved Login**.
+- [ ] Optional (Tapo H200): Settings → Tapo Hub → Connect → Test Hub Alarm. No prompt besides Local Network.
 - [ ] Any prompt in sections 3–6 besides Local Network (and Camera in 5)? ____
 
 ## 7. After

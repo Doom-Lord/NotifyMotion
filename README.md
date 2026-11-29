@@ -75,8 +75,8 @@ Me → Tapo Lab → **Third-Party Compatibility**. The older H100 hub isn't supp
   **Mute** for 15 minutes, 1 hour or until re-armed.
 - While armed, the Mac doesn't go to sleep on its own (the display still can).
 - **Closing the window keeps NotifyMotion running.** Quit from the menu-bar shield or ⌘Q.
-  **Start at login**: Settings → General (macOS shows a notice in Login Items; the camera login
-  is still asked for after each login, because it is never saved).
+  **Start at login**: Settings → General (macOS shows a notice in Login Items). To reconnect without you after a
+  restart or power cut, tick **Remember the login in the Keychain** on the login sheet.
 - **Snapshot Library** (⌘L): every event that played a sound, grouped by day, filter by zone and
   date. Select one and press **⇧⌘N** ("Not a person") to stop a still object from triggering again.
   Export… copies the pictures to a folder you pick.

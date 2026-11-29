@@ -3,11 +3,33 @@
 > Claude updates this file at the end of every session. Newest entry on top.
 
 ## Current status
-- Phase: **5 — done** (2026-11-29). Next: **Phase 6 — Hardening & v1.0 release**
+- Phase: **6 — Hardening & v1.0 release: code done, release pending** (2026-11-29). Left: rebuild the DMG from `main` (it now includes the Tapo hub and the Keychain login), the owner's fresh-account test (docs/FRESH_INSTALL_TEST.md), then GitHub Release v1.0.0. Next after that: **Phase 7**.
 - GitHub repo: https://github.com/Doom-Lord/NotifyMotion (public, GPL-3.0-or-later)
-- Last working build: Phase 5 on `main` (162 tests locally, Release build OK, entitlements = the documented five). Phase 4: 146 tests. Phase 3: 117 tests. Phase 2: 70 tests; RTSP integration + C922 hardware tests skip in CI). Phase 1: CI green. Phase 0: Xcode 27.2 / macOS 27.2 (Mac mini M4), CI on `macos-latest` (Xcode 26.6 / macOS 26.7, no ANE on the runner so it logs devices=GPU,CPU)
+- Last working build: `main` (196 tests locally, Release build OK: `adhoc,runtime`, exactly the five entitlements, no debug hooks, only system dylibs). Phase 5: 162 tests. Phase 4: 146 tests. Phase 3: 117 tests. Phase 2: 70 tests; RTSP integration + C922 hardware tests skip in CI). Phase 1: CI green. Phase 0: Xcode 27.2 / macOS 27.2 (Mac mini M4), CI on `macos-latest` (Xcode 26.6 / macOS 26.7, no ANE on the runner so it logs devices=GPU,CPU)
 
 ## Phase log
+
+### Phase 6 — Hardening & v1.0 release (2026-11-29, release pending)
+Done:
+- **Keep running**: closing the window keeps the app (and detection) running; a permanent **menu-bar shield** (slash = disarmed, filled = armed, bell while a sound plays, muted symbol) with status, camera line, Stop, Arm/Disarm ⌘⇧A, Mute, Open NotifyMotion, Snapshot Library, Settings, Quit. Dock icon reopens the window.
+- **Power**: `PreventUserIdleSystemSleep` IOKit assertion while armed ("NotifyMotion is armed and watching the camera"), released on disarm/quit (checked with `pmset -g assertions`). The display can still sleep.
+- **Start at login** (Q5): Settings → **General** (new first tab), `SMAppService.mainApp`, off by default, with an "approve in Login Items" hint. Not clicked by Claude.
+- **Steady state** (`Tests/SteadyStateTests.swift`): a libmalloc `malloc_logger` counter runs 2 × 200 people_pigeons frames through `FrameProcessor`. Debug went from ≈ 15,000 to ≈ 1,265 allocations per frame (generic `sort`/`contains(where:)` coroutine frames at -Onone; now `vDSP_vsorti` + stable fix-up and pointer loops in decode/NMS). **Not literally zero**: vImage's scalers allocate 4 internal shear buffers (~1–1.5 MB) per frame even with a temp buffer (`kvImageDoNotTile` didn't help); they are freed at once and the footprint is flat (150 → 150 MB). The test guards: ≤ 4 large allocations/frame, no growth between batches, footprint < 20 MB growth.
+- **Soak** (shorter run, owner's choice instead of 24 h):
+  - Test server, 20 min: CPU ≈ 13 %, footprint 102 → 125 → 107 MB, threads 22–25, FDs 64–65.
+  - **Live camera, 43 min** (16:20–17:03; ended when another Claude session's test run sent SIGTERM): 14 triggers, sound 8–75 ms after the trigger, snapshots saved in 28–67 ms, detection 5 fps on the sub-stream at 8–12 ms, CPU ≈ 12 %, threads 24 throughout, FDs 77 → 85, footprint 155–206 MB (the jump at 16:50 came with an open panel for a sound import), 0 unredacted credentials in the log. Camera changed during the run (owner): main stream 25 → 15 fps, sub-stream 10 fps / I-frame 30 (decoder rebuilt, no reconnect).
+  - `leaks`: 1 leak (80 B, an AUVoiceIO CFString) at 10 min, 148 (9.5 KB) at 43 min, almost all CoreAudio `ListenerBinding`s from engine start/stop (see Known issues).
+- **Settings schema 2**: `onboardingCompleted`; old files migrate to "guide done"; an unreadable file is kept as `settings.unreadable.json`, a newer-version file as `settings.v<N>.json` before defaults are used. `Tests/SettingsMigrationTests.swift` with one real settings file per phase (1–5).
+- **Getting started guide** (3 steps, in the side panel, not modal): camera → draw a zone → pick a sound + Test + Arm; ticks itself off, Skip / Done, Settings → General brings it back. A first run doesn't open the login sheet by itself. Checked on a fresh container (separate-bundle-id build): reached step 3, ⌘⇧A armed, Return = Done.
+- **App icon** (`tools/make_icon`, Core Graphics, CC0), About with source link and the full notices, version **1.0.0**.
+- **Help menu**: README link, **Export Diagnostics…** (version, macOS, settings, this run's log; credentials redacted twice; tested).
+- **README** rewritten (features, install incl. Gatekeeper "Open Anyway", setup guide, everyday use, privacy, where data lives, uninstall, build), screenshots from the CC0 fixture stream (never the owner's camera).
+- **Release**: `tools/release/make_release.sh` → Release build, checks (codesign strict, `runtime` flag, exactly 5 entitlements, no debug env hooks, `otool -L` system only), `dist/NotifyMotion-<ver>.dmg` (app, Applications link, LICENSE, notices, READ ME FIRST) + `SHA256SUMS.txt`. Ad-hoc signed (Q12); a quarantined DMG is rejected by `spctl` as expected → README's Open Anyway step.
+- Docs: QUESTIONS Q5/Q12, PERMISSIONS (expected prompts on a fresh account, SMAppService, power assertion), ARCHITECTURE (app lifecycle, schema 2), `docs/FRESH_INSTALL_TEST.md`.
+
+Acceptance:
+- [ ] **Fresh user account, end to end, only the expected prompts** — owner runs docs/FRESH_INSTALL_TEST.md with the DMG rebuilt from `main`; Claude then checks the TCC/app logs.
+- [ ] GitHub Release v1.0.0 (DMG + SHA256SUMS + notices) — after the test.
 
 ### Remember the camera login (2026-11-29, owner request)
 - Login sheet: **Remember the login in the Keychain** (off by default). On: username + password as one Keychain item (`com.doomlord.NotifyMotion.camera` / `login`, JSON), `rtsp.rememberLogin` in settings.json; the next launch reads it off the main actor and connects without the sheet (a rejected login still shows the sheet, prefilled with Remember on). Off, or a login without it, deletes the item. Settings → Camera → **Forget Saved Login**. General → Startup text says which applies.
@@ -246,6 +268,9 @@ Reference results (Core ML FP16 vs PyTorch FP32, same detections on all 3 images
 - Defaults used for unanswered questions: Q5 (menu bar), Q6 (output device), Q7 (credentials), Q8 (retention), Q11 (arming), Q12 (no Developer ID → ad-hoc signing). They matter in later phases.
 
 ## Known issues / tech debt
+- **CoreAudio listener leak** (Phase 6 soak): `leaks` grows from 1 to 148 small blocks (9.5 KB) in 43 min, mostly `ListenerBinding` / `ParameterListenerBinding` inside CoreAudio, probably one set per AVAudioEngine start/stop (engines stop after 30 s idle). Harmless in size; check with `MallocStackLogging` whether our code can avoid it (keep the engine, or reuse it).
+- **Frame pipeline isn't allocation-free**: vImage scalers allocate 4 transient buffers per frame (see Phase 6); footprint is flat.
+- The live soak was 43 min, not 24 h (owner's choice); a 24 h run on the final build with the hub set up is still worth doing.
 - **Not clicked by Claude** (keystrokes only, no AX elements): the final Delete in the confirmation, Settings → Library (steppers, Remove, Clear All), zone/date filter pickers, the inspector and context-menu buttons, Show in Finder, dragging a thumbnail out. Their code paths are unit-tested or shared with the keyboard paths that were driven; please click them once.
 - One System Events run sent arrow/Delete/Return keys to the Claude app instead of NotifyMotion (it wasn't frontmost); every later script activated NotifyMotion first.
 - **Sheet animations pause main-queue work ~250 ms** (large view open/close; the login sheet too): a trigger in that window plays up to ~0.25 s later (still < 1 s).
@@ -283,6 +308,8 @@ Reference results (Core ML FP16 vs PyTorch FP32, same detections on all 3 images
 - Keep a running engine (silence) while armed for Bluetooth speakers that cut the first half-second after sleeping; measure first.
 - Per-zone "Test" from the Alarm menu; a volume preview while dragging the slider.
 - See Phase 7 in docs/PHASES.md.
+- Developer ID signing + notarisation (no Gatekeeper step) if a paid Apple account is ever available.
+- Release CI job that builds the DMG on a tag.
 - Optional "remember username" (QUESTIONS.md Q7) — not done, default is nothing saved.
 - RTSP over UDP / multicast would need `network.server`; only if a camera can't do TCP (ask first).
 - Re-convert the model with an FP16 multi-array (or planar) input so Core ML skips its CPU BGRA→float conversion (~2 ms CPU per inference); the letterbox would write FP16 planes directly.
