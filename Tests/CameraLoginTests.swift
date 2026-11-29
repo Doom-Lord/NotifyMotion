@@ -69,6 +69,15 @@ import Testing
         let s = try SettingsStore.decode(Data(#"{"schemaVersion":2,"rtsp":{"url":"rtsp://10.0.0.2:554/Streaming/Channels/101"}}"#.utf8))
         #expect(!s.rtsp.rememberLogin)
     }
+
+    @Test func testHostDoesNotStartTheWebcam() {
+        // the owner's settings may say webcam; the app as test host must not open it
+        let (camera, _) = makeCamera(MemoryPasswordStore())
+        camera.updateSettings { $0.source = .webcam; $0.onboardingCompleted = true }
+        camera.startAtLaunch()
+        #expect(camera.sourceName == "none")
+        #expect(camera.state == .idle)
+    }
 }
 
 /// NOTIFYMOTION_DEBUG_RTSP_URL must not replace the real camera in settings.json (it did once).
