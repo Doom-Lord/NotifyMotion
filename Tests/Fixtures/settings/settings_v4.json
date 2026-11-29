@@ -1,0 +1,220 @@
+{
+  "cameraName" : "Shop",
+  "detection" : {
+    "fps" : 7,
+    "showDebugOverlay" : false
+  },
+  "falsePositives" : [
+    {
+      "added" : 816692800,
+      "id" : "00000000-0000-4000-8000-000000000004",
+      "rect" : [
+        [
+          0.2,
+          0.3
+        ],
+        [
+          0.05,
+          0.04
+        ]
+      ],
+      "source" : "rtsp",
+      "zoneName" : "Gate"
+    }
+  ],
+  "filters" : {
+    "birdVetoIoU" : 0.4,
+    "birdVetoScore" : 0.4,
+    "cooldownSeconds" : 45,
+    "falsePositiveIoU" : 0.6,
+    "falsePositiveStationarySeconds" : 10,
+    "maxArea" : 0.6,
+    "maxAspect" : 4.5,
+    "minArea" : 0.004,
+    "minAspect" : 0.5,
+    "minDwellSeconds" : 0,
+    "minHeight" : 0.06,
+    "minScore" : 0.5,
+    "night" : {
+      "extraPersistenceFrames" : 0,
+      "minHeight" : 0.06,
+      "mode" : "auto",
+      "thresholdDelta" : 0.05
+    },
+    "persistenceFrames" : 1,
+    "rearmAfterSeconds" : 5,
+    "roiCrop" : true,
+    "roiMargin" : 0.15,
+    "roiMinPixels" : 640,
+    "scoreWindow" : 5,
+    "secondLook" : true,
+    "secondLookMinPixels" : 160,
+    "secondLookPadding" : 0.3,
+    "secondLookScore" : 0.6,
+    "stationaryDistance" : 0.02,
+    "stationaryRetriggerSeconds" : 300,
+    "threshold" : 0.5,
+    "trackIoU" : 0.3,
+    "trackMaxAgeSeconds" : 1.5
+  },
+  "library" : {
+    "keepDays" : 14,
+    "keepDaysEnabled" : true,
+    "maxCount" : 2000,
+    "maxCountEnabled" : true
+  },
+  "masks" : [
+
+  ],
+  "onboardingCompleted" : true,
+  "rtsp" : {
+    "detectStreamURL" : "rtsp:\/\/192.168.1.20:554\/Streaming\/Channels\/102",
+    "rememberLogin" : true,
+    "url" : "rtsp:\/\/192.168.1.20:554\/Streaming\/Channels\/101",
+    "useSubStreamForDetection" : true
+  },
+  "schemaVersion" : 4,
+  "sound" : {
+    "armed" : true,
+    "imported" : [
+
+    ],
+    "loopMaxSeconds" : 300,
+    "oneAlarmAtATime" : false
+  },
+  "source" : "webcam",
+  "tapo" : {
+    "durationSeconds" : 30,
+    "email" : "someone@example.com",
+    "enabled" : true,
+    "host" : "192.168.1.30",
+    "rememberPassword" : true,
+    "sound" : "",
+    "volume" : 8
+  },
+  "webcam" : {
+    "deviceID" : "0x3130000046d085c",
+    "powerLineFrequency" : "hz50"
+  },
+  "webcamMasks" : [
+    {
+      "enabled" : true,
+      "id" : "00000000-0000-4000-8000-000000000003",
+      "name" : "Tree",
+      "points" : [
+        [
+          0,
+          0
+        ],
+        [
+          0.3,
+          0
+        ],
+        [
+          0.3,
+          0.1
+        ]
+      ]
+    }
+  ],
+  "webcamZones" : [
+    {
+      "color" : "orange",
+      "enabled" : true,
+      "id" : "00000000-0000-4000-8000-000000000001",
+      "name" : "Gate",
+      "points" : [
+        [
+          0.1,
+          0.5
+        ],
+        [
+          0.6,
+          0.5
+        ],
+        [
+          0.6,
+          0.95
+        ],
+        [
+          0.1,
+          0.95
+        ]
+      ],
+      "rule" : "feet",
+      "sound" : {
+        "gapSeconds" : 1,
+        "mode" : "once",
+        "repeatCount" : 3,
+        "ringsHub" : true,
+        "soundID" : "builtin:doorbell",
+        "volume" : 0.5
+      },
+      "threshold" : 0.45
+    },
+    {
+      "color" : "blue",
+      "enabled" : false,
+      "id" : "00000000-0000-4000-8000-000000000002",
+      "name" : "Street",
+      "points" : [
+        [
+          0,
+          0
+        ],
+        [
+          0.3,
+          0
+        ],
+        [
+          0.3,
+          0.1
+        ]
+      ],
+      "rule" : "feet",
+      "sound" : {
+        "gapSeconds" : 1,
+        "mode" : "once",
+        "repeatCount" : 3,
+        "ringsHub" : true,
+        "soundID" : "builtin:doorbell",
+        "volume" : 0.8
+      }
+    }
+  ],
+  "zones" : [
+    {
+      "color" : "orange",
+      "enabled" : true,
+      "id" : "00000000-0000-4000-8000-000000000005",
+      "name" : "Desk",
+      "points" : [
+        [
+          0.1,
+          0.5
+        ],
+        [
+          0.6,
+          0.5
+        ],
+        [
+          0.6,
+          0.95
+        ],
+        [
+          0.1,
+          0.95
+        ]
+      ],
+      "rule" : "feet",
+      "sound" : {
+        "gapSeconds" : 1,
+        "mode" : "once",
+        "repeatCount" : 3,
+        "ringsHub" : true,
+        "soundID" : "builtin:doorbell",
+        "volume" : 0.8
+      }
+    }
+  ]
+}

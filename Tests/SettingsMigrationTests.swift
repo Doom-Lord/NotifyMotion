@@ -78,6 +78,72 @@ struct SettingsMigrationTests {
         #expect(s.filters == FilterSettings().sanitized()) // "filters": {} → all defaults
     }
 
+    // MARK: - One real file per schema version
+    // settings_v2/v3/v4.json were written by the app's own encoder at the last commit of each schema
+    // (38ebb80 = v1.0, d62543e = v1.1 before zones per source, 80d8c5c = zones per source), from the
+    // same settings: IP camera at 192.168.1.20, zones Gate (45 % override) + Street (off), mask Tree,
+    // one learned box, cooldown 45 s, armed, keep 14 days, Tapo hub at 192.168.1.30. v1 = settings_phase1…5.
+
+    func fixture(_ name: String) throws -> AppSettings {
+        let url = try #require(Bundle(for: SettingsFixtureToken.self).url(forResource: name, withExtension: "json"))
+        return try SettingsStore.decode(Data(contentsOf: url))
+    }
+
+    func expectCommonValues(_ s: AppSettings) throws {
+        #expect(s.schemaVersion == AppSettings.currentSchemaVersion)
+        #expect(s.onboardingCompleted)
+        #expect(s.rtsp.url == "rtsp://192.168.1.20:554/Streaming/Channels/101" && s.rtsp.rememberLogin)
+        #expect(s.rtsp.detectStreamURL == "rtsp://192.168.1.20:554/Streaming/Channels/102")
+        #expect(s.webcam.deviceID == "0x3130000046d085c" && s.detection.fps == 7)
+        #expect(s.filters.cooldownSeconds == 45)
+        #expect(s.sound.armed && s.sound.loopMaxSeconds == 300 && s.library.keepDays == 14)
+        #expect(s.tapo.host == "192.168.1.30" && s.tapo.email == "someone@example.com" && s.tapo.enabled)
+        #expect(s.falsePositives.count == 1 && s.falsePositives[0].zoneName == "Gate")
+        #expect(try SettingsStore.decode(SettingsStore.encode(s)) == s) // stable after one save
+    }
+
+    @Test func realV1FileMigrates() throws {
+        let s = try load(5)
+        #expect(s.schemaVersion == AppSettings.currentSchemaVersion && s.onboardingCompleted)
+        #expect(s.filters.sensitivity == .balanced) // "filters": {} = the old defaults → Balanced
+        #expect(s.source == .rtsp && s.cameraZones.map(\.name) == s.zones.map(\.name) && s.webcamZones.isEmpty)
+    }
+
+    @Test func realV2FileMigrates() throws {
+        let s = try fixture("settings_v2")
+        try expectCommonValues(s)
+        #expect(s.cameraName.isEmpty)
+        // v3 step: the old defaults written out in full (Strict) become Balanced, other knobs kept
+        #expect(s.filters.sensitivity == .balanced && s.filters.threshold == 0.5 && s.filters.persistenceFrames == 1)
+        // v4 step: saved with the IP camera live → the shapes stay the camera's
+        #expect(s.source == .rtsp)
+        #expect(s.cameraZones.map(\.name) == ["Gate", "Street"] && s.cameraZones[0].threshold == 0.45 && !s.cameraZones[1].enabled)
+        #expect(s.cameraMasks.map(\.name) == ["Tree"] && s.webcamZones.isEmpty && s.webcamMasks.isEmpty)
+        #expect(s.falsePositives[0].source == .rtsp)
+    }
+
+    @Test func realV3FileMigrates() throws {
+        let s = try fixture("settings_v3")
+        try expectCommonValues(s)
+        #expect(s.cameraName == "Shop")
+        #expect(s.filters.sensitivity == .balanced)
+        // v4 step: saved with the webcam live → its shapes and learned boxes move to the webcam
+        #expect(s.source == .webcam)
+        #expect(s.webcamZones.map(\.name) == ["Gate", "Street"] && s.webcamZones[0].threshold == 0.45)
+        #expect(s.webcamMasks.map(\.name) == ["Tree"] && s.cameraZones.isEmpty && s.cameraMasks.isEmpty)
+        #expect(s.falsePositives[0].source == .webcam)
+    }
+
+    @Test func realV4FileLoadsUnchanged() throws {
+        let s = try fixture("settings_v4")
+        try expectCommonValues(s)
+        #expect(s.cameraName == "Shop" && s.filters.sensitivity == .balanced)
+        #expect(s.source == .webcam)
+        #expect(s.webcamZones.map(\.name) == ["Gate", "Street"] && s.webcamMasks.map(\.name) == ["Tree"])
+        #expect(s.cameraZones.map(\.name) == ["Desk"] && s.cameraMasks.isEmpty)
+        #expect(s.falsePositives[0].source == .rtsp) // already per source: not moved
+    }
+
     @Test func oldDefaultFiltersMoveToBalancedHandTunedOnesStay() throws {
         // a v1.0 file wrote the old defaults (= Strict) out in full, plus one non-preset change
         var old = AppSettings()

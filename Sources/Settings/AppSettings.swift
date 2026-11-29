@@ -131,31 +131,24 @@ struct AppSettings: Codable, Equatable, Sendable {
 
     init() {}
 
-    // Tolerant decoding: missing keys take defaults, so adding a field never needs a migration.
+    // Tolerant decoding: missing or bad keys take defaults, so adding a field never needs a migration.
+    // Only decodes: every version upgrade is in `SettingsStore.migrate`. The schema version itself is
+    // strict (a file whose version can't be read is unreadable, not "version 1").
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = AppSettings()
         schemaVersion = try c.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 1
-        source = (try? c.decodeIfPresent(SourceKind.self, forKey: .source)) ?? d.source
+        source = c.value(.source, d.source)
         cameraName = c.value(.cameraName, d.cameraName)
-        rtsp = (try? c.decodeIfPresent(RTSPSettings.self, forKey: .rtsp)) ?? d.rtsp
-        webcam = (try? c.decodeIfPresent(WebcamSettings.self, forKey: .webcam)) ?? d.webcam
-        detection = (try? c.decodeIfPresent(DetectionSettings.self, forKey: .detection)) ?? d.detection
+        rtsp = c.value(.rtsp, d.rtsp)
+        webcam = c.value(.webcam, d.webcam)
+        detection = c.value(.detection, d.detection)
         cameraZones = c.value(.cameraZones, d.cameraZones)
         cameraMasks = c.value(.cameraMasks, d.cameraMasks)
         webcamZones = c.value(.webcamZones, d.webcamZones)
         webcamMasks = c.value(.webcamMasks, d.webcamMasks)
         filters = c.value(.filters, d.filters)
-        // v1.1: the old defaults (now "Strict") were never chosen, they were just written out. Hand-tuned
-        // filters (Custom) are kept as they are.
-        if schemaVersion < 3, filters.sensitivity == .strict { filters = filters.applying(.balanced) }
         falsePositives = c.value(.falsePositives, d.falsePositives)
-        // v1.1: one set of shapes for whichever source was live; they were drawn on that picture
-        if schemaVersion < 4, source == .webcam {
-            (webcamZones, cameraZones) = (cameraZones, [])
-            (webcamMasks, cameraMasks) = (cameraMasks, [])
-            for i in falsePositives.indices { falsePositives[i].source = .webcam }
-        }
         sound = c.value(.sound, d.sound)
         library = c.value(.library, d.library)
         tapo = c.value(.tapo, d.tapo)
@@ -221,9 +214,9 @@ extension AppSettings.RTSPSettings {
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = Self()
-        url = (try? c.decodeIfPresent(String.self, forKey: .url)) ?? d.url
-        useSubStreamForDetection = (try? c.decodeIfPresent(Bool.self, forKey: .useSubStreamForDetection)) ?? d.useSubStreamForDetection
-        detectStreamURL = try? c.decodeIfPresent(String.self, forKey: .detectStreamURL)
+        url = c.value(.url, d.url)
+        useSubStreamForDetection = c.value(.useSubStreamForDetection, d.useSubStreamForDetection)
+        detectStreamURL = c.optional(.detectStreamURL)
         rememberLogin = c.value(.rememberLogin, d.rememberLogin)
     }
 }
@@ -232,8 +225,8 @@ extension AppSettings.WebcamSettings {
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = Self()
-        deviceID = try? c.decodeIfPresent(String.self, forKey: .deviceID)
-        powerLineFrequency = (try? c.decodeIfPresent(PowerLineFrequency.self, forKey: .powerLineFrequency)) ?? d.powerLineFrequency
+        deviceID = c.optional(.deviceID)
+        powerLineFrequency = c.value(.powerLineFrequency, d.powerLineFrequency)
     }
 }
 
@@ -241,8 +234,8 @@ extension AppSettings.DetectionSettings {
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = Self()
-        fps = (try? c.decodeIfPresent(Int.self, forKey: .fps)) ?? d.fps
-        showDebugOverlay = (try? c.decodeIfPresent(Bool.self, forKey: .showDebugOverlay)) ?? d.showDebugOverlay
+        fps = c.value(.fps, d.fps)
+        showDebugOverlay = c.value(.showDebugOverlay, d.showDebugOverlay)
     }
 }
 
@@ -339,8 +332,8 @@ struct SettingsStore: Sendable {
         return settings.sanitized()
     }
 
-    /// One step per old schema version. New fields with defaults need no step (tolerant decoding);
-    /// a step is only for values whose meaning changes.
+    /// One step per old schema version, in order. New fields with defaults need no step (tolerant
+    /// decoding); a step is only for values whose meaning changes.
     static func migrate(_ settings: AppSettings) -> AppSettings {
         var s = settings
         if s.schemaVersion < 1 { s.schemaVersion = 1 }
@@ -348,6 +341,22 @@ struct SettingsStore: Sendable {
             // a settings file from before v1.0 belongs to someone who has set the app up: no guide
             s.onboardingCompleted = true
             s.schemaVersion = 2
+        }
+        if s.schemaVersion < 3 {
+            // v1.1 presets: the old defaults (now "Strict") were never chosen, they were just written
+            // out, so they move to Balanced. Hand-tuned filters (Custom) are kept as they are.
+            if s.filters.sensitivity == .strict { s.filters = s.filters.applying(.balanced) }
+            s.schemaVersion = 3
+        }
+        if s.schemaVersion < 4 {
+            // zones per source: there was one set of shapes for whichever source was live, drawn on
+            // that picture, so a file saved with the webcam live gives them to the webcam.
+            if s.source == .webcam {
+                (s.webcamZones, s.cameraZones) = (s.cameraZones, [])
+                (s.webcamMasks, s.cameraMasks) = (s.cameraMasks, [])
+                for i in s.falsePositives.indices { s.falsePositives[i].source = .webcam }
+            }
+            s.schemaVersion = 4
         }
         return s
     }
