@@ -42,6 +42,9 @@ final class AppModel {
     func start() async {
         guard !started else { return }
         started = true
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["NOTIFYMOTION_DEBUG_HANGS"] == "1" { HangMonitor.shared.start() }
+        #endif
         Log.app.notice("NotifyMotion starting, version \(Bundle.main.appVersion, privacy: .public)")
         Log.capture.notice("\(FFmpegInfo.describe(), privacy: .public)")
         sound.start()

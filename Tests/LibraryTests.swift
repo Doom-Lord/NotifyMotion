@@ -308,6 +308,21 @@ struct LibraryWiringTests {
         #expect(s.detection.activity[zone.id]?.count == 4) // every trigger still counted
     }
 
+    @Test func deleteRemovesFromListAndDisk() async throws {
+        let zone = rectZone("Gate", 0, 0.5, 0.5, 0.5)
+        let s = try setup(zones: [zone])
+        let frame = Frame(pixelBuffer: solidBGRA(width: 320, height: 180, b: 1, g: 2, r: 3), pts: .invalid)
+        for i in 0..<5 { s.library.capture(event(zone: zone, date: Date().addingTimeInterval(-Double(i))), frame: frame) }
+        try await waitForSaves(s.library, count: 5)
+        let doomed = Set(s.library.snapshots.prefix(3).map(\.id))
+        let urls = s.library.snapshots.prefix(3).flatMap { [s.library.url($0)!, s.library.cropURL($0)!] }
+        s.library.delete(doomed)
+        for _ in 0..<200 where s.library.snapshots.count > 2 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(s.library.snapshots.count == 2 && s.library.snapshots.allSatisfy { !doomed.contains($0.id) })
+        #expect(urls.allSatisfy { !FileManager.default.fileExists(atPath: $0.path) })
+        #expect(s.library.totalBytes > 0)
+    }
+
     /// Phase 5 acceptance: "Not a person" suppresses a repeated stationary false positive.
     /// The fixture photo (people standing still) plays the part of a statue that keeps firing.
     @Test func notAPersonSuppressesARepeatedStationaryFalsePositive() async throws {

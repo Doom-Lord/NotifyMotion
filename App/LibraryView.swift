@@ -15,6 +15,7 @@ struct LibraryView: View {
     @State private var confirmDelete: Set<UUID> = []
     @State private var columns = 4
     @FocusState private var gridFocused: Bool
+    @Environment(\.controlActiveState) private var activeState
 
     enum DateFilter: String, CaseIterable, Identifiable {
         case all, today, last7, last30, day
@@ -113,7 +114,6 @@ struct LibraryView: View {
                 library.delete(ids)
                 confirmDelete = []
             }
-            .keyboardShortcut(.defaultAction)
         } message: {
             Text("The JPEGs are removed from the library folder. This can't be undone.")
         }
@@ -167,17 +167,15 @@ struct LibraryView: View {
                     large = selection.first
                     return .handled
                 }
-                .onKeyPress(keys: [.delete, .deleteForward]) { _ in
-                    guard !selection.isEmpty else { return .ignored }
-                    confirmDelete = selection
-                    return .handled
-                }
+                .onDeleteCommand { if !selection.isEmpty { confirmDelete = selection } }
                 .onKeyPress(characters: ["a"]) { press in
                     guard press.modifiers.contains(.command) else { return .ignored }
                     selection = Set(items.map(\.id))
                     return .handled
                 }
                 .onAppear { gridFocused = true }
+                // a modal panel (Export…) or another window takes the focus away: take it back
+                .onChange(of: activeState) { _, state in if state == .key, large == nil { gridFocused = true } }
             }
             .onChange(of: geo.size.width, initial: true) { _, w in
                 columns = max(1, Int((w - Self.spacing) / (Self.cellWidth + Self.spacing)))
@@ -217,11 +215,13 @@ struct LibraryView: View {
         ToolbarItemGroup(placement: .primaryAction) {
             let chosen = selection.compactMap(library.snapshot)
             Button { library.export(chosen) } label: { Label("Export…", systemImage: "square.and.arrow.up") }
+                .keyboardShortcut("e", modifiers: .command)
                 .disabled(chosen.isEmpty)
                 .help("Copy the selected snapshots (full frame + crop) to a folder")
             Button { library.revealInFinder(chosen) } label: { Label("Show in Finder", systemImage: "folder") }
                 .help("Show the selected snapshots (or the library folder) in Finder")
             Button { confirmDelete = selection } label: { Label("Delete", systemImage: "trash") }
+                .keyboardShortcut(.delete, modifiers: .command)
                 .disabled(selection.isEmpty)
                 .help("Delete the selected snapshots")
         }
@@ -416,15 +416,19 @@ struct SnapshotDetails: View {
 struct NotAPersonButton: View {
     @Environment(AppModel.self) private var model
     let snapshot: SnapshotInfo
+    /// ⇧⌘N toggles it (large view only: one shortcut per window).
+    var shortcut = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             if snapshot.notPerson {
                 Button { model.library.setNotPerson(snapshot, false) } label: { Label("Marked “Not a person”: Undo", systemImage: "arrow.uturn.backward") }
+                    .keyboardShortcut(shortcut ? KeyboardShortcut("n", modifiers: [.command, .shift]) : nil)
                 Text("A still box at this spot is ignored from now on (Settings → Library lists these).")
                     .font(.caption).foregroundStyle(.secondary)
             } else {
                 Button { model.library.setNotPerson(snapshot, true) } label: { Label("Not a Person", systemImage: "person.slash") }
+                    .keyboardShortcut(shortcut ? KeyboardShortcut("n", modifiers: [.command, .shift]) : nil)
                     .help("Teach NotifyMotion that a still box here (a statue, plant, perch) isn't a person (Layer 7)")
                 Text("Only boxes at the same spot that don't move are ignored; people walking through still count.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -453,7 +457,7 @@ private struct LargeSnapshotView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         FileImage(url: lib.cropURL(s)).frame(width: 220, height: 220)
                         SnapshotDetails(snapshot: s)
-                        NotAPersonButton(snapshot: s)
+                        NotAPersonButton(snapshot: s, shortcut: true)
                         Spacer()
                     }
                     .frame(width: 260)
