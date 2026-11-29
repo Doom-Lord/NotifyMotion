@@ -20,6 +20,7 @@ struct MainView: View {
         .environment(model.camera)
         .environment(model.detection)
         .environment(model.zoneEditor)
+        .environment(model.sound)
         .sheet(isPresented: $camera.showLogin) {
             LoginSheet().environment(model.camera)
         }
@@ -40,6 +41,7 @@ private struct PreviewArea: View {
                 ZonesLayer()
                 if camera.state.isLive { DetectionOverlay() }
                 StateOverlay()
+                StopSoundOverlay()
             }
             ZoneEditBar()
         }
@@ -167,6 +169,7 @@ private struct SidePanel: View {
 
     var body: some View {
         Form {
+            SoundSection()
             Section("Camera") {
                 Picker("Source", selection: Binding(
                     get: { camera.settings.source },
@@ -185,9 +188,6 @@ private struct SidePanel: View {
             DetectionSection()
             ZonesSection()
             MasksSection()
-            Section("Sound") {
-                Text("Sounds and output devices arrive in Phase 4.").foregroundStyle(.secondary)
-            }
         }
         .formStyle(.grouped)
     }
@@ -298,6 +298,7 @@ private struct WebcamSection: View {
 private struct StatusBar: View {
     @Environment(AppModel.self) private var model
     @Environment(CameraController.self) private var camera
+    @Environment(SoundController.self) private var sound
 
     var body: some View {
         HStack(spacing: 12) {
@@ -330,10 +331,28 @@ private struct StatusBar: View {
             if let e = model.detection.recentEvents.first {
                 Divider().frame(height: 12)
                 Label("\(e.zoneName) \(e.date.formatted(date: .omitted, time: .standard))", systemImage: "bell.fill")
-                    .help("Last zone trigger (sounds arrive in Phase 4)")
+                    .help("Last zone trigger")
             }
             Spacer()
-            Label("Disarmed", systemImage: "shield.slash")
+            if sound.isPlaying {
+                Label("Playing", systemImage: "speaker.wave.3.fill").foregroundStyle(.red)
+                Divider().frame(height: 12)
+            }
+            if sound.anyFallback {
+                Label("Output missing", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    .help("A chosen speaker isn't connected; sounds play on the system default until it's back.")
+                Divider().frame(height: 12)
+            }
+            if let muted = sound.snoozeText {
+                Label(muted, systemImage: "speaker.slash.fill").foregroundStyle(.orange)
+                Divider().frame(height: 12)
+            }
+            Button { sound.toggleArmed() } label: {
+                Label(sound.armed ? "Armed" : "Disarmed", systemImage: sound.armed ? "shield.fill" : "shield.slash")
+                    .foregroundStyle(sound.armed ? Color.green : Color.secondary)
+            }
+            .buttonStyle(.plain)
+            .help(sound.armed ? "Click to disarm (⌘⇧A)" : "Click to arm (⌘⇧A)")
         }
         .font(.caption)
         .foregroundStyle(.secondary)
@@ -397,6 +416,7 @@ private struct ZonesSection: View {
 
 private struct ZoneRow: View {
     @Environment(DetectionController.self) private var detection
+    @Environment(SoundController.self) private var sound
     @Environment(ZoneEditorModel.self) private var editor
     @Environment(CameraController.self) private var camera
     let zone: Zone
@@ -428,10 +448,14 @@ private struct ZoneRow: View {
             HStack {
                 Button("Edit Shape") { editor.begin(.zone(zone.id), points: zone.points) }
                     .disabled(editor.isEditing || !camera.state.isLive)
-                Button("Delete", role: .destructive) { detection.updateZones { $0.removeAll { $0.id == zone.id } } }
-                    .disabled(editor.isEditing)
+                Button("Delete", role: .destructive) {
+                    sound.stop(zone.id)
+                    detection.updateZones { $0.removeAll { $0.id == zone.id } }
+                }
+                .disabled(editor.isEditing)
             }
             .controlSize(.small)
+            ZoneSoundView(zone: zone)
             DisclosureGroup("Rules\(zone.hasOverrides ? " (custom)" : "")", isExpanded: $showRules) {
                 Picker("Person is in the zone when", selection: Binding(get: { zone.rule }, set: { r in detection.updateZone(zone.id) { $0.rule = r } })) {
                     ForEach(ZoneRule.allCases) { Text($0.label).tag($0) }
@@ -471,7 +495,8 @@ private struct ZoneRow: View {
         guard let a = detection.activity[zone.id], let last = a.lastEvent else {
             return zone.enabled ? "No triggers yet" : "Off"
         }
-        return "Last trigger \(last.formatted(date: .omitted, time: .standard)) · \(a.count) this session"
+        let outcome = sound.lastDecision[zone.id].map { $0 == .play ? "" : " (\($0.label))" } ?? ""
+        return "Last trigger \(last.formatted(date: .omitted, time: .standard))\(outcome) · \(a.count) this session"
     }
 
     private func binding(_ key: WritableKeyPath<Zone, Double?>, _ fallback: Double) -> Binding<Double> {

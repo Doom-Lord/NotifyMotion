@@ -53,9 +53,12 @@ Layer 7 → `ZoneEngine` (feet / any-overlap, persistence, dwell, stationary, co
 - **UI**: `ZonesNSView` (AppKit, `draw(_:)`, redraws only on edits and while a zone flashes) shows zones/masks and hosts the editor (`PolygonEditor`, pure, unit-tested); clicks pass through unless editing. The boxes overlay colours by `PersonAnnotation` (green counts, grey ignored; reasons in debug). Events go to the main actor immediately (never throttled): flash 3 s, side-panel "last trigger", status bar.
 
 ### Audio
-- **AudioDeviceList**: CoreAudio `kAudioHardwarePropertyDevices` → filter devices with output streams; listen for device add/remove (`AudioObjectAddPropertyListenerBlock`).
-- **SoundPlayer**: one `AVAudioEngine` per output device in use; set `kAudioOutputUnitProperty_CurrentDevice` on `engine.outputNode.audioUnit` before start. Preload buffers. Never touches input (no mic permission).
-- **SoundLibrary**: bundled sounds + imported copies in `Application Support/NotifyMotion/Sounds/`.
+- **AudioDeviceList**: CoreAudio `kAudioHardwarePropertyDevices` → devices with output streams (hidden devices and CoreAudio's private `CADefaultDeviceAggregate-*` skipped), keyed by the stable device **UID**; `AudioDeviceWatcher` listens for device add/remove and default-output changes (`AudioObjectAddPropertyListenerBlock`). Safe from any thread.
+- **OutputRouting** (pure): zone override ?? global choice ?? system default; a chosen device that is missing → system default + warning; back to it when it reappears (same UID).
+- **SoundPlayer**: own serial queue; one `AVAudioEngine` per output device in use, `kAudioOutputUnitProperty_CurrentDevice` set on `engine.outputNode.audioUnit` before start; one `AVAudioPlayerNode` per sounding zone (zones mix, own volume). Decoded buffers cached and preloaded. Once / repeat N with gap / loop with gap + hard safety stop (`PlaybackSchedule`). Device removed or engine configuration change → every active playback is re-resolved and restarted on the right device. Engines stop after 30 s idle. Never touches `inputNode` (no mic permission).
+- **AlarmPolicy** (pure): armed? snoozed? same zone already playing (no stacking)? one-alarm-at-a-time? → play or why not.
+- **SoundLibrary**: bundled tones (`tools/make_sounds`, CC0) + spoken alerts rendered on the user's Mac with `AVSpeechSynthesizer.write` at first use (cached in `Sounds/Spoken/`, never shipped) + imported copies in `Application Support/NotifyMotion/Sounds/` (validated with `AVAudioFile`, ≤ 30 s, ≤ 50 MB). Ids `builtin:…`, `spoken:…`, `imported:<uuid>`.
+- **SoundController** (main actor): Arm/Disarm, snooze, Test/Stop, device list for the UI. `DetectionController.handle(_:)` calls it first for every `TriggerEvent` (unthrottled).
 
 ### Library
 - `Application Support/NotifyMotion/Snapshots/YYYY-MM-DD/<uuid>.jpg` (+ `_crop.jpg`) and an index (SwiftData model `Snapshot`). Thumbnails generated with `CGImageSourceCreateThumbnailAtIndex`, cached.

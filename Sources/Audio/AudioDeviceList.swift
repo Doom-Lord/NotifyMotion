@@ -61,7 +61,9 @@ enum AudioDeviceList {
     }
 
     static func device(_ id: AudioDeviceID) -> AudioOutputDevice? {
-        guard hasOutputStreams(id), !isHidden(id), let uid = string(id, kAudioDevicePropertyDeviceUID) else { return nil }
+        guard hasOutputStreams(id), !isHidden(id), let uid = string(id, kAudioDevicePropertyDeviceUID),
+              !uid.hasPrefix("CADefaultDeviceAggregate") // CoreAudio's private per-process helper, not a speaker
+        else { return nil }
         let name = string(id, kAudioObjectPropertyName) ?? uid
         var transport: UInt32 = 0
         var addr = address(kAudioDevicePropertyTransportType)

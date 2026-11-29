@@ -16,6 +16,13 @@ struct NotifyMotionApp: App {
             CommandGroup(replacing: .appInfo) {
                 AboutMenuItem()
             }
+            AlarmCommands(sound: model.sound)
+        }
+
+        // menu-bar Stop while a sound plays (PRD §5)
+        MenuBarExtra("NotifyMotion alarm", systemImage: "bell.and.waves.left.and.right.fill",
+                     isInserted: Binding(get: { model.sound.isPlaying }, set: { _ in })) {
+            SoundMenuBarContent().environment(model.sound)
         }
 
         Window("About NotifyMotion", id: WindowID.about) {

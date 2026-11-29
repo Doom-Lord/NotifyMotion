@@ -7,6 +7,9 @@ struct SettingsView: View {
             Tab("Camera", systemImage: "video") {
                 CameraSettingsView()
             }
+            Tab("Sounds", systemImage: "speaker.wave.2") {
+                SoundSettingsView()
+            }
             Tab("Advanced", systemImage: "slider.horizontal.3") {
                 FilterSettingsView()
             }

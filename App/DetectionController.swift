@@ -22,7 +22,7 @@ final class DetectionController {
     static let statsInterval: Duration = .seconds(1)
     /// Boxes disappear when no newer result arrives for this long (source stopped or stalled).
     static let staleAfter: Duration = .milliseconds(1500)
-    /// How long a zone flashes after it fires (no sound until Phase 4).
+    /// How long a zone flashes after it fires.
     static let flashDuration: Duration = .seconds(3)
     static let calibrationDuration: Duration = .seconds(5)
 
@@ -78,6 +78,8 @@ final class DetectionController {
     @ObservationIgnored private var calibrationHeights: [Double] = []
     @ObservationIgnored private var calibrationTask: Task<Void, Never>?
     @ObservationIgnored private var pushedConfig: EngineConfig?
+    /// Plays the zone's sound (`SoundController.trigger`), called at once for every event.
+    @ObservationIgnored var onTrigger: ((TriggerEvent) -> Void)?
 
     init(camera: CameraController, runner: ModelRunner) {
         self.camera = camera
@@ -152,7 +154,11 @@ final class DetectionController {
         let color = ZoneColor.allCases.first { !used.contains($0) } ?? .orange
         var n = zones.count + 1
         while zones.contains(where: { $0.name == "Zone \(n)" }) { n += 1 }
-        return Zone(name: "Zone \(n)", color: color, points: points)
+        var zone = Zone(name: "Zone \(n)", color: color, points: points)
+        // a sound no other zone uses, so the two zones can be told apart by ear
+        let usedSounds = Set(zones.map(\.sound.soundID))
+        zone.sound = ZoneSound(soundID: ["builtin:doorbell", "builtin:triple-beep"].first { !usedSounds.contains($0) } ?? ZoneSound.defaultSoundID)
+        return zone
     }
 
     func newMask(points: [CGPoint]) -> IgnoreMask {
@@ -241,6 +247,7 @@ final class DetectionController {
     }
 
     private func handle(_ e: TriggerEvent) {
+        onTrigger?(e) // sound first: nothing else on this path may delay it
         var a = activity[e.zoneID] ?? ZoneActivity()
         a.lastEvent = e.date
         a.count += 1

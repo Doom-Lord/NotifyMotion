@@ -208,6 +208,7 @@ final class SoundPlayer: @unchecked Sendable {
         active[p.request.key] = nil
         p.hardStop?.cancel()
         detachNode(p)
+        Log.audio.info("\(p.request.label, privacy: .public) finished after \(p.plays, privacy: .public) plays, \(String(format: "%.1f", (ContinuousClock.now - p.started) / .seconds(1)), privacy: .public) s")
         onEvent(.finished(key: p.request.key, token: p.request.token))
     }
 

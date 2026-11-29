@@ -16,6 +16,7 @@ final class AppModel {
     private(set) var modelStatus: ModelStatus = .notLoaded
     let camera: CameraController
     let detection: DetectionController
+    let sound: SoundController
     let zoneEditor = ZoneEditorModel()
     private let runner: ModelRunner
     private var started = false
@@ -25,7 +26,11 @@ final class AppModel {
         let runner = ModelRunner()
         self.camera = camera
         self.runner = runner
-        detection = DetectionController(camera: camera, runner: runner)
+        let detection = DetectionController(camera: camera, runner: runner)
+        let sound = SoundController(camera: camera)
+        detection.onTrigger = { [weak sound] e in sound?.trigger(e) }
+        self.detection = detection
+        self.sound = sound
     }
 
     func start() async {
@@ -33,6 +38,7 @@ final class AppModel {
         started = true
         Log.app.notice("NotifyMotion starting, version \(Bundle.main.appVersion, privacy: .public)")
         Log.capture.notice("\(FFmpegInfo.describe(), privacy: .public)")
+        sound.start()
         camera.startAtLaunch()
         modelStatus = .loading
         do {

@@ -304,3 +304,15 @@ struct SoundPlayerTests {
         #expect(events.all.contains { if case .failed(_, 5, _) = $0.1 { true } else { false } })
     }
 }
+
+@Suite struct SpeechRendererTests {
+    @Test @MainActor func rendersSpokenAlertToAPlayableFile() async throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: "nm-speech-\(UUID().uuidString)/zone-one.caf")
+        try await SpeechRenderer.render("Zone one", to: url)
+        let f = try AVAudioFile(forReading: url)
+        let seconds = Double(f.length) / f.fileFormat.sampleRate
+        #expect(seconds > 0.3 && seconds < 5, "\(seconds) s")
+        let leftovers = try FileManager.default.contentsOfDirectory(atPath: url.deletingLastPathComponent().path)
+        #expect(leftovers == ["zone-one.caf"])
+    }
+}
