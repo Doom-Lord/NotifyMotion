@@ -79,7 +79,6 @@ final class ZoneEditorModel {
 
 /// Zones (semi-transparent, named, flashing when they fire) and ignore masks over the preview,
 /// plus the interactive editor. Clicks pass through unless something is being edited.
-/// `interactive: false` (main window) only shows the saved shapes, never the editor.
 struct ZonesOverlay: NSViewRepresentable {
     let zones: [Zone]
     let masks: [IgnoreMask]
@@ -87,7 +86,6 @@ struct ZonesOverlay: NSViewRepresentable {
     let contentSize: CGSize
     let editorModel: ZoneEditorModel
     let detection: DetectionController
-    var interactive = true
     /// Zones page: this zone is drawn bold, the others faded, and clicking a zone selects it.
     var highlighted: UUID?
 
@@ -100,9 +98,7 @@ struct ZonesOverlay: NSViewRepresentable {
 
     func updateNSView(_ view: ZonesNSView, context: Context) {
         view.update(zones: zones, masks: masks, flashing: flashing, contentSize: contentSize,
-                    target: interactive ? editorModel.target : nil,
-                    editor: interactive ? editorModel.editor : PolygonEditor(),
-                    highlighted: interactive ? highlighted : nil)
+                    target: editorModel.target, editor: editorModel.editor, highlighted: highlighted)
     }
 }
 
@@ -354,7 +350,58 @@ extension Color {
     }
 }
 
-/// One-line instructions + Done/Cancel in a bar under the preview while a shape is being edited.
+/// What is being edited and how, shared by the bar under the Settings picture and the main
+/// window's title bar (where the shape is drawn on the big picture).
+extension ZoneEditorModel {
+    func title(_ detection: DetectionController) -> String {
+        switch target {
+        case nil: ""
+        case .zone(nil): "New zone"
+        case .mask(nil): "New ignore mask"
+        case .zone(let id?): "Edit \(detection.zones.first { $0.id == id }?.name ?? "zone")"
+        case .mask(let id?): "Edit \(detection.masks.first { $0.id == id }?.name ?? "mask")"
+        }
+    }
+
+    var hint: String {
+        if editor.phase == .drawing {
+            return target?.isMask == true
+                ? "Click around the ledge or perch (or drag a rectangle). Click the first point or press Return to close."
+                : "Click points on the ground (or drag a rectangle). Click the first point or press Return to close. Max 12 points."
+        }
+        return "Drag points · click an edge to add one · select one and press Delete to remove · Return saves · Esc cancels."
+    }
+
+    /// Fits the title bar; `hint` goes in its tooltip.
+    var shortHint: String {
+        if editor.phase == .drawing {
+            return target?.isMask == true ? "Click around the ledge · Return closes" : "Click points on the ground · Return closes"
+        }
+        return "Drag points · click an edge to add · Return saves"
+    }
+}
+
+/// Undo Point / Cancel / Done for the shape being edited.
+struct ZoneEditButtons: View {
+    @Environment(ZoneEditorModel.self) private var model
+    @Environment(DetectionController.self) private var detection
+
+    var body: some View {
+        if model.editor.phase == .drawing, !model.editor.points.isEmpty {
+            Button("Undo Point") { model.editor.deleteSelected() }
+        }
+        Button("Cancel", role: .cancel) { model.cancel() }
+            .keyboardShortcut(.cancelAction)
+        Button("Done") {
+            if model.editor.phase == .drawing { model.editor.close() }
+            model.finish(detection)
+        }
+        .keyboardShortcut(.defaultAction)
+        .disabled(!model.editor.canFinish)
+    }
+}
+
+/// One-line instructions + Done/Cancel in a bar under the Settings picture while a shape is being edited.
 struct ZoneEditBar: View {
     @Environment(ZoneEditorModel.self) private var model
     @Environment(DetectionController.self) private var detection
@@ -365,25 +412,15 @@ struct ZoneEditBar: View {
                 Image(systemName: target.isMask ? "eye.slash" : "pencil.and.outline")
                     .foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title(target)).font(.callout.weight(.semibold))
-                    Text(model.message ?? hint)
+                    Text(model.title(detection)).font(.callout.weight(.semibold))
+                    Text(model.message ?? model.hint)
                         .font(.caption)
                         .foregroundStyle(model.message == nil ? Color.secondary : Color.orange)
                         .lineLimit(2)
-                        .help(hint)
+                        .help(model.hint)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if model.editor.phase == .drawing, !model.editor.points.isEmpty {
-                    Button("Undo Point") { model.editor.deleteSelected() }
-                }
-                Button("Cancel", role: .cancel) { model.cancel() }
-                    .keyboardShortcut(.cancelAction)
-                Button("Done") {
-                    if model.editor.phase == .drawing { model.editor.close() }
-                    model.finish(detection)
-                }
-                .keyboardShortcut(.defaultAction)
-                .disabled(!model.editor.canFinish)
+                ZoneEditButtons()
             }
             .controlSize(.small)
             .padding(.horizontal, 12)
@@ -391,23 +428,5 @@ struct ZoneEditBar: View {
             .background(.bar)
             .overlay(alignment: .top) { Divider() }
         }
-    }
-
-    private func title(_ t: ZoneEditorModel.Target) -> String {
-        switch t {
-        case .zone(nil): "New zone"
-        case .mask(nil): "New ignore mask"
-        case .zone(let id?): "Edit \(detection.zones.first { $0.id == id }?.name ?? "zone")"
-        case .mask(let id?): "Edit \(detection.masks.first { $0.id == id }?.name ?? "mask")"
-        }
-    }
-
-    private var hint: String {
-        if model.editor.phase == .drawing {
-            return model.target?.isMask == true
-                ? "Click around the ledge or perch (or drag a rectangle). Click the first point or press Return to close."
-                : "Click points on the ground (or drag a rectangle). Click the first point or press Return to close. Max 12 points."
-        }
-        return "Drag points · click an edge to add one · select one and press Delete to remove · Return saves · Esc cancels."
     }
 }

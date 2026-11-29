@@ -2,7 +2,9 @@
 import SwiftUI
 
 /// Main window: just the live picture, locked to the video's shape (no black bars). Status sits in
-/// the title bar; zones, masks and everything else are set up in Settings.
+/// the title bar; zones, masks and everything else are set up in Settings. Edit Shape / Add in
+/// Settings draws on this big picture: the title bar then holds the hint and Cancel / Done, and
+/// finishing goes back to Settings.
 struct MainView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openSettings) private var openSettings
@@ -11,13 +13,16 @@ struct MainView: View {
 
     var body: some View {
         @Bindable var camera = model.camera
+        let editor = model.zoneEditor
         PreviewArea()
             .frame(minWidth: 400, minHeight: 225)
             .contextMenu { PreviewContextMenu() }
             .background(WindowAspectLock(ratio: liveRatio ?? lastRatio))
-            .navigationTitle(mainWindowTitle(camera: model.camera, detection: model.detection))
-            .toolbar { MainToolbar() }
+            .navigationTitle(editor.isEditing ? editor.title(model.detection)
+                                              : mainWindowTitle(camera: model.camera, detection: model.detection))
+            .toolbar { MainToolbar(editing: editor.isEditing) }
             .onChange(of: liveRatio) { _, r in if let r { lastRatio = r } }
+            .onChange(of: editor.isEditing) { was, now in if was, !now { openSettings() } }
             .task {
                 // first run: the guide lives in Settings
                 if !model.camera.settings.onboardingCompleted {
@@ -76,7 +81,7 @@ private struct PreviewArea: View {
         ZStack {
             Color.black
             PreviewView(hub: camera.previewHub)
-            ZonesLayer(interactive: false)
+            ZonesLayer()
             if camera.state.isLive { DetectionOverlay() }
             StateOverlay()
             StopSoundOverlay()

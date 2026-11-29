@@ -10,6 +10,12 @@
 
 ## Phase log
 
+### Shapes drawn on the main window, Enlarge removed (2026-11-29, owner request)
+- Owner: the main window is already the big picture, so drawing there makes the Enlarge window redundant. Add Zone… / Edit Shape / Add Ignore Mask… / Edit (mask) in Settings now start the edit and bring the main window forward (`openWindow(id: main)`); its `ZonesLayer` is interactive like the Settings one (same `ZoneEditorModel`, so the Settings picture mirrors the edit and still takes clicks). Clicks still pass through when nothing is edited (right-click menu unchanged).
+- While editing, the main window's title is "New zone" / "Edit MainGate" and the toolbar swaps the status badges for a one-line hint (full hint in the tooltip, orange validation message) + Undo Point / Cancel / Done (`ZoneEditButtons`, shared with the bar under the Settings picture). Return / Esc / Delete work as before. When the edit ends (Done, Return, Cancel, Esc) the main window reopens Settings.
+- Removed: the "Draw Shapes" window (`EnlargedEditor`, `WindowID.shapeEditor`), the Enlarge button, the `interactive` flag, and the cancel-on-leaving-the-page (closing Settings no longer throws away a shape being drawn on the main window).
+- 214 tests pass, Debug build clean. Not checked by eye (no computer use in that session): Edit Shape / Add from Settings bringing the main window forward, the toolbar swap, Return/Esc on the main picture, back-to-Settings after Done. Check against the test server.
+
 ### External code review: fixes and cleanup (2026-11-29, owner request)
 - Owner had the code reviewed (summary PDF, findings spot-checked); every item re-located by symbol and re-verified before changing it.
 - **Bug fixes** (commit "Review fixes…"): a failed Tapo Connect while already set up stayed on "Connecting…" (now shows the error); choosing another output (global or a zone's) didn't move a playing alarm (`SoundPlayer.updateRouting`); the editor could finish a tiny/flat shape that loading then dropped (`Geometry.isValidPolygon`, shared by zones, masks and `canFinish`); reconcile kept entries whose crop was gone; `ModelRunner` hard-coded 80 classes and always made an FP16 backing; the unreachable `ModelError.busy` path removed; DebugHUD hidden while editing, a duplicate sound message, zone stepper ranges (persistence 1…30, min height 0…50 %), unrounded zone confidence, "still for 0 min".
@@ -39,7 +45,7 @@
 
 ### Settings → Zones: one tab per zone, no fold-outs (2026-11-29, owner request)
 - Owner: the collapsible Sound / Rules groups on the zone rows were not convenient. Now a segmented tab per zone (max 2) under the picture; the selected zone's settings are flat Form sections: **Zone** (colour, name, on/off, last trigger, Edit Shape, Delete), **Sound** (every control visible), **Rules** (every control visible; overridden values carry a "custom" badge, **Use Defaults** in the section header).
-- The picture follows the tab: the selected zone is drawn bold and on top, the other faded. With no shape being edited, clicking a zone on the picture selects its tab (`ZonesNSView.hitTest` only takes clicks that land on a zone, Zones page only). Selection lives in `ZoneEditorModel.selectedZoneID` (shared with Enlarge; a new zone becomes selected; a stale id falls back to the first zone).
+- The picture follows the tab: the selected zone is drawn bold and on top, the other faded. With no shape being edited, clicking a zone on the picture selects its tab (`ZonesNSView.hitTest` only takes clicks that land on a zone, Zones page only). Selection lives in `ZoneEditorModel.selectedZoneID` (shared with the main window; a new zone becomes selected; a stale id falls back to the first zone).
 - Fixed in passing: the zone colour menu showed a chevron instead of the colour dot.
 - **Build 9** DMG (`tools/release/make_release.sh`, all checks OK) handed to the owner to install: includes the UI redesign, presets, debug-URL fix and these tabs. SHA-256 49eaf75c…14cf7.
 - 199 tests pass. Checked in the app against the test server: both tabs, click-to-select on the picture, flat Sound and Rules with badges. Not checked: Enlarge with the highlight, Add Zone with one zone. README's `docs/images/settings-zones.jpg` still shows the old rows (retake from the real camera).

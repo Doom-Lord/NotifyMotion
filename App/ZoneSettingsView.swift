@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import SwiftUI
 
-// Settings → Zones and Settings → Ignore Masks: a live picture to draw on (Enlarge for a big one),
-// then the shapes: one tab per zone (Zones), one row per mask (Ignore Masks). Only these views
-// edit shapes; the main window just shows them.
+// Settings → Zones and Settings → Ignore Masks: a live picture, then the shapes: one tab per zone
+// (Zones), one row per mask (Ignore Masks). Add / Edit Shape bring the main window forward to draw
+// on its big picture; the picture here follows the same edit and takes clicks too.
 
-/// Zones + masks over a picture. `interactive` = the zone editor draws and takes clicks here.
+/// Zones + masks over a picture, with the zone editor (it draws and takes clicks here while editing).
 struct ZonesLayer: View {
     @Environment(CameraController.self) private var camera
     @Environment(DetectionController.self) private var detection
     @Environment(ZoneEditorModel.self) private var editor
-    var interactive = true
     /// Zones page: emphasise the selected zone and let a click on a zone select it.
     var highlightSelected = false
 
@@ -18,7 +17,6 @@ struct ZonesLayer: View {
         let size = CGSize(width: camera.previewStats.width, height: camera.previewStats.height)
         ZonesOverlay(zones: detection.zones, masks: detection.masks, flashing: detection.flashing,
                      contentSize: camera.state.isLive ? size : .zero, editorModel: editor, detection: detection,
-                     interactive: interactive,
                      highlighted: highlightSelected ? editor.selectedZone(in: detection.zones)?.id : nil)
     }
 }
@@ -53,7 +51,7 @@ struct ShapeEditorPicture: View {
     }
 }
 
-/// Picture + (Zones: one tab per zone) + "Add …" + Enlarge, at the top of the Zones and Masks pages.
+/// Picture + (Zones: one tab per zone) + "Add …", at the top of the Zones and Masks pages.
 private struct EditorHeader: View {
     @Environment(CameraController.self) private var camera
     @Environment(DetectionController.self) private var detection
@@ -86,51 +84,16 @@ private struct EditorHeader: View {
                 }
                 Spacer()
                 if canAdd {
-                    Button(masks ? "Add Ignore Mask…" : "Add Zone…") { editor.begin(masks ? .mask(nil) : .zone(nil)) }
-                        .disabled(editor.isEditing || !camera.state.isLive)
-                        .help(camera.state.isLive ? "Draw a new shape on the picture" : "Connect to the camera first")
+                    Button(masks ? "Add Ignore Mask…" : "Add Zone…") {
+                        editor.begin(masks ? .mask(nil) : .zone(nil))
+                        openWindow(id: WindowID.main)
+                    }
+                    .disabled(editor.isEditing || !camera.state.isLive)
+                    .help(camera.state.isLive ? "Draw a new shape on the main window's picture" : "Connect to the camera first")
                 }
-                Button("Enlarge") { openWindow(id: WindowID.shapeEditor) }
-                    .help("Draw on a big picture in its own window")
             }
         }
         .padding([.horizontal, .top], 20)
-    }
-}
-
-/// Enlarge: the same editor on a big picture, in its own resizable window. Draws zones or masks
-/// depending on the Settings page it was opened from.
-struct EnlargedEditor: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.dismissWindow) private var dismissWindow
-
-    var body: some View {
-        let editor = model.zoneEditor, detection = model.detection
-        let masks = model.settingsPane == .masks
-        let canAdd = masks ? detection.masks.count < IgnoreMask.maxCount : detection.zones.count < Zone.maxCount
-        VStack(spacing: 10) {
-            ShapeEditorPicture(highlightSelected: !masks)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            HStack {
-                if canAdd {
-                    Button(masks ? "Add Ignore Mask…" : "Add Zone…") { editor.begin(masks ? .mask(nil) : .zone(nil)) }
-                        .disabled(editor.isEditing || !model.camera.state.isLive)
-                }
-                Text(masks ? "Edit on a row in Settings → Ignore Masks to change an existing one."
-                           : "Edit Shape in Settings → Zones to change the selected zone.")
-                    .font(.callout).foregroundStyle(.secondary)
-                Spacer()
-                Button("Close") { dismissWindow(id: WindowID.shapeEditor) }
-                    .disabled(editor.isEditing)
-                    .help(editor.isEditing ? "Finish or cancel the shape first" : "")
-            }
-        }
-        .padding(12)
-        .frame(minWidth: 640, minHeight: 420)
-        .navigationTitle(masks ? "Ignore Masks" : "Zones")
-        .environment(model.camera)
-        .environment(model.detection)
-        .environment(model.zoneEditor)
     }
 }
 
@@ -156,7 +119,6 @@ struct ZonesSettingsView: View {
             }
             .formStyle(.grouped)
         }
-        .onDisappear { if editor.target?.isMask == false { editor.cancel() } }
     }
 }
 
@@ -166,6 +128,7 @@ private struct ZoneDetail: View {
     @Environment(SoundController.self) private var sound
     @Environment(ZoneEditorModel.self) private var editor
     @Environment(CameraController.self) private var camera
+    @Environment(\.openWindow) private var openWindow
     let zone: Zone
 
     var body: some View {
@@ -196,8 +159,12 @@ private struct ZoneDetail: View {
             HStack {
                 Text(activityText).font(.caption).foregroundStyle(detection.flashing.contains(zone.id) ? .red : .secondary)
                 Spacer()
-                Button("Edit Shape") { editor.begin(.zone(zone.id), points: zone.points) }
-                    .disabled(editor.isEditing || !camera.state.isLive)
+                Button("Edit Shape") {
+                    editor.begin(.zone(zone.id), points: zone.points)
+                    openWindow(id: WindowID.main)
+                }
+                .disabled(editor.isEditing || !camera.state.isLive)
+                .help("Change the shape on the main window's picture")
                 Button("Delete", role: .destructive) {
                     sound.stop(zone.id)
                     detection.updateZones { $0.removeAll { $0.id == zone.id } }
@@ -327,7 +294,6 @@ private struct CalibrateView: View {
 
 struct MasksSettingsView: View {
     @Environment(DetectionController.self) private var detection
-    @Environment(ZoneEditorModel.self) private var editor
 
     var body: some View {
         VStack(spacing: 0) {
@@ -345,7 +311,6 @@ struct MasksSettingsView: View {
             }
             .formStyle(.grouped)
         }
-        .onDisappear { if editor.target?.isMask == true { editor.cancel() } }
     }
 }
 
@@ -365,6 +330,7 @@ private struct MaskRow: View {
     @Environment(CameraController.self) private var camera
     @Environment(DetectionController.self) private var detection
     @Environment(ZoneEditorModel.self) private var editor
+    @Environment(\.openWindow) private var openWindow
     let mask: IgnoreMask
 
     var body: some View {
@@ -374,8 +340,12 @@ private struct MaskRow: View {
             }))
             .textFieldStyle(.plain)
             .labelsHidden()
-            Button("Edit") { editor.begin(.mask(mask.id), points: mask.points) }
-                .disabled(editor.isEditing || !camera.state.isLive)
+            Button("Edit") {
+                editor.begin(.mask(mask.id), points: mask.points)
+                openWindow(id: WindowID.main)
+            }
+            .disabled(editor.isEditing || !camera.state.isLive)
+            .help("Change the shape on the main window's picture")
             Button("Delete", role: .destructive) { detection.updateMasks { $0.removeAll { $0.id == mask.id } } }
                 .disabled(editor.isEditing)
             Toggle("On", isOn: Binding(get: { mask.enabled }, set: { on in

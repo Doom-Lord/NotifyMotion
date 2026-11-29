@@ -92,9 +92,23 @@ func mainWindowTitle(camera: CameraController, detection: DetectionController) -
     }
 }
 
-/// Small status badges on the right of the title bar, the details popover and Settings.
+/// Small status badges on the right of the title bar, the details popover and Settings; while a
+/// shape is being drawn on the picture, its hint and Undo / Cancel / Done instead.
 struct MainToolbar: ToolbarContent {
+    let editing: Bool
+
     var body: some ToolbarContent {
+        if editing {
+            ToolbarItemGroup(placement: .primaryAction) {
+                EditHint()
+                ZoneEditButtons()
+            }
+        } else {
+            statusItems
+        }
+    }
+
+    private var statusItems: some ToolbarContent {
         ToolbarItemGroup(placement: .primaryAction) {
             StatusBadges()
             LibraryButton()
@@ -102,6 +116,19 @@ struct MainToolbar: ToolbarContent {
             SettingsLink { Label("Settings", systemImage: "gearshape") }
                 .help("Camera, zones, sounds and detection (⌘,)")
         }
+    }
+}
+
+private struct EditHint: View {
+    @Environment(ZoneEditorModel.self) private var editor
+
+    var body: some View {
+        Text(editor.message ?? editor.shortHint)
+            .font(.callout)
+            .foregroundStyle(editor.message == nil ? Color.secondary : Color.orange)
+            .lineLimit(1)
+            .padding(.horizontal, 6)
+            .help(editor.hint)
     }
 }
 

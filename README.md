@@ -56,8 +56,9 @@ later in **Settings → General**.
      NotifyMotion finds it and uses it for detection, which saves CPU.
    - **Webcam**: macOS asks for **Camera** access the first time (only then). UVC webcams such as the
      Logitech C922 get anti-flicker set to 50 Hz automatically (50 / 60 Hz / Off in Settings → Camera).
-2. **Draw a zone** in **Settings → Zones**, on the live picture there (**Enlarge** opens a big one in
-   its own window). Click points on the ground where people walk and click the first point again
+2. **Draw a zone** from **Settings → Zones**: **Add Zone…** (or **Edit Shape**) brings the main
+   window forward and you draw on its big picture; its title bar shows the hint and Cancel / Done,
+   and finishing goes back to Settings. Click points on the ground where people walk and click the first point again
    (or press Return). Dragging on an empty picture draws a rectangle. Drag points to adjust, click
    an edge to add a point, Delete removes one, Esc cancels. A second zone and per-zone rules are on the
    same page; ignore masks (areas that never count, e.g. a TV or a poster) are in **Settings → Ignore Masks**.

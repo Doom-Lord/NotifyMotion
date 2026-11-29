@@ -36,15 +36,6 @@ struct NotifyMotionApp: App {
         }
         .defaultSize(width: 1100, height: 720)
 
-        // Settings → Zones / Ignore Masks → Enlarge
-        Window("Draw Shapes", id: WindowID.shapeEditor) {
-            EnlargedEditor()
-                .environment(model)
-        }
-        .defaultSize(width: 1120, height: 700)
-        .commandsRemoved()
-        .restorationBehavior(.disabled)   // only opened from Settings, never at launch
-
         Window("About NotifyMotion", id: WindowID.about) {
             AboutView()
         }
@@ -62,7 +53,6 @@ enum WindowID {
     static let main = "main"
     static let about = "about"
     static let library = "library"
-    static let shapeEditor = "shapeEditor"
 }
 
 /// Window → Snapshot Library ⌘L (+ Debug-only simulated events for testing).
