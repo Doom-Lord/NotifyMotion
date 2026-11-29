@@ -54,27 +54,24 @@ struct KeychainPasswordStore: PasswordStore {
     }
 }
 
-/// The camera login as one Keychain item (username and password together).
+/// The camera login as one Keychain item (username and password together), JSON `{"username","password"}`.
 enum CameraLoginItem {
     static let account = "login"
 
+    private struct Payload: Codable {
+        var username: String
+        var password: String
+    }
+
     static func encode(_ c: RTSPCredentials) -> String {
-        JSONValue.object(["username": .string(c.username), "password": .string(c.password)]).encoded()
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let data = (try? encoder.encode(Payload(username: c.username, password: c.password))) ?? Data()
+        return String(decoding: data, as: UTF8.self)
     }
 
     static func decode(_ s: String) -> RTSPCredentials? {
-        guard let v = try? JSONValue(parsing: Data(s.utf8)), let u = v["username"]?.string, let p = v["password"]?.string,
-              !u.isEmpty else { return nil }
-        return RTSPCredentials(username: u, password: p)
+        guard let p = try? JSONDecoder().decode(Payload.self, from: Data(s.utf8)), !p.username.isEmpty else { return nil }
+        return RTSPCredentials(username: p.username, password: p.password)
     }
-}
-
-/// Tests: nothing touches the real keychain.
-final class MemoryPasswordStore: PasswordStore, @unchecked Sendable {
-    private let lock = NSLock()
-    private var items: [String: String] = [:]
-
-    func password(account: String) -> String? { lock.withLock { items[account] } }
-    func save(_ password: String, account: String) throws { lock.withLock { items[account] = password } }
-    func delete(account: String) { _ = lock.withLock { items.removeValue(forKey: account) } }
 }

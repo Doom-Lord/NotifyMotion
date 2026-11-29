@@ -98,3 +98,11 @@ struct Tracker: Sendable {
 
     mutating func reset() { tracks = [] }
 }
+
+/// Median of a small list (mean of the middle two for even counts). 0 for an empty list.
+func median(_ values: [Float]) -> Float {
+    guard !values.isEmpty else { return 0 }
+    let s = values.sorted()
+    let m = s.count / 2
+    return s.count % 2 == 1 ? s[m] : (s[m - 1] + s[m]) / 2
+}

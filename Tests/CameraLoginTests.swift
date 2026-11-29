@@ -20,6 +20,8 @@ import Testing
         #expect(CameraLoginItem.decode(CameraLoginItem.encode(c)) == c)
         #expect(CameraLoginItem.decode("garbage") == nil)
         #expect(CameraLoginItem.decode(#"{"username":"","password":"x"}"#) == nil)
+        // an item saved by an earlier build (JSONValue encoding) still reads
+        #expect(CameraLoginItem.decode(#"{"password":"p\"w","username":"admin"}"#) == RTSPCredentials(username: "admin", password: "p\"w"))
     }
 
     @Test func rememberSavesForgetDeletes() async throws {
