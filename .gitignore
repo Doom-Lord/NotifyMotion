@@ -1,0 +1,26 @@
+# macOS
+.DS_Store
+
+# Xcode / XcodeGen (project.yml is the source of truth)
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+DerivedData/
+build/
+*.xcresult
+
+# Python (tools/)
+.venv/
+__pycache__/
+*.pyc
+tools/convert_model/work/
+
+# PRIVATE: owner's camera snapshots/clips for tuning — never commit
+samples/
+
+# Local kickoff notes (contain local paths)
+START_HERE.md
+
+# Secrets, just in case
+*.env
+.env*

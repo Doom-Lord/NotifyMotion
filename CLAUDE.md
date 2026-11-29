@@ -1,0 +1,58 @@
+# CLAUDE.md — working rules for NotifyMotion
+
+## What this is
+Native macOS app. One camera → on-device YOLOv9 person detection → two polygon
+zones → per-zone sound on a chosen audio output → snapshot library of the
+detections that fired a sound. No video recording. No cloud. No account.
+
+## Tech stack (do not change without asking)
+- Swift 6 (strict concurrency), SwiftUI app lifecycle, AppKit only where SwiftUI can't.
+- Deployment target **macOS 15**, arm64 only. Dev/test machine: **Mac mini M4, macOS 27.2**. GitHub: `Doom-Lord/NotifyMotion` (the `doomlord` login belongs to someone else), bundle id `com.doomlord.NotifyMotion`.
+- `samples/` holds the owner's private camera snapshots for tuning — read them, never commit them (git-ignored).
+- Project generated with **XcodeGen** (`project.yml` is the source of truth; never hand-edit `.xcodeproj`, it is git-ignored and regenerated).
+- Video: AVFoundation (webcam), FFmpeg `libavformat` (RTSP demux only) + VideoToolbox (hardware decode).
+- ML: Core ML (`.mlpackage`, FP16) run via Core ML directly; post-processing (decode + NMS) in Swift with Accelerate.
+- Audio: AVAudioEngine/AVAudioPlayerNode with the output AudioUnit pointed at the chosen CoreAudio device.
+- Persistence: settings in a JSON file in Application Support (Codable); snapshot index in SwiftData (or SQLite) + JPEG files.
+- Tests: Swift Testing (`import Testing`) for pure logic (geometry, tracker, filters, NMS, settings migration).
+
+## Hard rules
+1. **Least permissions.** Follow docs/PERMISSIONS_AND_PRIVACY.md. Never add an entitlement, Info.plist usage string or framework that triggers a new permission prompt without asking me first and recording why in PROGRESS.md.
+2. **Credentials never touch disk or logs.** RTSP username/password live in memory only for the app session. Never print a URL containing credentials; log with `user:***@`.
+3. **Everything bundled.** The model ships inside the app bundle. The app must work with the network cable to the internet unplugged (LAN only).
+4. **Licence compliance.** Follow docs/LICENSING.md. Every third-party file or binary gets an entry in `THIRD_PARTY_NOTICES.md`.
+5. **No recording.** Only still JPEG snapshots of events that played a sound.
+6. Keep the main thread free: capture, decode, inference and audio run off the main actor. UI updates are throttled (≤ 30 fps preview, ≤ 10 Hz for overlays/stats).
+7. Small, focused commits with clear messages. Build must pass (`xcodebuild … build`) and tests must pass before every commit you push.
+8. Don't silently widen scope. New ideas go into the "Ideas / backlog" section of PROGRESS.md.
+
+## How to build & run (keep this section updated)
+```
+xcodegen generate
+xcodebuild -project NotifyMotion.xcodeproj -scheme NotifyMotion -configuration Debug build
+xcodebuild -project NotifyMotion.xcodeproj -scheme NotifyMotion test
+open build/Debug/NotifyMotion.app   # or run from Xcode
+```
+
+## Repo layout (target)
+```
+NotifyMotion/
+  project.yml
+  App/                      # SwiftUI app, windows, views
+  Sources/Capture/          # VideoSource protocol, RTSPSource, WebcamSource, UVCControl
+  Sources/Detection/        # ModelRunner, YOLOPostprocess, Tracker, Filters
+  Sources/Zones/            # Zone model, polygon geometry, ZoneEngine
+  Sources/Audio/            # AudioDeviceList, SoundPlayer, SoundLibrary
+  Sources/Library/          # SnapshotStore, SnapshotModel
+  Sources/Settings/         # AppSettings (Codable), migration
+  Resources/Models/         # yolov9-*.mlpackage (+ labels coco80.txt)
+  Resources/Sounds/         # 2–3 small CC0 default sounds
+  Vendor/FFmpeg/            # LGPL xcframeworks + build script + source pointer
+  Tests/
+  tools/convert_model/      # reproducible PyTorch → Core ML conversion
+  docs/                     # these planning docs
+  LICENSE  THIRD_PARTY_NOTICES.md  README.md  PROGRESS.md
+```
+
+## End of every phase
+Update PROGRESS.md → commit → push → print the next-session prompt (template in docs/PHASES.md).
