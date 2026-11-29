@@ -46,6 +46,10 @@ final class SoundController {
         }
     }
 
+    /// Held while armed: the Mac doesn't idle-sleep (display may). PRD §7.
+    @ObservationIgnored private let power = PowerAssertion()
+    var holdsPowerAssertion: Bool { power.isHeld }
+
     var settings: SoundSettings { camera.settings.sound }
     var armed: Bool { settings.armed }
     var isPlaying: Bool { !playing.isEmpty }
@@ -58,6 +62,7 @@ final class SoundController {
         watcher = AudioDeviceWatcher { [weak self] in Task { @MainActor in self?.devicesChanged() } }
         Log.audio.notice("audio outputs: \(self.devices.map { "\($0.name) [\($0.transportLabel)]" }.joined(separator: ", "), privacy: .public); default \(self.systemDefault?.name ?? "none", privacy: .public); \(self.armed ? "armed" : "disarmed", privacy: .public)")
         prepareZoneSounds()
+        power.set(armed)
     }
 
     // MARK: - Arm / mute
@@ -65,6 +70,7 @@ final class SoundController {
     func setArmed(_ on: Bool) {
         guard on != armed else { return }
         camera.updateSettings { $0.sound.armed = on }
+        power.set(on)
         if on {
             setSnooze(.off) // re-arming ends every snooze
             prepareZoneSounds()

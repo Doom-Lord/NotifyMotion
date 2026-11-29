@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import ServiceManagement
 import SwiftUI
 
 struct SettingsView: View {
     var body: some View {
         TabView {
+            Tab("General", systemImage: "gearshape") {
+                GeneralSettingsView()
+            }
             Tab("Camera", systemImage: "video") {
                 CameraSettingsView()
             }
@@ -69,5 +73,48 @@ private struct CameraSettingsView: View {
             mainURL = camera.settings.rtsp.url
             detectURL = camera.settings.rtsp.detectStreamURL ?? ""
         }
+    }
+}
+
+private struct GeneralSettingsView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let login = model.loginItem
+        Form {
+            Section {
+                Toggle("Start NotifyMotion at login", isOn: Binding(get: { login.enabled }, set: { login.set($0) }))
+                if login.needsApproval {
+                    HStack {
+                        Text("Turn NotifyMotion on in System Settings → General → Login Items.")
+                            .font(.callout).foregroundStyle(.orange)
+                        Spacer()
+                        Button("Open Login Items") {
+                            SMAppService.openSystemSettingsLoginItems()
+                        }
+                    }
+                }
+                if let e = login.error {
+                    Text(e).font(.callout).foregroundStyle(.red)
+                }
+            } header: {
+                Text("Startup")
+            } footer: {
+                Text("At login NotifyMotion opens its window and asks for the camera login, because the password is never saved.")
+                    .foregroundStyle(.secondary)
+            }
+            Section {
+                LabeledContent("Closing the window", value: "keeps NotifyMotion running")
+                LabeledContent("While armed", value: "the Mac doesn't idle-sleep (the display may)")
+                LabeledContent("Quit", value: "menu-bar icon → Quit, or ⌘Q")
+            } header: {
+                Text("Running in the background")
+            } footer: {
+                Text("The shield in the menu bar shows whether NotifyMotion is armed and lets you arm, disarm, stop a sound or open the window.")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .onAppear { login.refresh() }
     }
 }

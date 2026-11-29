@@ -268,16 +268,6 @@ struct AlarmCommands: Commands {
     }
 }
 
-/// Menu-bar Stop: a status item that appears only while a sound plays (the full menu-bar extra is Phase 6).
-struct SoundMenuBarContent: View {
-    @Environment(SoundController.self) private var sound
-
-    var body: some View {
-        Button("Stop Sound") { sound.stopAll() }
-        Button("Disarm") { sound.setArmed(false) }
-    }
-}
-
 // MARK: - Settings → Sounds
 
 struct SoundSettingsView: View {

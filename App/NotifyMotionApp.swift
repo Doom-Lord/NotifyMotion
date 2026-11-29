@@ -3,6 +3,7 @@ import SwiftUI
 
 @main
 struct NotifyMotionApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var model = AppModel()
 
     var body: some Scene {
@@ -20,10 +21,11 @@ struct NotifyMotionApp: App {
             LibraryCommands(library: model.library)
         }
 
-        // menu-bar Stop while a sound plays (PRD §5)
-        MenuBarExtra("NotifyMotion alarm", systemImage: "bell.and.waves.left.and.right.fill",
-                     isInserted: Binding(get: { model.sound.isPlaying }, set: { _ in })) {
-            SoundMenuBarContent().environment(model.sound)
+        // Q5: always in the menu bar (armed state, Arm/Disarm, Stop); closing the window keeps the app running
+        MenuBarExtra {
+            MenuBarContent().environment(model)
+        } label: {
+            MenuBarLabel().environment(model.sound)
         }
 
         Window("Snapshot Library", id: WindowID.library) {
@@ -81,4 +83,9 @@ private struct AboutMenuItem: View {
     var body: some View {
         Button("About NotifyMotion") { openWindow(id: WindowID.about) }
     }
+}
+
+/// Closing the last window doesn't quit (detection and alarms keep running, Q5); quit from the menu bar or ⌘Q.
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 }

@@ -19,6 +19,7 @@ final class AppModel {
     let sound: SoundController
     let library: LibraryController
     let zoneEditor = ZoneEditorModel()
+    let loginItem = LoginItemController()
     private let runner: ModelRunner
     private var started = false
 
