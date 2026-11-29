@@ -1,0 +1,15 @@
+module FFmpeg {
+  header "libavformat/avformat.h"
+  header "libavcodec/avcodec.h"
+  header "libavutil/avutil.h"
+  header "libavutil/dict.h"
+  header "libavutil/error.h"
+  header "libavutil/log.h"
+  header "libavutil/mem.h"
+  header "libavutil/opt.h"
+  link "m"
+  link framework "CoreFoundation"
+  link framework "CoreVideo"
+  link framework "CoreMedia"
+  export *
+}

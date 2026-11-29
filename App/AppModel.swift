@@ -21,6 +21,7 @@ final class AppModel {
         guard !started else { return }
         started = true
         Log.app.notice("NotifyMotion starting, version \(Bundle.main.appVersion, privacy: .public)")
+        Log.capture.notice("\(FFmpegInfo.describe(), privacy: .public)")
         modelStatus = .loading
         do {
             let info = try await runner.load()

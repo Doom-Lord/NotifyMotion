@@ -22,7 +22,7 @@ Alternatives (only if I say so in QUESTIONS.md Q2):
 ## Other third-party pieces
 | Component | Licence | Notes |
 |---|---|---|
-| FFmpeg (libavformat/libavcodec/libavutil, minimal) | LGPL-2.1+ | Built **without** `--enable-gpl`/`--enable-nonfree`. Dynamically linked xcframeworks. Keep build script + exact source version + a link to the source tarball in `Vendor/FFmpeg/`. (GPL-3.0 app is compatible with LGPL.) |
+| FFmpeg (libavformat/libavcodec/libavutil, minimal) | LGPL-2.1+ | Built **without** `--enable-gpl`/`--enable-nonfree`. **Statically linked** `FFmpeg.xcframework` (decided in Phase 1: ad-hoc builds have no Team ID, so hardened-runtime library validation rejects embedded dylibs; static keeps validation on). LGPL §6 relinking is satisfied because the whole app is public GPL source with the build script. Keep build script + exact source version + a link to the source tarball in `Vendor/FFmpeg/`. (GPL-3.0 app is compatible with LGPL.) |
 | Default sounds | CC0 | Generate them ourselves (e.g. synthesised chimes with a script) or use CC0 sources; record origin. |
 | App icon | own work | Generated in-repo. |
 

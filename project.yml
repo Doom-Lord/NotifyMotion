@@ -30,6 +30,12 @@ targets:
         buildPhase: resources
       - path: THIRD_PARTY_NOTICES.md
         buildPhase: resources
+    dependencies:
+      # Minimal LGPL FFmpeg (RTSP demux only), statically linked (see Vendor/FFmpeg/README.md).
+      - framework: Vendor/FFmpeg/FFmpeg.xcframework
+        embed: false
+      - sdk: VideoToolbox.framework
+      - sdk: IOKit.framework
     info:
       path: App/Info.plist
       properties:

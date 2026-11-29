@@ -16,6 +16,17 @@ components below. This list is also shown in the app's **About** window.
 - **Source:** https://cocodataset.org
 - **Licence:** COCO annotations are CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). © COCO Consortium.
 
+## FFmpeg (libavformat, libavcodec, libavutil), minimal build, statically linked
+- **What:** RTSP/RTP/SDP demuxing and H.264/H.265 parsing for IP cameras. Video decoding is done by
+  Apple VideoToolbox, not FFmpeg. Built by `Vendor/FFmpeg/build.sh` with only the rtsp/rtp/sdp
+  demuxers, tcp/udp/rtp protocols and h264/hevc parsers enabled; no GPL or non-free parts.
+- **Version:** FFmpeg 9.1 (libavformat 63.16.100, libavcodec 63.24.100, libavutil 61.19.100), sources unmodified.
+- **Source:** https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz (SHA-256 `1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433`), project home https://ffmpeg.org
+- **Licence:** GNU Lesser General Public License v2.1 or later (https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html).
+  FFmpeg is a trademark of Fabrice Bellard. © the FFmpeg developers.
+- **Relinking:** NotifyMotion's full source is public (GPL-3.0-or-later). To relink with a modified
+  FFmpeg, rebuild `Vendor/FFmpeg/FFmpeg.xcframework` with `build.sh` and rebuild the app; see `Vendor/FFmpeg/README.md`.
+
 ## Build/convert-time tools (not shipped in the app)
 | Tool | Licence | Use |
 |---|---|---|
@@ -29,5 +40,4 @@ components below. This list is also shown in the app's **About** window.
   (authors PookieFugglestein, Eminence190, RobertKixmiller). Sources are in `Tests/Fixtures/images/SOURCES.md`.
 
 ## Planned (added when they land)
-- FFmpeg (LGPL-2.1+, minimal RTSP demux build): Phase 1
 - Built-in alert sounds (own work, CC0, generated in-repo): Phase 4

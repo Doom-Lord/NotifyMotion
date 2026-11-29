@@ -24,3 +24,6 @@ START_HERE.md
 # Secrets, just in case
 *.env
 .env*
+
+# FFmpeg build tree (Vendor/FFmpeg/build.sh)
+Vendor/FFmpeg/work/

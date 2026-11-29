@@ -52,6 +52,15 @@ struct NoticesTests {
     @Test func aboutListsTheModelLicence() {
         #expect(ThirdPartyComponents.all.contains { $0.license == "GPL-3.0" && $0.name.contains("YOLOv9") })
     }
+
+    @Test func ffmpegIsLinkedLGPLAndListed() throws {
+        #expect(FFmpegInfo.license.hasPrefix("LGPL"))
+        let listed = try #require(ThirdPartyComponents.all.first { $0.name.hasPrefix("FFmpeg") })
+        #expect(listed.license == "LGPL-2.1+")
+        #expect(listed.name.contains(FFmpegInfo.version))
+        let notices = try String(contentsOf: #require(Bundle.main.url(forResource: "THIRD_PARTY_NOTICES", withExtension: "md")), encoding: .utf8)
+        #expect(notices.contains("FFmpeg \(FFmpegInfo.version)"))
+    }
 }
 
 private final class BundleToken {}

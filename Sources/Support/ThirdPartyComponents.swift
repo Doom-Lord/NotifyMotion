@@ -27,5 +27,11 @@ enum ThirdPartyComponents {
             license: "CC BY 4.0",
             source: URL(string: "https://cocodataset.org")!
         ),
+        ThirdPartyComponent(
+            name: "FFmpeg 9.1 (libavformat, libavcodec, libavutil)",
+            detail: "RTSP demuxing only, minimal static build, sources unmodified. © the FFmpeg developers. Rebuild/relink: Vendor/FFmpeg in the source repo.",
+            license: "LGPL-2.1+",
+            source: URL(string: "https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz")!
+        ),
     ]
 }
