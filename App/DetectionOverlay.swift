@@ -13,14 +13,13 @@ import SwiftUI
 struct DetectionOverlay: View {
     @Environment(DetectionController.self) private var detection
     @Environment(CameraController.self) private var camera
-    @Environment(ZoneEditorModel.self) private var editor
 
     var body: some View {
         let debug = detection.settings.showDebugOverlay
         BoxesView(detection: detection, hub: camera.previewHub, debug: debug)
             .overlay(alignment: .bottomLeading) {
-                // small, in the corner, and out of the way while a shape is edited
-                if debug, !editor.isEditing { DebugHUD().padding(6) }
+                // small, in the corner (shapes are edited in Settings, not over this window)
+                if debug { DebugHUD().padding(6) }
             }
             .allowsHitTesting(false)
     }

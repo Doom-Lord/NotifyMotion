@@ -109,7 +109,7 @@ actor SnapshotStore: ModelActor {
         return try delete(policy.expired(items, now: now))
     }
 
-    /// Launch check: index entries whose image is gone are dropped; JPEGs and day folders the index
+    /// Launch check: index entries whose image or crop is gone are dropped; JPEGs and day folders the index
     /// doesn't know (a crash between writing and indexing) are deleted. Returns (entries, files) removed.
     @discardableResult
     func reconcile() throws -> (entries: Int, files: Int) {
@@ -119,7 +119,7 @@ actor SnapshotStore: ModelActor {
         var missing: [UUID] = []
         for r in records {
             let info = r.info
-            if fm.fileExists(atPath: url(info.imagePath).path) {
+            if fm.fileExists(atPath: url(info.imagePath).path), fm.fileExists(atPath: url(info.cropPath).path) {
                 known.insert(info.imagePath)
                 known.insert(info.cropPath)
             } else {

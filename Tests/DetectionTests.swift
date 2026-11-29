@@ -319,17 +319,18 @@ struct DetectionEndToEndTests {
         }
     }
 
-    @Test func secondConcurrentCallIsRejected() async throws {
+    /// Concurrent calls wait their turn on the actor's serial queue: both succeed, never overlapping.
+    @Test func concurrentCallsAreSerialised() async throws {
         let runner = ModelRunner()
         try await runner.load(from: .main, computeUnits: .cpuOnly)
         let frame = Frame(pixelBuffer: try loadBGRA("pigeon_only.jpg"), pts: .invalid)
-        async let a = Result { try await runner.detect(frame) }
-        async let b = Result { try await runner.detect(frame) }
-        let results = await [a, b]
-        let busy = results.filter { if case .failure(ModelError.busy) = $0 { true } else { false } }
-        let ok = results.filter { if case .success = $0 { true } else { false } }
-        #expect(ok.count >= 1)
-        #expect(busy.count + ok.count == 2)
+        async let a = runner.detect(frame)
+        async let b = runner.detect(frame)
+        let results = try await [a, b]
+        #expect(results.count == 2)
+        let spans = results.map { ($0.finishedAt - .milliseconds($0.timings.totalMS), $0.finishedAt) }.sorted { $0.0 < $1.0 }
+        #expect(spans[1].0 >= spans[0].1 - .milliseconds(1), "inferences overlapped: \(spans)")
+        #expect(results[0].detections == results[1].detections)
     }
 }
 

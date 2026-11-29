@@ -39,8 +39,9 @@ struct PolygonEditor: Equatable, Sendable {
             && a.rect?.start == b.rect?.start && a.rect?.end == b.rect?.end && a.dragging == b.dragging
     }
 
-    /// Closed, at least 3 points, edges don't cross.
-    var canFinish: Bool { points.count >= 3 && Geometry.isSimple(points) }
+    /// At least 3 points, not too small or flat (the rule saved zones/masks must meet, so a finished
+    /// shape is never dropped on load), edges don't cross.
+    var canFinish: Bool { Geometry.isValidPolygon(points) && Geometry.isSimple(points) }
     var isEmpty: Bool { points.isEmpty && rect == nil }
 
     mutating func mouseDown(_ p: CGPoint, scale: CGSize) {

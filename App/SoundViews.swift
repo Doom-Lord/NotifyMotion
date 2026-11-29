@@ -2,9 +2,9 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-// MARK: - Side panel: global sound
+// MARK: - Settings → Sounds: Alarm section
 
-/// Arm/Disarm, output device, mute/snooze, Stop (PRD §5, §7).
+/// Arm/Disarm, output device, mute/snooze, Stop, the last sound message (PRD §5, §7).
 struct SoundSection: View {
     @Environment(SoundController.self) private var sound
 
@@ -295,10 +295,7 @@ struct SoundSettingsView: View {
                         Button("Delete", role: .destructive) { sound.deleteImported(imp) }
                     }
                 }
-                HStack {
-                    Button("Import Sound…") { importing = true }
-                    if let m = sound.message { Text(m).font(.caption).foregroundStyle(.orange) }
-                }
+                Button("Import Sound…") { importing = true }
             } header: {
                 Text("Imported sounds")
             } footer: {

@@ -101,7 +101,7 @@ struct ZoneEngine: Sendable {
                     result[i].note = String(format: "%.1f/%.0f s", (now - o.enteredAt).seconds, z.minDwellSeconds)
                 } else if p.stationaryFor >= z.stationaryRetriggerSeconds {
                     result[i].rejection = .stationary
-                    result[i].note = "still for \(Int(p.stationaryFor / 60)) min"
+                    result[i].note = "still for \(Self.duration(p.stationaryFor))"
                 }
             }
             // Missing a frame (or stepping out) restarts the count: persistence = consecutive frames.
@@ -121,6 +121,11 @@ struct ZoneEngine: Sendable {
     }
 
     func isArmed(_ id: UUID) -> Bool { states[id]?.armed ?? true }
+
+    /// "45 s" under a minute (the retrigger can be as short as 10 s), else whole minutes.
+    static func duration(_ seconds: Double) -> String {
+        seconds < 60 ? "\(Int(seconds)) s" : "\(Int(seconds / 60)) min"
+    }
 
     /// The zone played its sound: cooldown starts (Layer 8).
     mutating func fire(_ z: ResolvedZone, at now: ContinuousClock.Instant) {

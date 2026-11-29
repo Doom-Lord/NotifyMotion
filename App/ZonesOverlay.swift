@@ -48,7 +48,9 @@ final class ZoneEditorModel {
     func finish(_ detection: DetectionController) -> Bool {
         guard let target else { return false }
         guard editor.canFinish else {
-            message = editor.points.count < 3 ? "Add at least 3 points." : "The edges cross. Move a point."
+            message = editor.points.count < 3 ? "Add at least 3 points."
+                : !Geometry.isValidPolygon(editor.points) ? "The shape is too small. Spread the points out."
+                : "The edges cross. Move a point."
             return false
         }
         let points = editor.points

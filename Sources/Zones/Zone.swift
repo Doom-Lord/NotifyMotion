@@ -33,7 +33,7 @@ struct Zone: Codable, Equatable, Sendable, Identifiable {
         threshold = nil; minHeight = nil; persistenceFrames = nil; minDwellSeconds = nil; cooldownSeconds = nil
     }
 
-    var isValid: Bool { points.count >= 3 && Geometry.area(points) > 0.0001 }
+    var isValid: Bool { Geometry.isValidPolygon(points) }
 }
 
 enum ZoneRule: String, Codable, Sendable, CaseIterable, Identifiable {
@@ -74,7 +74,7 @@ struct IgnoreMask: Codable, Equatable, Sendable, Identifiable {
     var enabled = true
     var points: [CGPoint]
 
-    var isValid: Bool { points.count >= 3 && Geometry.area(points) > 0.0001 }
+    var isValid: Bool { Geometry.isValidPolygon(points) }
 }
 
 /// Layer 7: a box the user marked "Not a person" on a snapshot (normalised, top-left origin).

@@ -42,6 +42,24 @@ struct PolygonEditorTests {
         #expect(!bow.canFinish && !bowClosed) // edges cross
     }
 
+    /// A shape the settings would drop on load (flat or tiny) can't be finished.
+    @Test func flatOrTinyShapesCantBeFinished() {
+        var flat = PolygonEditor()
+        for (x, y) in [(0.1, 0.1), (0.2, 0.1), (0.3, 0.1), (0.4, 0.1)] { click(&flat, x, y) }
+        #expect(!flat.canFinish && !flat.close())
+        // a 16-pt rectangle on a large (Enlarge) canvas is a big enough drag but a tiny zone
+        let big = CGSize(width: 4000, height: 4000)
+        var tiny = PolygonEditor()
+        tiny.mouseDown(CGPoint(x: 0.5, y: 0.5), scale: big)
+        tiny.mouseUp(CGPoint(x: 0.504, y: 0.504), scale: big)
+        #expect(tiny.points.count == 4)
+        #expect(!tiny.canFinish)
+        #expect(!Zone(name: "t", color: .orange, points: tiny.points).isValid && !IgnoreMask(name: "m", points: tiny.points).isValid)
+        var ok = PolygonEditor()
+        for (x, y) in [(0.1, 0.1), (0.3, 0.1), (0.3, 0.3)] { click(&ok, x, y) }
+        #expect(ok.canFinish && Zone(name: "ok", color: .orange, points: ok.points).isValid && IgnoreMask(name: "m", points: ok.points).isValid)
+    }
+
     @Test func dragOnEmptyCanvasDrawsARectangle() {
         var e = PolygonEditor()
         e.mouseDown(CGPoint(x: 0.2, y: 0.6), scale: scale)

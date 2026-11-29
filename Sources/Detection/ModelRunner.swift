@@ -21,7 +21,6 @@ enum ModelError: Error, LocalizedError {
     case missingResource(String)
     case unexpectedDescription(String)
     case notLoaded
-    case busy
     case unexpectedOutput(String)
 
     var errorDescription: String? {
@@ -29,7 +28,6 @@ enum ModelError: Error, LocalizedError {
         case .missingResource(let name): "Bundled resource not found: \(name)"
         case .unexpectedDescription(let what): "Unexpected model description: \(what)"
         case .notLoaded: "The model is not loaded"
-        case .busy: "The model is already running"
         case .unexpectedOutput(let what): "Unexpected model output: \(what)"
         }
     }
@@ -37,10 +35,9 @@ enum ModelError: Error, LocalizedError {
 
 /// Owns the bundled YOLOv9 Core ML model and runs it off the main actor:
 /// frame → letterbox (vImage, pooled buffers) → Core ML (`.all`: ANE/GPU/CPU) → YOLO decode + NMS.
-/// One inference at a time (the pipeline never queues); a second concurrent call gets `.busy`.
-///
-/// The actor runs on its own serial dispatch queue, so the synchronous Core ML prediction blocks
-/// that queue, never a Swift-concurrency cooperative thread (and nothing can re-enter mid-frame).
+/// One inference at a time: the actor runs on its own serial dispatch queue and `detect` never
+/// suspends, so concurrent callers wait their turn (the pipeline never queues more than one), and the
+/// synchronous Core ML prediction blocks that queue, never a Swift-concurrency cooperative thread.
 actor ModelRunner {
     static let modelResourceName = "yolov9-s"
     static let labelsResourceName = "coco80"
@@ -52,9 +49,9 @@ actor ModelRunner {
     private(set) var info: ModelInfo?
     private(set) var labels: [String] = []
     private var letterboxer: Letterboxer?
-    private let postprocessor = YOLOPostprocessor()
+    /// Rebuilt by `load` for the model's class count (the labels file).
+    private var postprocessor = YOLOPostprocessor()
     private var outputBacking: (array: MLMultiArray, buffer: CVPixelBuffer)?
-    private var running = false
 
     /// Loads the compiled model (`.mlmodelc`, compiled by Xcode from the `.mlpackage`) and labels from `bundle`.
     @discardableResult
@@ -91,7 +88,10 @@ actor ModelRunner {
         self.model = model
         self.info = info
         letterboxer = try Letterboxer(inputSize: info.inputWidth)
-        outputBacking = Self.makeOutputBacking(rows: info.outputShape[1], anchors: info.outputShape[2])
+        postprocessor = YOLOPostprocessor(numClasses: labels.count)
+        // The backing is FP16; a float32 model lets Core ML allocate its own output.
+        let outputType = model.modelDescription.outputDescriptionsByName[info.outputName]?.multiArrayConstraint?.dataType
+        outputBacking = outputType == .float16 ? Self.makeOutputBacking(rows: info.outputShape[1], anchors: info.outputShape[2]) : nil
         Log.detect.notice("""
             model loaded from bundle: \(info.name, privacy: .public) \
             input=\(info.inputName, privacy: .public) \(info.inputWidth, privacy: .public)x\(info.inputHeight, privacy: .public) \
@@ -110,9 +110,6 @@ actor ModelRunner {
     /// still returned in normalised **full-frame** coordinates.
     func detect(_ frame: Frame, crop: CGRect? = nil) throws -> DetectionResult {
         guard let model, let info, let letterboxer else { throw ModelError.notLoaded }
-        guard !running else { throw ModelError.busy }
-        running = true
-        defer { running = false }
 
         let t0 = ContinuousClock.now
         let (input, geometry) = try letterboxer.letterbox(frame.pixelBuffer, crop: crop)

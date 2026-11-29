@@ -159,8 +159,6 @@ actor DetectionPipeline {
             summary.add(out.engine)
             record(out.result)
             onResult(out, stats)
-        } catch ModelError.busy {
-            stats.skipped &+= 1
         } catch {
             stats.errors &+= 1
             if stats.lastError != error.localizedDescription {

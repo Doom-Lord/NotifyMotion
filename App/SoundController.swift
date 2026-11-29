@@ -241,7 +241,15 @@ final class SoundController {
             $0.sound.outputDeviceUID = uid
             $0.sound.outputDeviceName = uid.map { deviceName($0) }
         }
-        player.devicesChanged()
+        updateRouting()
+    }
+
+    /// Active alarms take the newly chosen output (each zone's override, else the global device).
+    private func updateRouting() {
+        let global = settings.outputDeviceUID
+        var wanted: [UUID: String?] = [:]
+        for zone in camera.settings.allZones { wanted[zone.id] = OutputRouting.wantedUID(zone: zone.sound.outputDeviceUID, global: global) }
+        player.updateRouting(wanted)
     }
 
     var globalResolution: OutputRouting.Resolution {
@@ -286,7 +294,7 @@ final class SoundController {
         }
         guard let new = camera.settings.zones(for: kind).first(where: { $0.id == zoneID })?.sound else { return }
         if new.soundID != old?.soundID { prepare(new.soundID) }
-        if new.outputDeviceUID != old?.outputDeviceUID { player.devicesChanged() }
+        if new.outputDeviceUID != old?.outputDeviceUID { updateRouting() }
     }
 
     func setOneAlarmAtATime(_ on: Bool) { camera.updateSettings { $0.sound.oneAlarmAtATime = on } }

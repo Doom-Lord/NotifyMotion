@@ -560,4 +560,10 @@ struct ZoneSettingsTests {
         let c = EngineConfig(filters: .strict, zones: [off, rightZone, Zone(name: "x", color: .blue, points: [])])
         #expect(c.zones == [rightZone])
     }
+
+    @Test func stationaryNoteShowsSecondsUnderAMinute() {
+        #expect(ZoneEngine.duration(45) == "45 s")
+        #expect(ZoneEngine.duration(60) == "1 min")
+        #expect(ZoneEngine.duration(330) == "5 min")
+    }
 }

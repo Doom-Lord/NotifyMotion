@@ -137,8 +137,7 @@ final class TapoController {
             await candidate.close()
             let text = error.localizedDescription
             Log.hub.error("Tapo hub at \(host, privacy: .public): \(text, privacy: .public)")
-            refreshStatus()
-            if status == .ready || status == .needsPassword || status == .notSetUp || status == .off { status = .error(text) }
+            status = .error(text)
             return text
         }
     }

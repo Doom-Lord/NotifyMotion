@@ -187,6 +187,29 @@ import Testing
         Issue.record("timed out waiting for \(what)")
     }
 
+    /// Already enabled, configured and holding a password: a failed Connect must show the error,
+    /// not stay on "Connecting…" (no hub needed: nothing listens on port 9).
+    @Test func failedReconnectShowsTheError() async throws {
+        let camera = makeCamera()
+        camera.updateSettings {
+            $0.tapo.host = "127.0.0.1:9"
+            $0.tapo.email = "me@example.com"
+            $0.tapo.enabled = true
+            $0.tapo.rememberPassword = true
+        }
+        let store = MemoryPasswordStore()
+        try store.save("x", account: "me@example.com")
+        let tapo = TapoController(camera: camera, store: store)
+        tapo.start()
+        try await eventually("first login failed") {
+            if case .error = tapo.status { true } else { false }
+        }
+        #expect(tapo.hasPassword)
+        let text = await tapo.connect(host: "127.0.0.1:9", email: "me@example.com", password: "x", remember: true)
+        #expect(text != nil)
+        #expect(tapo.status == .error(text ?? ""))
+    }
+
     @Test(.enabled(if: TapoHubIntegrationTests.isRunning)) func connectRingStopRelaunch() async throws {
         let camera = makeCamera()
         let store = MemoryPasswordStore()

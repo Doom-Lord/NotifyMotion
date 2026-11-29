@@ -240,6 +240,20 @@ struct SnapshotStoreTests {
         #expect(FileManager.default.fileExists(atPath: root.appending(path: SnapshotStore.indexFileName).path)) // index untouched
     }
 
+    /// An entry whose crop is gone is dropped too (Export needs both files); its full image goes with it.
+    @Test func reconcileDropsAnEntryWithoutItsCrop() async throws {
+        let store = try SnapshotStore(root: tempDir())
+        let a = try SnapshotStore.prepare(request(Date(), frame: smallFrame))
+        let b = try SnapshotStore.prepare(request(Date().addingTimeInterval(-5), frame: smallFrame))
+        try await store.add(a)
+        try await store.add(b)
+        try FileManager.default.removeItem(at: store.url(b.info.cropPath))
+        let fixed = try await store.reconcile()
+        #expect(fixed.entries == 1 && fixed.files == 0) // delete() removes the image with the entry
+        #expect(try await store.all().map(\.id) == [a.info.id])
+        #expect(!FileManager.default.fileExists(atPath: store.url(b.info.imagePath).path))
+    }
+
     /// Phase 5 acceptance (part): 100 events at 1080p — save time, index load and grid thumbnails.
     @Test func hundredEventsStayFast() async throws {
         let store = try SnapshotStore(root: tempDir())

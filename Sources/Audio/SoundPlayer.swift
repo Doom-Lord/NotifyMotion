@@ -59,7 +59,7 @@ final class SoundPlayer: @unchecked Sendable {
     }
 
     private final class Playback: @unchecked Sendable {
-        let request: Request
+        var request: Request
         let buffer: AVAudioPCMBuffer
         let started = ContinuousClock.now
         var node: AVAudioPlayerNode?
@@ -102,6 +102,15 @@ final class SoundPlayer: @unchecked Sendable {
     /// Devices were added/removed or the system default changed.
     func devicesChanged() {
         queue.async { self.reroute(reason: "devices changed") }
+    }
+
+    /// The user picked another output (global or a zone's): active playbacks whose key is in `wanted`
+    /// take the new device (nil = system default) and move to it now. Other playbacks are left alone.
+    func updateRouting(_ wanted: [UUID: String?]) {
+        queue.async {
+            for (key, uid) in wanted { self.active[key]?.request.wantedDeviceUID = uid }
+            self.reroute(reason: "output changed")
+        }
     }
 
     /// For tests: waits until the queue has run everything sent before.

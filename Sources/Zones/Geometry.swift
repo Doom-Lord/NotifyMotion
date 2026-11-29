@@ -63,6 +63,14 @@ enum Geometry {
         return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))
     }
 
+    /// Smallest area (fraction of the frame) a zone or mask may have; smaller ones are dropped on load.
+    static let minPolygonArea = 0.0001
+
+    /// What a saved zone or ignore mask needs: 3+ points enclosing more than `minPolygonArea`.
+    static func isValidPolygon(_ points: [CGPoint]) -> Bool {
+        points.count >= 3 && area(points) > minPolygonArea
+    }
+
     /// True when no two non-adjacent edges cross (a drawable, sensible zone).
     static func isSimple(_ points: [CGPoint]) -> Bool {
         let n = points.count

@@ -295,6 +295,29 @@ struct SoundPlayerTests {
         #expect(done.timeIntervalSince(stopAt) < 0.3)
     }
 
+    /// The user picks another speaker while an alarm loops: it moves there (and back to the default).
+    @Test(.enabled(if: AudioDeviceList.outputDevices().count >= 2, "needs two output devices"))
+    func changingTheOutputMovesAnActiveAlarm() async throws {
+        let p = player
+        let key = UUID()
+        let home = try #require(AudioDeviceList.defaultOutput())
+        let other = try #require(AudioDeviceList.outputDevices().first { $0.uid != home.uid })
+        p.play(request(6, PlaybackSchedule(mode: .loop, maxDuration: 60), key: key))
+        func startedOn(_ d: AudioOutputDevice) async -> Bool {
+            for _ in 0..<100 {
+                if events.started(6).contains(d) { return true }
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+            return false
+        }
+        #expect(await startedOn(home))
+        p.updateRouting([key: other.uid, UUID(): nil])
+        #expect(await startedOn(other), "still on \(events.started(6).map(\.name))")
+        #expect(events.started(6).last == other)
+        p.stopAll()
+        #expect(await wait(6, timeout: 2) != nil)
+    }
+
     @Test func unreadableFileFails() async throws {
         let p = player
         var r = request(5, PlaybackSchedule(mode: .once))

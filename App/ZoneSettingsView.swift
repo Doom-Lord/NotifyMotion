@@ -215,15 +215,15 @@ private struct ZoneDetail: View {
                 ForEach(ZoneRule.allCases) { Text($0.label).tag($0) }
             }
             Stepper(value: binding(\.threshold, f.threshold), in: 0.3...0.95, step: 0.05) {
-                row("Min confidence", "\(Int((zone.threshold ?? f.threshold) * 100)) %", custom: zone.threshold != nil)
+                row("Min confidence", "\(Int(((zone.threshold ?? f.threshold) * 100).rounded())) %", custom: zone.threshold != nil)
             }
             .help("Median score over the last \(f.scoreWindow) detections a person must reach (Layer 3).")
-            Stepper(value: binding(\.minHeight, f.minHeight), in: 0.01...0.8, step: 0.01) {
+            Stepper(value: binding(\.minHeight, f.minHeight), in: 0...0.5, step: 0.01) {
                 row("Min person height", "\(Int(((zone.minHeight ?? f.minHeight) * 100).rounded())) % of picture", custom: zone.minHeight != nil)
             }
             .help("Smaller boxes are ignored (pigeons far away look small). Use Calibrate size.")
             CalibrateView(zone: zone)
-            Stepper(value: intBinding(\.persistenceFrames, f.persistenceFrames), in: 1...20) {
+            Stepper(value: intBinding(\.persistenceFrames, f.persistenceFrames), in: 1...30) {
                 row("Persistence", "\(zone.persistenceFrames ?? f.persistenceFrames) frames", custom: zone.persistenceFrames != nil)
             }
             .help("Consecutive detections inside the zone before it triggers (default \(f.persistenceFrames); 1 = the first frame, confirmed by the second look; at 5 fps each extra frame adds 0.2 s).")
