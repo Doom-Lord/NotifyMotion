@@ -29,10 +29,13 @@ detections that fired a sound. No video recording. No cloud. No account.
 ## How to build & run (keep this section updated)
 ```
 xcodegen generate
-xcodebuild -project NotifyMotion.xcodeproj -scheme NotifyMotion -configuration Debug build
-xcodebuild -project NotifyMotion.xcodeproj -scheme NotifyMotion test
-open build/Debug/NotifyMotion.app   # or run from Xcode
+xcodebuild -project NotifyMotion.xcodeproj -scheme NotifyMotion -configuration Debug -derivedDataPath build build
+xcodebuild -project NotifyMotion.xcodeproj -scheme NotifyMotion -derivedDataPath build test
+open build/Build/Products/Debug/NotifyMotion.app   # or run from Xcode
+/usr/bin/log show --last 5m --predicate 'subsystem == "com.doomlord.NotifyMotion"'   # app logs (zsh has a `log` builtin, use the full path)
+tools/convert_model/convert.sh   # only to regenerate the Core ML model + test fixtures (needs python3.12)
 ```
+Release builds (`-configuration Release`) get hardened runtime; ad-hoc Debug builds don't (Xcode default, needed so the test bundle can be injected).
 
 ## Repo layout (target)
 ```

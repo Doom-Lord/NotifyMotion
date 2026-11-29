@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import Foundation
+import Observation
+
+/// Top-level UI state. Heavy work lives in actors; this only holds what views show.
+@MainActor
+@Observable
+final class AppModel {
+    enum ModelStatus: Equatable {
+        case notLoaded
+        case loading
+        case loaded(ModelInfo)
+        case failed(String)
+    }
+
+    private(set) var modelStatus: ModelStatus = .notLoaded
+    private let runner = ModelRunner()
+    private var started = false
+
+    func start() async {
+        guard !started else { return }
+        started = true
+        Log.app.notice("NotifyMotion starting, version \(Bundle.main.appVersion, privacy: .public)")
+        modelStatus = .loading
+        do {
+            let info = try await runner.load()
+            modelStatus = .loaded(info)
+        } catch {
+            Log.detect.error("model load failed: \(error.localizedDescription, privacy: .public)")
+            modelStatus = .failed(error.localizedDescription)
+        }
+    }
+}
+
+extension Bundle {
+    var appVersion: String {
+        let short = infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = infoDictionary?["CFBundleVersion"] as? String ?? "?"
+        return "\(short) (\(build))"
+    }
+}

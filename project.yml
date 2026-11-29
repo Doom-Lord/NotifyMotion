@@ -1,0 +1,95 @@
+# XcodeGen spec — the source of truth for NotifyMotion.xcodeproj (git-ignored).
+# Regenerate with: xcodegen generate
+name: NotifyMotion
+options:
+  bundleIdPrefix: com.doomlord
+  deploymentTarget:
+    macOS: "15.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    MACOSX_DEPLOYMENT_TARGET: "15.0"
+    ARCHS: arm64
+    ONLY_ACTIVE_ARCH: NO
+    MARKETING_VERSION: "0.0.1"
+    CURRENT_PROJECT_VERSION: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    DEAD_CODE_STRIPPING: YES
+targets:
+  NotifyMotion:
+    type: application
+    platform: macOS
+    sources:
+      - path: App
+      - path: Sources
+      - path: Resources
+      - path: LICENSE
+        buildPhase: resources
+      - path: THIRD_PARTY_NOTICES.md
+        buildPhase: resources
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: NotifyMotion
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        LSApplicationCategoryType: public.app-category.utilities
+        NSHumanReadableCopyright: "Copyright © 2026 NotifyMotion contributors. GPL-3.0-or-later."
+        NSCameraUsageDescription: "NotifyMotion uses your webcam only when you select it as the camera source, to detect people. Video never leaves your Mac."
+        NSLocalNetworkUsageDescription: "NotifyMotion connects to your IP camera on your local network."
+    entitlements:
+      path: App/NotifyMotion.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.security.device.camera: true
+        com.apple.security.device.usb: true
+        com.apple.security.files.user-selected.read-only: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.doomlord.NotifyMotion
+        PRODUCT_NAME: NotifyMotion
+        # Xcode applies the runtime flag to Release (distribution) signing only. Ad-hoc Debug builds
+        # skip it, which is what lets the ad-hoc test bundle be injected into the app (no Team ID).
+        ENABLE_HARDENED_RUNTIME: YES
+        ENABLE_APP_SANDBOX: YES
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        DEVELOPMENT_TEAM: ""
+        COMBINE_HIDPI_IMAGES: YES
+        COREML_CODEGEN_LANGUAGE: None
+      configs:
+        Release:
+          # get-task-allow is debug-only; notarisation rejects it
+          CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
+  NotifyMotionTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: Tests
+    dependencies:
+      - target: NotifyMotion
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.doomlord.NotifyMotionTests
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/NotifyMotion.app/Contents/MacOS/NotifyMotion"
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  NotifyMotion:
+    build:
+      targets:
+        NotifyMotion: all
+        NotifyMotionTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      gatherCoverageData: false
+      targets:
+        - NotifyMotionTests
