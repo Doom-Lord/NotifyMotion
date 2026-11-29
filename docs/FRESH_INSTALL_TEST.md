@@ -26,7 +26,7 @@ message, something that didn't work) next to the step.
 - [ ] NotifyMotion opens. **No other prompt so far** (write down any you see): ____
 
 ## 3. First run: Getting started
-- [ ] The window shows **Getting started** at the top of the side panel, and **no login sheet**.
+- [ ] Settings opens on **Getting Started** next to the main window, and there is **no login sheet**.
 - [ ] A **shield** (with a slash = disarmed) is in the menu bar.
 - [ ] Step 1 → **IP Camera…** → login sheet → enter the camera's URL/username/password, leave
       **Remember the login** off for now → Connect.
@@ -43,7 +43,7 @@ message, something that didn't work) next to the step.
       Menu-bar shield → **Open NotifyMotion** brings the window back.
 
 ## 5. Webcam (only if a USB webcam is plugged in)
-- [ ] Side panel → Camera → **Webcam** → **Camera** prompt → **Allow**. (Expected, only now.) Picture shows.
+- [ ] Settings → Camera → **Webcam** → **Camera** prompt → **Allow**. (Expected, only now.) Picture shows.
 - [ ] Switch back to **IP camera** (login again).
 
 ## 6. Settings and restart

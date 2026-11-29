@@ -4,11 +4,21 @@
 
 ## Current status
 - Phase: **6 — Hardening & v1.0 release: code done, release pending** (2026-11-29). Left: rebuild the DMG from `main` (it now includes the Tapo hub and the Keychain login), the owner's fresh-account test (docs/FRESH_INSTALL_TEST.md), then GitHub Release v1.0.0. Next after that: **Phase 7**.
-- Since v1.0 code: **Sensitivity presets** (Balanced default: first frame in a zone + second look, no 70 % median gate). 198 tests pass (RTSP/Tapo integration suites skip without their test servers); not yet checked by eye in the app.
+- Since v1.0 code: **UI redesign** (preview-only main window locked to the video's shape, Settings with a sidebar, zones/masks drawn in Settings) and **Sensitivity presets** (Balanced default: first frame in a zone + second look, no 70 % median gate). 198 tests pass (RTSP/Tapo integration suites skip without their test servers); not yet checked by eye in the app.
 - GitHub repo: https://github.com/Doom-Lord/NotifyMotion (public, GPL-3.0-or-later)
 - Last working build: `main` (196 tests locally, Release build OK: `adhoc,runtime`, exactly the five entitlements, no debug hooks, only system dylibs). Phase 5: 162 tests. Phase 4: 146 tests. Phase 3: 117 tests. Phase 2: 70 tests; RTSP integration + C922 hardware tests skip in CI). Phase 1: CI green. Phase 0: Xcode 27.2 / macOS 27.2 (Mac mini M4), CI on `macos-latest` (Xcode 26.6 / macOS 26.7, no ANE on the runner so it logs devices=GPU,CPU)
 
 ## Phase log
+
+### UI redesign: preview window + Settings sidebar (2026-11-29, owner request)
+- Owner: the side panel was cluttered; wanted a SecuritySpy-like layout (screenshot shared): the opening window just the picture, resizable without black bars (keeps the video's 16:9), settings/zones in a separate window with categories.
+- **Main window** = the preview only. `WindowAspectLock` sets `NSWindow.contentAspectRatio` from the stream size (last shape kept while reconnecting, 16:9 before the first frame). SwiftUI puts the content under the title bar (`.fullSizeContentView`), which left a bar beside the picture; the lock removes that style so the ratio covers the picture alone. Checked: 1357 × 763 content for 1920 × 1080. Full screen still letterboxes if the screen shape differs.
+- **Status bar removed**: the title is "camera (25/5 fps)" or the connection state; compact title-bar badges show the last trigger (opens the Library), Armed (click toggles), a playing sound (click stops), speaker missing, snooze, night, model failure; ⓘ popover has the old status-bar details; ⚙ opens Settings. Right-click on the picture: Arm, Stop Sound, Zones…, Ignore Masks…, Camera…, Settings…, Snapshot Library, Debug Overlay.
+- **Settings** is a resizable `NavigationSplitView`: Getting Started (only while setup is unfinished; opened at launch), General, Camera (source picker, connection status, URLs, webcam), Zones, Ignore Masks, Detection (Sensitivity preset moved here from Advanced, detect rate, debug overlay, live counts, model), Sounds (Alarm section on top), Tapo Hub, Snapshots (was Library), Advanced (every filter knob, no "Show all settings" toggle).
+- **Zones / Ignore Masks pages**: their own live picture with the editor and edit bar, Add / Edit Shape, zone rows (sound, rules, calibrate). **Enlarge** opens a resizable "Draw Shapes" window on the same `ZoneEditorModel` (a sheet hung over the smaller Settings window); not restored at launch. The main window's zones overlay is read-only.
+- Log In Again… and picking IP camera in Settings bring the main window forward (the login sheet lives there).
+- README screenshots retaken (main window, Settings → Zones; the old onboarding picture is gone). README, ARCHITECTURE, DETECTION_AND_PIGEONS, FRESH_INSTALL_TEST, PERMISSIONS_AND_PRIVACY, PRD updated.
+- 198 tests pass. Checked in the app against the test server: aspect lock, every Settings page, Edit Shape in Settings and in Enlarge. Not checked by hand: dragging the main window's corner, the right-click menu, Getting Started on a fresh account (FRESH_INSTALL_TEST covers it).
 
 ### Simpler detection: Sensitivity presets (2026-11-29, owner request)
 - Owner: the chain had too many layers, YOLOv9 should beat SecuritySpy on its own, and pigeons don't justify the wait. Replay on the owner's clips agreed: no pigeon scored above 0.47 as a person (L3 alone stops them, "two layers to spare"), while the stricter layers cost real people (man behind the gate never fired with both zones) and time.

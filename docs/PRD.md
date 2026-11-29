@@ -22,7 +22,7 @@ speaker I choose, when a **person** (not a pigeon) walks into one of two areas I
 - Overlay: bounding box around each detected person with label and confidence, e.g. `person 87%`. Box colour = green when it is inside a zone and counts, grey when it is detected but ignored (outside zone / filtered).
 - Zones drawn as semi-transparent polygons with their names.
 - Toggleable **debug overlay**: shows birds and rejected boxes with the rejection reason (too small, wrong shape, too short-lived, bird overlap…), inference FPS and latency.
-- Status bar: source, connection state, detect FPS, armed/disarmed.
+- Title bar (v1.1, was a status bar): camera, connection state, preview/detect FPS, armed/disarmed and status badges.
 
 ## 4. Detection zones (max 2)
 - Draw as a polygon by clicking points on the preview (min 3, max ~12 points); drag points to edit; delete zone. Rectangle shortcut (drag) also fine.
@@ -52,7 +52,7 @@ Soft chime · Two-tone doorbell · Triple beep · Urgent beep · Siren sweep · 
 - Retention: keep last N days (default 30) and/or max N snapshots (default 2,000); oldest deleted automatically.
 
 ## 7. App behaviour
-- Single main window (preview + side panel for zones/sounds), a Library window, Settings.
+- Single main window (v1.1: the preview only, locked to the video's aspect ratio), a Library window, Settings with a sidebar (zones and masks are drawn there).
 - Arm / Disarm toggle (keyboard shortcut ⌘⇧A).
 - Prevent the Mac from idle-sleeping while armed (power assertion; no permission needed). Display may sleep.
 - Optional menu-bar icon showing armed state (QUESTIONS.md Q5).

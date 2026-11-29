@@ -37,7 +37,12 @@ No video recording. No cloud. No account. No telemetry. It works with the intern
 You can also build it yourself from source (below); then there is no Gatekeeper step.
 
 ## Setup guide
-The first time you open NotifyMotion, a **Getting started** guide at the top of the side panel walks
+The main window is just the camera picture: it keeps the video's shape when you resize it (no black
+bars), the title bar shows the camera, frame rates and small status badges (last trigger, Armed,
+a sound playing, speaker missing, night mode, ⓘ details), and right-clicking the picture opens a short
+menu. Everything you set up is in **Settings** (⌘, or the ⚙ in the title bar), one page per topic.
+
+The first time you open NotifyMotion, Settings opens on a **Getting Started** page that walks
 you through three steps. Each step ticks itself off when it's done; you can skip it and bring it back
 later in **Settings → General**.
 
@@ -50,11 +55,12 @@ later in **Settings → General**.
      System Settings → Privacy & Security → Local Network). If the camera has a sub-stream (`…/102`),
      NotifyMotion finds it and uses it for detection, which saves CPU.
    - **Webcam**: macOS asks for **Camera** access the first time (only then). UVC webcams such as the
-     Logitech C922 get anti-flicker set to 50 Hz automatically (50 / 60 Hz / Off in the side panel).
-2. **Draw a zone.** Click points on the ground where people walk and click the first point again
+     Logitech C922 get anti-flicker set to 50 Hz automatically (50 / 60 Hz / Off in Settings → Camera).
+2. **Draw a zone** in **Settings → Zones**, on the live picture there (**Enlarge** opens a big one in
+   its own window). Click points on the ground where people walk and click the first point again
    (or press Return). Dragging on an empty picture draws a rectangle. Drag points to adjust, click
-   an edge to add a point, Delete removes one, Esc cancels. A second zone, ignore masks (areas that
-   never count, e.g. a TV or a poster) and per-zone rules are in the side panel.
+   an edge to add a point, Delete removes one, Esc cancels. A second zone and per-zone rules are on the
+   same page; ignore masks (areas that never count, e.g. a TV or a poster) are in **Settings → Ignore Masks**.
 3. **Pick a sound and arm.** Each zone has its own sound (Test plays it). **Arm** turns sounds on;
    disarmed, detection keeps running and the zone still flashes, so you can tune without noise.
 
@@ -67,10 +73,10 @@ Stop Sound, Disarm and Mute stop the siren. NotifyMotion talks to the hub direct
 no cloud and no Python. If the login is refused although the password is right, turn on Tapo app →
 Me → Tapo Lab → **Third-Party Compatibility**. The older H100 hub isn't supported yet.
 
-![Getting started guide](docs/images/onboarding.jpg)
+![Settings → Zones](docs/images/settings-zones.jpg)
 
 ### Everyday use
-- **Arm / Disarm**: side panel, Alarm menu, menu-bar shield, or ⌘⇧A. **Stop a sound**: the red
+- **Arm / Disarm**: the Armed badge in the title bar, Settings → Sounds, the Alarm menu, the menu-bar shield, or ⌘⇧A. **Stop a sound**: the red
   Stop button over the picture, the menu-bar bell, or ⌘. (any open NotifyMotion window).
   **Mute** for 15 minutes, 1 hour or until re-armed.
 - While armed, the Mac doesn't go to sleep on its own (the display still can).
@@ -80,10 +86,10 @@ Me → Tapo Lab → **Third-Party Compatibility**. The older H100 hub isn't supp
 - **Snapshot Library** (⌘L): every event that played a sound, grouped by day, filter by zone and
   date. Select one and press **⇧⌘N** ("Not a person") to stop a still object from triggering again.
   Export… copies the pictures to a folder you pick.
-- **Settings → Advanced**: one **Sensitivity** setting. **Balanced** (default) sounds on the first frame a
+- **Settings → Detection**: one **Sensitivity** setting. **Balanced** (default) sounds on the first frame a
   person is in a zone, after a second look at full resolution. **High** also catches far or partly hidden
-  people. **Strict** waits for 3 confident frames (the v1.0 behaviour). **Show all settings** lists every
-  detection filter; **Debug overlay** in the side panel shows why each box was or wasn't counted.
+  people. **Strict** waits for 3 confident frames (the v1.0 behaviour). **Settings → Advanced** lists every
+  detection filter; **Debug overlay** (Settings → Detection, or right-click the picture) shows why each box was or wasn't counted.
 
 ![Snapshot library](docs/images/library.jpg)
 
@@ -118,7 +124,7 @@ Everything is inside the app's sandbox container:
   Snapshots/index.store   snapshot index (SwiftData)
   Sounds/                 sounds you imported, and the spoken alerts rendered on first use
 ```
-Snapshots are about 0.8–0.9 MB each at 1080p (2,000 ≈ 1.7 GB); Settings → Library shows the size and
+Snapshots are about 0.8–0.9 MB each at 1080p (2,000 ≈ 1.7 GB); Settings → Snapshots shows the size and
 the retention limits.
 
 ## Uninstall

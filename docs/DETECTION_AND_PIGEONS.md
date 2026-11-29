@@ -52,8 +52,8 @@ Hikvision IR at night produces grayscale, noisier images; insects and moths near
 - Implemented (Phase 3): once a second the detect frame's CbCr plane is sampled (~2,000 points, top 10 % skipped for the clock overlay) → RMS distance from neutral chroma. Night when it stays **< 1.5 for 10 s**, day again when it stays **> 2.5 for 10 s**; the first reading decides at once. The owner's colour samples measure 2.8–6.0 (the dawn "night" sample is low-light *colour*, 2.8), a grayscale copy 0.0. Mode: Automatic / Never / Always (Settings → Advanced).
 
 ## Defaults summary (Settings → Advanced)
-**v1.1: Sensitivity presets.** Settings → Advanced shows High / Balanced / Strict; every knob below is behind
-"Show all settings" (changing one shows "Custom"). Balanced is the default. Why: on the owner's clips YOLOv9 never
+**v1.1: Sensitivity presets.** Settings → Detection shows High / Balanced / Strict; every knob below is in
+Settings → Advanced (changing one shows "Custom"). Balanced is the default. Why: on the owner's clips YOLOv9 never
 scored a pigeon above 0.47, so the score gate alone stops them, while the stricter layers cost real people
 (the man behind the gate, flickering 0.27–0.73, never fired) and time (3 frames ≈ 0.4–0.6 s, longer when a frame flickers).
 A preset sets only the knobs in this table; zones, masks, bird veto, cooldown, ROI and learned boxes stay.
@@ -76,4 +76,4 @@ max aspect 4.5 · bird veto IoU ≥ 0.4, bird ≥ 0.4 · cooldown / re-arm 30 s 
 2. A `tools/replay` mode: run the pipeline over a folder of JPEGs/short clips the user saves (snapshots of pigeons + of people) and print per-layer reject counts. Tune defaults until pigeons → 0 alarms, people → 100 %.
 3. Live: debug overlay on for a day; count "Not a person" presses.
 
-Phase 3 results are in PROGRESS.md (replay table). Layer 7's **Not a Person** button is on each snapshot (Library inspector, large view ⇧⌘N, context menu; Undo on the same snapshot); the learned boxes are listed in Settings → Library (remove one, Clear All) and the matching rules are in Settings → Advanced.
+Phase 3 results are in PROGRESS.md (replay table). Layer 7's **Not a Person** button is on each snapshot (Library inspector, large view ⇧⌘N, context menu; Undo on the same snapshot); the learned boxes are listed in Settings → Snapshots (remove one, Clear All) and the matching rules are in Settings → Advanced.

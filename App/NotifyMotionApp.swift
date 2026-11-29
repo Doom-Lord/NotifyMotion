@@ -43,6 +43,7 @@ struct NotifyMotionApp: App {
         }
         .defaultSize(width: 1120, height: 700)
         .commandsRemoved()
+        .restorationBehavior(.disabled)   // only opened from Settings, never at launch
 
         Window("About NotifyMotion", id: WindowID.about) {
             AboutView()
