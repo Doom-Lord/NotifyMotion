@@ -12,6 +12,9 @@ final class FrameProcessor {
         /// Time spent on second looks for this frame.
         var secondLookMS: Double
         var chromaRMS: Double?
+        /// Main-stream frame nearest in time to the detect frame, set only when `engine.events`
+        /// isn't empty (the snapshot is drawn from it, PRD §2.1 / §6).
+        var snapshotFrame: Frame?
     }
 
     /// A main-stream frame is used for crops when it is at most this far (in time) from the detect frame.

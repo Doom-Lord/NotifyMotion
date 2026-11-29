@@ -146,7 +146,11 @@ actor DetectionPipeline {
             return
         }
         do {
-            let out = try await processor.process(frame, fullRes: fullResHub?.latest)
+            var out = try await processor.process(frame, fullRes: fullResHub?.latest)
+            if !out.engine.events.isEmpty {
+                // Snapshot source: the main-stream frame nearest in time (the detect frame when it is the main stream).
+                out.snapshotFrame = fullResHub?.nearest(to: frame.receivedAt) ?? frame
+            }
             stats.secondLooks &+= UInt64(out.engine.secondLooks.count)
             stats.events &+= UInt64(out.engine.events.count)
             stats.isNight = processor.isNight
