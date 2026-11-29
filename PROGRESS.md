@@ -14,6 +14,7 @@
 - Owner: the collapsible Sound / Rules groups on the zone rows were not convenient. Now a segmented tab per zone (max 2) under the picture; the selected zone's settings are flat Form sections: **Zone** (colour, name, on/off, last trigger, Edit Shape, Delete), **Sound** (every control visible), **Rules** (every control visible; overridden values carry a "custom" badge, **Use Defaults** in the section header).
 - The picture follows the tab: the selected zone is drawn bold and on top, the other faded. With no shape being edited, clicking a zone on the picture selects its tab (`ZonesNSView.hitTest` only takes clicks that land on a zone, Zones page only). Selection lives in `ZoneEditorModel.selectedZoneID` (shared with Enlarge; a new zone becomes selected; a stale id falls back to the first zone).
 - Fixed in passing: the zone colour menu showed a chevron instead of the colour dot.
+- **Build 9** DMG (`tools/release/make_release.sh`, all checks OK) handed to the owner to install: includes the UI redesign, presets, debug-URL fix and these tabs. SHA-256 49eaf75c…14cf7.
 - 199 tests pass. Checked in the app against the test server: both tabs, click-to-select on the picture, flat Sound and Rules with badges. Not checked: Enlarge with the highlight, Add Zone with one zone. README's `docs/images/settings-zones.jpg` still shows the old rows (retake from the real camera).
 
 ### Fix: the Debug test URL no longer replaces the real camera (2026-11-29)
