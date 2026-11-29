@@ -6,8 +6,9 @@ import Foundation
 /// login and the Tapo password live in the Keychain only.
 struct AppSettings: Codable, Equatable, Sendable {
     /// 1 = Phases 0–5. 2 = v1.0 (Phase 6): `onboardingCompleted`. 3 = v1.1: Sensitivity presets
-    /// (files whose filters still match the old defaults move to Balanced).
-    static let currentSchemaVersion = 3
+    /// (files whose filters still match the old defaults move to Balanced). 4 = zones, masks and
+    /// learned boxes per source (an older file's belong to the source it was saved with).
+    static let currentSchemaVersion = 4
 
     var schemaVersion = AppSettings.currentSchemaVersion
     var source: SourceKind = .rtsp
@@ -16,9 +17,13 @@ struct AppSettings: Codable, Equatable, Sendable {
     var rtsp = RTSPSettings()
     var webcam = WebcamSettings()
     var detection = DetectionSettings()
-    /// Detection zones (max 2) and ignore masks (max 4), normalised coordinates (PRD §4).
-    var zones: [Zone] = []
-    var masks: [IgnoreMask] = []
+    /// Detection zones (max 2) and ignore masks (max 4) of each source, normalised coordinates (PRD §4).
+    /// The IP camera's keep the old `zones` / `masks` keys, so files from before v1.1 load unchanged;
+    /// the webcam starts with none (it never triggers until a zone is drawn on it).
+    var cameraZones: [Zone] = []
+    var cameraMasks: [IgnoreMask] = []
+    var webcamZones: [Zone] = []
+    var webcamMasks: [IgnoreMask] = []
     /// Pigeon-defence filters (DETECTION_AND_PIGEONS.md), shown in Settings → Advanced.
     var filters = FilterSettings()
     /// Layer 7 "Not a person" boxes.
@@ -35,6 +40,64 @@ struct AppSettings: Codable, Equatable, Sendable {
     enum SourceKind: String, Codable, Sendable, CaseIterable {
         case rtsp
         case webcam
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case schemaVersion, source, cameraName, rtsp, webcam, detection
+        case cameraZones = "zones", cameraMasks = "masks", webcamZones, webcamMasks
+        case filters, falsePositives, sound, library, tapo, onboardingCompleted
+    }
+
+    /// The live source's zones: everything that draws, edits or evaluates zones goes through these.
+    var zones: [Zone] {
+        get { zones(for: source) }
+        set { setZones(newValue, for: source) }
+    }
+
+    var masks: [IgnoreMask] {
+        get { masks(for: source) }
+        set {
+            switch source {
+            case .rtsp: cameraMasks = newValue
+            case .webcam: webcamMasks = newValue
+            }
+        }
+    }
+
+    func zones(for kind: SourceKind) -> [Zone] {
+        switch kind {
+        case .rtsp: cameraZones
+        case .webcam: webcamZones
+        }
+    }
+
+    func masks(for kind: SourceKind) -> [IgnoreMask] {
+        switch kind {
+        case .rtsp: cameraMasks
+        case .webcam: webcamMasks
+        }
+    }
+
+    mutating func setZones(_ zones: [Zone], for kind: SourceKind) {
+        switch kind {
+        case .rtsp: cameraZones = zones
+        case .webcam: webcamZones = zones
+        }
+    }
+
+    /// Zones of both sources (a snapshot's zone may belong to the source that is not live).
+    var allZones: [Zone] { cameraZones + webcamZones }
+
+    /// The source a zone belongs to, nil if it's gone.
+    func sourceKind(ofZone id: UUID) -> SourceKind? {
+        if cameraZones.contains(where: { $0.id == id }) { return .rtsp }
+        if webcamZones.contains(where: { $0.id == id }) { return .webcam }
+        return nil
+    }
+
+    /// Learned "Not a person" boxes are positions in one source's picture: only the live source's apply.
+    var activeFalsePositives: [LearnedFalsePositive] {
+        falsePositives.filter { $0.source == source }
     }
 
     struct RTSPSettings: Codable, Equatable, Sendable {
@@ -78,13 +141,21 @@ struct AppSettings: Codable, Equatable, Sendable {
         rtsp = (try? c.decodeIfPresent(RTSPSettings.self, forKey: .rtsp)) ?? d.rtsp
         webcam = (try? c.decodeIfPresent(WebcamSettings.self, forKey: .webcam)) ?? d.webcam
         detection = (try? c.decodeIfPresent(DetectionSettings.self, forKey: .detection)) ?? d.detection
-        zones = c.value(.zones, d.zones)
-        masks = c.value(.masks, d.masks)
+        cameraZones = c.value(.cameraZones, d.cameraZones)
+        cameraMasks = c.value(.cameraMasks, d.cameraMasks)
+        webcamZones = c.value(.webcamZones, d.webcamZones)
+        webcamMasks = c.value(.webcamMasks, d.webcamMasks)
         filters = c.value(.filters, d.filters)
         // v1.1: the old defaults (now "Strict") were never chosen, they were just written out. Hand-tuned
         // filters (Custom) are kept as they are.
         if schemaVersion < 3, filters.sensitivity == .strict { filters = filters.applying(.balanced) }
         falsePositives = c.value(.falsePositives, d.falsePositives)
+        // v1.1: one set of shapes for whichever source was live; they were drawn on that picture
+        if schemaVersion < 4, source == .webcam {
+            (webcamZones, cameraZones) = (cameraZones, [])
+            (webcamMasks, cameraMasks) = (cameraMasks, [])
+            for i in falsePositives.indices { falsePositives[i].source = .webcam }
+        }
         sound = c.value(.sound, d.sound)
         library = c.value(.library, d.library)
         tapo = c.value(.tapo, d.tapo)
@@ -102,12 +173,10 @@ struct AppSettings: Codable, Equatable, Sendable {
         }
         s.detection.fps = min(max(s.detection.fps, DetectionSettings.fpsRange.lowerBound), DetectionSettings.fpsRange.upperBound)
         s.filters = s.filters.sanitized()
-        s.zones = Array(s.zones.map(Self.sanitized).filter(\.isValid).prefix(Zone.maxCount))
-        s.masks = Array(s.masks.map { m in
-            var m = m
-            m.points = Array(m.points.prefix(Zone.maxPoints)).map(Geometry.clampUnit)
-            return m
-        }.filter(\.isValid).prefix(IgnoreMask.maxCount))
+        s.cameraZones = Self.sanitized(zones: s.cameraZones)
+        s.webcamZones = Self.sanitized(zones: s.webcamZones)
+        s.cameraMasks = Self.sanitized(masks: s.cameraMasks)
+        s.webcamMasks = Self.sanitized(masks: s.webcamMasks)
         s.falsePositives = Array(s.falsePositives.suffix(200))
         s.sound = s.sound.sanitized()
         s.library = s.library.sanitized()
@@ -121,6 +190,18 @@ struct AppSettings: Codable, Equatable, Sendable {
     static func sanitized(cameraName: String) -> String {
         let oneLine = cameraName.components(separatedBy: .newlines).joined(separator: " ")
         return String(oneLine.trimmingCharacters(in: .whitespaces).prefix(cameraNameMaxLength))
+    }
+
+    private static func sanitized(zones: [Zone]) -> [Zone] {
+        Array(zones.map(Self.sanitized).filter(\.isValid).prefix(Zone.maxCount))
+    }
+
+    private static func sanitized(masks: [IgnoreMask]) -> [IgnoreMask] {
+        Array(masks.map { m in
+            var m = m
+            m.points = Array(m.points.prefix(Zone.maxPoints)).map(Geometry.clampUnit)
+            return m
+        }.filter(\.isValid).prefix(IgnoreMask.maxCount))
     }
 
     private static func sanitized(_ zone: Zone) -> Zone {

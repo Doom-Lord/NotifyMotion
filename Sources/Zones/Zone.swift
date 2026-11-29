@@ -86,6 +86,8 @@ struct LearnedFalsePositive: Codable, Equatable, Sendable, Identifiable {
     var snapshotID: UUID?
     var zoneName: String?
     var snapshotDate: Date?
+    /// The picture the box is in (v1.1). Older boxes were all learned on the IP camera.
+    var source: AppSettings.SourceKind = .rtsp
 }
 
 extension Zone {
@@ -104,6 +106,19 @@ extension Zone {
         minDwellSeconds = c.optional(.minDwellSeconds)
         cooldownSeconds = c.optional(.cooldownSeconds)
         sound = c.value(.sound, ZoneSound())
+    }
+}
+
+extension LearnedFalsePositive {
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = c.value(.id, UUID())
+        rect = try c.decode(CGRect.self, forKey: .rect)
+        added = c.value(.added, Date(timeIntervalSince1970: 0))
+        snapshotID = c.optional(.snapshotID)
+        zoneName = c.optional(.zoneName)
+        snapshotDate = c.optional(.snapshotDate)
+        source = c.value(.source, .rtsp)
     }
 }
 

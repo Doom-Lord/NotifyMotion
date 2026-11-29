@@ -105,6 +105,11 @@ final class DetectionController {
         }
         self.pipeline = pipeline
         isRunning = true
+        camera.onSourceChange = { [weak self] in
+            guard let self else { return }
+            Log.zone.notice("source is now \(self.camera.settings.source.rawValue, privacy: .public): its own zones")
+            self.pushConfig()
+        }
         camera.onDetectHubChange = { [weak self] hub in self?.run(on: hub) }
         run(on: camera.detectHub)
     }

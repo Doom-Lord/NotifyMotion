@@ -153,6 +153,7 @@ struct ZonesSettingsView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+                Section {} footer: { SourceShapesNote(what: "zones") }
             }
             .formStyle(.grouped)
         }
@@ -341,11 +342,23 @@ struct MasksSettingsView: View {
                     ForEach(detection.masks) { mask in
                         MaskRow(mask: mask)
                     }
-                }
+                } footer: { SourceShapesNote(what: "ignore masks") }
             }
             .formStyle(.grouped)
         }
         .onDisappear { if editor.target?.isMask == true { editor.cancel() } }
+    }
+}
+
+/// Each source keeps its own shapes: say whose these are.
+private struct SourceShapesNote: View {
+    @Environment(CameraController.self) private var camera
+    let what: String
+
+    var body: some View {
+        let webcam = camera.settings.source == .webcam
+        Text("These \(what) are the \(webcam ? "webcam’s" : "IP camera’s"). The \(webcam ? "IP camera" : "webcam") keeps its own; switching in Settings → Camera swaps them.")
+            .foregroundStyle(.secondary)
     }
 }
 

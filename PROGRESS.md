@@ -4,11 +4,17 @@
 
 ## Current status
 - Phase: **6 — Hardening & v1.0 release: code done, release pending** (2026-11-29). Left: rebuild the DMG from `main` (it now includes the Tapo hub and the Keychain login), the owner's fresh-account test (docs/FRESH_INSTALL_TEST.md), then GitHub Release v1.0.0. Next after that: **Phase 7**.
-- Since v1.0 code: **UI redesign** (preview-only main window locked to the video's shape, Settings with a sidebar, zones/masks drawn in Settings) and **Sensitivity presets** (Balanced default: first frame in a zone + second look, no 70 % median gate). 198 tests pass (RTSP/Tapo integration suites skip without their test servers); not yet checked by eye in the app.
+- Since v1.0 code: **UI redesign** (preview-only main window locked to the video's shape, Settings with a sidebar, zones/masks drawn in Settings) and **Sensitivity presets** (Balanced default: first frame in a zone + second look, no 70 % median gate). 204 tests pass (RTSP/Tapo integration suites skip without their test servers); not yet checked by eye in the app.
 - GitHub repo: https://github.com/Doom-Lord/NotifyMotion (public, GPL-3.0-or-later)
 - Last working build: `main` (196 tests locally, Release build OK: `adhoc,runtime`, exactly the five entitlements, no debug hooks, only system dylibs). Phase 5: 162 tests. Phase 4: 146 tests. Phase 3: 117 tests. Phase 2: 70 tests; RTSP integration + C922 hardware tests skip in CI). Phase 1: CI green. Phase 0: Xcode 27.2 / macOS 27.2 (Mac mini M4), CI on `macos-latest` (Xcode 26.6 / macOS 26.7, no ANE on the runner so it logs devices=GPU,CPU)
 
 ## Phase log
+
+### Zones per source: IP camera and webcam (2026-11-29, owner request)
+- Owner: the camera's zones also applied to the webcam (one normalised list laid over a different picture). The webcam stays for raising alerts (maybe face recognition later), so each source now keeps its own **zones, ignore masks and learned "Not a person" boxes**. The webcam starts with none, i.e. never triggers until a zone is drawn on it; switching source in Settings → Camera swaps them (engine config pushed on `CameraController.onSourceChange`).
+- `AppSettings`: `cameraZones`/`cameraMasks` keep the old `zones`/`masks` JSON keys, new `webcamZones`/`webcamMasks`; `zones`/`masks` are computed for the live source, so the editor, Onboarding, sounds and the engine needed no change. `allZones` for snapshots/sound names across sources; deleting an imported sound resets both sources' zones. `LearnedFalsePositive.source` (old boxes = IP camera), set from the snapshot's zone. Zones / Ignore Masks pages say whose shapes they show; Settings → Snapshots tags webcam boxes.
+- **Schema 4**: an older file saved while the webcam was live moves its zones, masks and boxes to the webcam (they were drawn on that picture); an IP-camera file (the owner's) is unchanged. A v1.0 build reading a schema-4 file ignores the webcam keys.
+- 204 tests pass (new `PerSourceZonesTests`: swap, round trip + old keys, per-source sanitizing, migration both ways, engine gets only the live source's). Not checked by eye: the owner's Xcode Debug build was running on the real camera. Check: Settings → Camera → webcam → Zones page empty with the note, draw one, back to the IP camera → the two zones are back.
 
 ### Camera name (2026-11-29, owner request)
 - Settings → Camera → **Name** (top section, any source): shown in the window title ("Shop (15/5 fps)"), the menu-bar camera line and the "Connecting to …" banner instead of the IP / webcam name. Empty = the address as before. ⓘ → Source still shows the real address.
@@ -341,6 +347,7 @@ Reference results (Core ML FP16 vs PyTorch FP32, same detections on all 3 images
 - Xcode test runs log harmless `com.apple.linkd.autoShortcut` connection errors (App Intents, not used).
 
 ## Ideas / backlog (not in current scope)
+- Face recognition on the webcam (owner, 2026-11-29): a second bundled model for known faces; needs a licence check (docs/LICENSING.md) and an on-device enrolment flow.
 - Replay the three Sensitivity presets on more owner clips, especially moments where SecuritySpy fired and NotifyMotion didn't (or later).
 - Tapo H100 hub (KLAP transport over HTTP, python-kasa `klaptransport.py`).
 - Tapo hub: ring only while armed at night / per-zone siren sound / ring a Tapo camera's own siren (same smartcam protocol).

@@ -27,6 +27,7 @@ speaker I choose, when a **person** (not a pigeon) walks into one of two areas I
 ## 4. Detection zones (max 2)
 - Draw as a polygon by clicking points on the preview (min 3, max ~12 points); drag points to edit; delete zone. Rectangle shortcut (drag) also fine.
 - Coordinates stored normalised (0–1) so they survive resolution changes.
+- **Each source has its own zones and ignore masks** (v1.1): the IP camera's and the webcam's pictures are different, so shapes drawn on one never apply to the other. The webcam starts with none (it never triggers until a zone is drawn on it). Switching source in Settings → Camera swaps them; learned "Not a person" boxes are per source too.
 - Per zone: name, colour, enabled, **sound**, volume, cooldown (default 30 s), min confidence, min object size, trigger mode (see DETECTION_AND_PIGEONS.md).
 - A person "is in" a zone when the **bottom-centre of their box** (where their feet are) is inside the polygon (same rule Frigate uses). Configurable to "any overlap".
 - If a person is in both zones, both zones may trigger (each has its own cooldown).

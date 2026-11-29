@@ -68,6 +68,8 @@ final class CameraController {
         var detectStreamURL: String?
     }
     @ObservationIgnored private let logins: PasswordStore
+    /// The source kind changed: each source has its own zones, masks and learned boxes (DetectionController).
+    @ObservationIgnored var onSourceChange: (() -> Void)?
 
     init(store: SettingsStore = SettingsStore(), logins: PasswordStore = KeychainPasswordStore.camera) {
         self.store = store
@@ -372,7 +374,9 @@ final class CameraController {
         var s = settings
         change(&s)
         guard s != settings else { return }
+        let sourceChanged = s.source != settings.source
         settings = s
+        if sourceChanged { onSourceChange?() }
         let store = self.store
         var snapshot = s
         if let saved = savedCamera {
