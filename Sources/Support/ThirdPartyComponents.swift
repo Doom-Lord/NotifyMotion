@@ -13,6 +13,8 @@ struct ThirdPartyComponent: Identifiable, Sendable, Hashable {
 
 enum ThirdPartyComponents {
     static let appLicense = "GPL-3.0-or-later"
+    static let sourceCode = URL(string: "https://github.com/Doom-Lord/NotifyMotion")!
+    static let readme = URL(string: "https://github.com/Doom-Lord/NotifyMotion#readme")!
 
     static let all: [ThirdPartyComponent] = [
         ThirdPartyComponent(
