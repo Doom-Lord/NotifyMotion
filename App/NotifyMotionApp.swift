@@ -12,8 +12,10 @@ struct NotifyMotionApp: App {
                 .environment(model)
                 .task { await model.start() }
         }
-        .defaultSize(width: 1100, height: 700)
+        .defaultSize(width: 1120, height: 630)
+        .windowToolbarStyle(.unifiedCompact)
         .commands {
+            MainViewCommands()
             CommandGroup(replacing: .appInfo) {
                 AboutMenuItem()
             }

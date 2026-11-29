@@ -1,22 +1,31 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import SwiftUI
 
-/// Main window: live preview + side panel + status bar.
+/// Main window: just the live picture, locked to the video's shape (no black bars). Status sits in
+/// the title bar; the controls panel is hidden unless asked for (View → Show Controls) or setup is unfinished.
 struct MainView: View {
     @Environment(AppModel.self) private var model
+    @SceneStorage("showSidePanel") private var showSidePanel = false
+    /// The last live stream's shape, kept while (re)connecting so the window doesn't jump.
+    @State private var lastRatio = MainWindowLayout.defaultRatio
 
     var body: some View {
         @Bindable var camera = model.camera
-        VStack(spacing: 0) {
-            HSplitView {
-                PreviewArea()
-                    .frame(minWidth: 480, minHeight: 320)
+        let panelForced = !camera.settings.onboardingCompleted
+        let panel = showSidePanel || panelForced
+        HSplitView {
+            PreviewArea()
+                .frame(minWidth: 400, minHeight: 225)
+            if panel {
                 SidePanel()
                     .frame(minWidth: 260, idealWidth: 290, maxWidth: 360)
             }
-            Divider()
-            StatusBar()
         }
+        .background(WindowAspectLock(layout: layout(panel: panel)))
+        .navigationTitle(mainWindowTitle(camera: model.camera, detection: model.detection))
+        .toolbar { MainToolbar(showSidePanel: $showSidePanel, sidePanelForced: panelForced) }
+        .focusedSceneValue(\.sidePanelVisible, panelForced ? nil : $showSidePanel)
+        .onChange(of: liveRatio) { _, r in if let r { lastRatio = r } }
         .environment(model.camera)
         .environment(model.detection)
         .environment(model.zoneEditor)
@@ -24,6 +33,18 @@ struct MainView: View {
         .sheet(isPresented: $camera.showLogin) {
             LoginSheet().environment(model.camera)
         }
+    }
+
+    private func layout(panel: Bool) -> MainWindowLayout {
+        if panel { return .sidePanel }
+        if model.zoneEditor.target != nil { return .free }
+        return .video(liveRatio ?? lastRatio)
+    }
+
+    private var liveRatio: CGSize? {
+        let stats = model.camera.previewStats
+        guard model.camera.state.isLive, stats.width > 0, stats.height > 0 else { return nil }
+        return CGSize(width: stats.width, height: stats.height)
     }
 }
 
@@ -320,100 +341,6 @@ private struct WebcamSection: View {
         case .unsupported(let why): why
         case .applied(let req, let back): req == back ? back.label : "\(back.label) (asked for \(req.label))"
         case .failed(let why): "failed: \(why)"
-        }
-    }
-}
-
-// MARK: - Status bar
-
-private struct StatusBar: View {
-    @Environment(AppModel.self) private var model
-    @Environment(CameraController.self) private var camera
-    @Environment(SoundController.self) private var sound
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Label(sourceText, systemImage: camera.settings.source == .rtsp ? "network" : "web.camera")
-            Divider().frame(height: 12)
-            stateLabel
-            if camera.state.isLive {
-                Divider().frame(height: 12)
-                Text("\(camera.previewStats.width)×\(camera.previewStats.height) · \(String(format: "%.1f", camera.previewStats.fps)) fps")
-                    .monospacedDigit()
-                if case .separate = camera.detectStream {
-                    Divider().frame(height: 12)
-                    Text("detect \(camera.detectStats.width)×\(camera.detectStats.height) · \(String(format: "%.1f", camera.detectStats.fps)) fps")
-                        .monospacedDigit()
-                }
-            }
-            Divider().frame(height: 12)
-            modelLabel
-            if camera.state.isLive, model.detection.stats.processed > 0 {
-                Divider().frame(height: 12)
-                Text("detecting \(String(format: "%.1f", model.detection.stats.fps)) fps · \(Int(model.detection.stats.totalMS.rounded())) ms")
-                    .monospacedDigit()
-                    .help("Person detector rate and time per frame (letterbox + model + decode)")
-            }
-            if camera.state.isLive, model.detection.isNight {
-                Divider().frame(height: 12)
-                Label("Night mode", systemImage: "moon.fill")
-                    .help("The picture is grayscale (IR), so the stricter night profile is used (Settings → Advanced).")
-            }
-            if let e = model.detection.recentEvents.first {
-                Divider().frame(height: 12)
-                Label("\(e.zoneName) \(e.date.formatted(date: .omitted, time: .standard))", systemImage: "bell.fill")
-                    .help("Last zone trigger")
-            }
-            Spacer()
-            if sound.isPlaying {
-                Label("Playing", systemImage: "speaker.wave.3.fill").foregroundStyle(.red)
-                Divider().frame(height: 12)
-            }
-            if sound.anyFallback {
-                Label("Output missing", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                    .help("A chosen speaker isn't connected; sounds play on the system default until it's back.")
-                Divider().frame(height: 12)
-            }
-            if let muted = sound.snoozeText {
-                Label(muted, systemImage: "speaker.slash.fill").foregroundStyle(.orange)
-                Divider().frame(height: 12)
-            }
-            Button { sound.toggleArmed() } label: {
-                Label(sound.armed ? "Armed" : "Disarmed", systemImage: sound.armed ? "shield.fill" : "shield.slash")
-                    .foregroundStyle(sound.armed ? Color.green : Color.secondary)
-            }
-            .buttonStyle(.plain)
-            .help(sound.armed ? "Click to disarm (⌘⇧A)" : "Click to arm (⌘⇧A)")
-        }
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-    }
-
-    private var sourceText: String {
-        camera.state == .idle ? "Source: none" : camera.sourceName
-    }
-
-    @ViewBuilder private var stateLabel: some View {
-        switch camera.state {
-        case .idle: Label("Stopped", systemImage: "stop.circle")
-        case .connecting: Label("Connecting…", systemImage: "arrow.triangle.2.circlepath")
-        case .live: Label("Live", systemImage: "dot.radiowaves.left.and.right").foregroundStyle(.green)
-        case .reconnecting: Label("Reconnecting…", systemImage: "arrow.triangle.2.circlepath").foregroundStyle(.orange)
-        case .failed: Label("Stopped (error)", systemImage: "exclamationmark.triangle").foregroundStyle(.red)
-        }
-    }
-
-    @ViewBuilder private var modelLabel: some View {
-        switch model.modelStatus {
-        case .notLoaded, .loading:
-            Label("Model: loading…", systemImage: "hourglass")
-        case .loaded(let info):
-            Label("Model: \(info.name) \(info.inputWidth)×\(info.inputHeight)", systemImage: "checkmark.circle")
-        case .failed(let message):
-            Label("Model failed: \(message)", systemImage: "exclamationmark.triangle")
-                .foregroundStyle(.red)
         }
     }
 }
