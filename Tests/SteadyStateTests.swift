@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import CoreML
 import CoreVideo
 import Darwin
 import Foundation
@@ -102,9 +103,14 @@ enum AllocationCounter {
 /// (pixel buffers and model outputs come from pools / reused backings) and must not grow.
 @Suite("Steady state", .serialized)
 struct SteadyStateTests {
+    /// CI runners (virtual Macs) have no Neural Engine, so Core ML runs the model on the CPU there.
+    /// NM_STEADY_CPU_ONLY=1 forces that path on a Mac that has one (to reproduce CI).
+    static let onCPU = ProcessInfo.processInfo.environment["NM_STEADY_CPU_ONLY"] != nil
+        || !MLComputeDevice.allComputeDevices.contains { if case .neuralEngine = $0 { true } else { false } }
+
     @Test func framePipelineHasNoPerFrameBufferAllocationsAndDoesNotGrow() async throws {
         let runner = ModelRunner()
-        try await runner.load(from: .main, computeUnits: .cpuOnly)
+        try await runner.load(from: .main, computeUnits: Self.onCPU ? .cpuOnly : .cpuAndNeuralEngine)
         let zone = rectZone("Square", 0, 0.45, 0.55, 0.55)
         var filters = FilterSettings.strict
         filters.cooldownSeconds = 1
@@ -147,10 +153,14 @@ struct SteadyStateTests {
         // allocated per frame (pools / reused backings). The only large ones left are vImageScale's own
         // 4 transient shear buffers (1–1.5 MB, freed at once; a temp buffer is passed but its shear stages
         // still allocate). Small bookkeeping (Core ML feature dictionaries, detection arrays) is fine.
+        // On the CPU path Core ML's BNNS kernels add 4 scratch buffers of ~215 KB per inference and
+        // ~200 KB of small ones (measured on the CI runner and with NM_STEADY_CPU_ONLY, 2026-11-29):
+        // inside the system framework, not ours. A frame-sized buffer of ours would still add one more.
+        let (largeLimit, smallLimit) = Self.onCPU ? (8.0, 640.0) : (4.0, 256.0)
         let largePerFrame = Double(a.large + b.large) / Double(2 * frames)
-        #expect(largePerFrame <= 4.0, "large allocations per frame: \(a) / \(b)")
+        #expect(largePerFrame <= largeLimit, "large allocations per frame (\(Self.onCPU ? "CPU" : "Neural Engine")): \(a) / \(b)")
         let smallKB = Double(a.bytes - a.largeBytes + b.bytes - b.largeBytes) / 1024 / Double(2 * frames)
-        #expect(smallKB < 256, "small allocations: \(smallKB) KB per frame")
+        #expect(smallKB < smallLimit, "small allocations: \(smallKB) KB per frame")
         // Debug (-Onone) build: was ~15,000 per frame before NMS/sort used pointer loops (Phase 6)
         #expect(perFrame < 3000)
         // no growth: the second batch allocates about as much as the first, and the footprint stays flat
