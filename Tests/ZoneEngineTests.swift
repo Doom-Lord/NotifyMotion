@@ -507,7 +507,11 @@ func grayscale(_ pb: CVPixelBuffer) -> CVPixelBuffer {
     for y in 0..<h {
         for x in 0..<w {
             let i = y * srb + 4 * x
-            let l = UInt8((0.114 * Double(s[i]) + 0.587 * Double(s[i + 1]) + 0.299 * Double(s[i + 2])).rounded())
+            // split up: Xcode 26's type checker times out on the one-line version (CI)
+            let b: Double = 0.114 * Double(s[i])
+            let g: Double = 0.587 * Double(s[i + 1])
+            let r: Double = 0.299 * Double(s[i + 2])
+            let l = UInt8((b + g + r).rounded())
             let o = y * drb + 4 * x
             d[o] = l; d[o + 1] = l; d[o + 2] = l; d[o + 3] = 255
         }
