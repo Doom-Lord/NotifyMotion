@@ -32,13 +32,16 @@ private struct PreviewArea: View {
     @Environment(CameraController.self) private var camera
 
     var body: some View {
-        ZStack {
-            Color.black
-            PreviewView(hub: camera.previewHub)
-            ZonesLayer()
-            if camera.state.isLive { DetectionOverlay() }
-            StateOverlay()
-            ZoneEditBanner()
+        // The edit bar sits below the picture, never over it (the shape being drawn must stay visible).
+        VStack(spacing: 0) {
+            ZStack {
+                Color.black
+                PreviewView(hub: camera.previewHub)
+                ZonesLayer()
+                if camera.state.isLive { DetectionOverlay() }
+                StateOverlay()
+            }
+            ZoneEditBar()
         }
     }
 }

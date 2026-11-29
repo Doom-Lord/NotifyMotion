@@ -318,39 +318,42 @@ extension Color {
     }
 }
 
-/// Instructions + Done/Cancel over the preview while a shape is being edited.
-struct ZoneEditBanner: View {
+/// One-line instructions + Done/Cancel in a bar under the preview while a shape is being edited.
+struct ZoneEditBar: View {
     @Environment(ZoneEditorModel.self) private var model
     @Environment(DetectionController.self) private var detection
 
     var body: some View {
         if let target = model.target {
-            VStack {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(title(target)).font(.headline)
-                    Text(hint).font(.callout).foregroundStyle(.secondary)
-                    if let m = model.message { Text(m).font(.callout).foregroundStyle(.orange) }
-                    HStack {
-                        if model.editor.phase == .drawing, !model.editor.points.isEmpty {
-                            Button("Undo point") { model.editor.deleteSelected() }
-                        }
-                        Spacer()
-                        Button("Cancel", role: .cancel) { model.cancel() }
-                            .keyboardShortcut(.cancelAction)
-                        Button("Done") {
-                            if model.editor.phase == .drawing { model.editor.close() }
-                            model.finish(detection)
-                        }
-                        .keyboardShortcut(.defaultAction)
-                        .disabled(!model.editor.canFinish)
-                    }
+            HStack(spacing: 10) {
+                Image(systemName: target.isMask ? "eye.slash" : "pencil.and.outline")
+                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title(target)).font(.callout.weight(.semibold))
+                    Text(model.message ?? hint)
+                        .font(.caption)
+                        .foregroundStyle(model.message == nil ? Color.secondary : Color.orange)
+                        .lineLimit(2)
+                        .help(hint)
                 }
-                .padding(12)
-                .frame(maxWidth: 520)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
-                .padding(.top, 12)
-                Spacer()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if model.editor.phase == .drawing, !model.editor.points.isEmpty {
+                    Button("Undo Point") { model.editor.deleteSelected() }
+                }
+                Button("Cancel", role: .cancel) { model.cancel() }
+                    .keyboardShortcut(.cancelAction)
+                Button("Done") {
+                    if model.editor.phase == .drawing { model.editor.close() }
+                    model.finish(detection)
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(!model.editor.canFinish)
             }
+            .controlSize(.small)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(.bar)
+            .overlay(alignment: .top) { Divider() }
         }
     }
 
@@ -366,9 +369,9 @@ struct ZoneEditBanner: View {
     private var hint: String {
         if model.editor.phase == .drawing {
             return model.target?.isMask == true
-                ? "Click around the ledge, wire or perch to ignore (or drag a rectangle). Click the first point or press Return to close."
-                : "Click points on the ground where people walk (or drag a rectangle). Click the first point or press Return to close. Max 12 points."
+                ? "Click around the ledge or perch (or drag a rectangle). Click the first point or press Return to close."
+                : "Click points on the ground (or drag a rectangle). Click the first point or press Return to close. Max 12 points."
         }
-        return "Drag points to move them, click an edge to add a point, select a point and press Delete to remove it. Return saves, Esc cancels."
+        return "Drag points · click an edge to add one · select one and press Delete to remove · Return saves · Esc cancels."
     }
 }

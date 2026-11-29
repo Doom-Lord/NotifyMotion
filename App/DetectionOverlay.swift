@@ -13,12 +13,14 @@ import SwiftUI
 struct DetectionOverlay: View {
     @Environment(DetectionController.self) private var detection
     @Environment(CameraController.self) private var camera
+    @Environment(ZoneEditorModel.self) private var editor
 
     var body: some View {
         let debug = detection.settings.showDebugOverlay
         BoxesView(detection: detection, hub: camera.previewHub, debug: debug)
-            .overlay(alignment: .topLeading) {
-                if debug { DebugHUD().padding(10) }
+            .overlay(alignment: .bottomLeading) {
+                // small, in the corner, and out of the way while a shape is edited
+                if debug, !editor.isEditing { DebugHUD().padding(6) }
             }
             .allowsHitTesting(false)
     }
@@ -206,27 +208,25 @@ private final class BoxLayer {
     }
 }
 
-/// Detector numbers for tuning (debug overlay). Updated once a second.
+/// Detector numbers for tuning (debug overlay), two compact lines in the bottom-left corner. Updated once a second.
 private struct DebugHUD: View {
     @Environment(DetectionController.self) private var detection
     @Environment(CameraController.self) private var camera
 
     var body: some View {
         let s = detection.stats
-        VStack(alignment: .leading, spacing: 2) {
-            Text("detect \(f1(s.fps)) / \(Int(s.targetFPS)) fps on \(camera.detectStats.width)×\(camera.detectStats.height)")
-            Text("pre \(f1(s.preprocessMS)) · model \(f1(s.inferenceMS)) · post \(f1(s.postprocessMS)) ms")
-            Text("latency \(Int(s.latencyMS.rounded())) ms (frame → boxes)")
-            Text("persons ≥ \(Int((detection.filters.minScore * 100).rounded()))%: \(detection.personCount) · counting \(detection.countingCount) · birds \(detection.birdCount)")
-            Text("second looks \(s.secondLooks) · triggers \(s.events)\(s.roiActive ? " · ROI crop" : "")")
-            Text("\(s.isNight ? "night profile" : "day profile") · chroma \(s.chromaRMS.map { String(format: "%.1f", $0) } ?? "–")")
-            Text("skipped \(s.skipped) · errors \(s.errors)")
+        VStack(alignment: .leading, spacing: 1) {
+            Text("\(f1(s.fps))/\(Int(s.targetFPS)) fps on \(camera.detectStats.width)×\(camera.detectStats.height)\(s.roiActive ? " · ROI" : "") · \(Int(s.latencyMS.rounded())) ms (\(f1(s.preprocessMS))+\(f1(s.inferenceMS))+\(f1(s.postprocessMS))) · \(s.isNight ? "night" : "day") \(s.chromaRMS.map { String(format: "%.1f", $0) } ?? "–")")
+            Text("people \(detection.personCount) · counting \(detection.countingCount) · birds \(detection.birdCount) · 2nd looks \(s.secondLooks) · triggers \(s.events) · skipped \(s.skipped)\(s.errors > 0 ? " · errors \(s.errors)" : "")")
             if let e = s.lastError { Text(e).foregroundStyle(.red) }
         }
-        .font(.caption.monospacedDigit())
-        .padding(8)
-        .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
-        .foregroundStyle(.white)
+        .font(.system(size: 10).monospacedDigit())
+        .lineLimit(1)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 3)
+        .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 4))
+        .foregroundStyle(.white.opacity(0.9))
+        .help("Detect rate on the detect stream · frame → boxes latency (letterbox + model + decode ms) · day/night with the picture's colour level")
     }
 
     private func f1(_ x: Double) -> String { String(format: "%.1f", x) }
