@@ -24,6 +24,10 @@ components below. This list is also shown in the app's **About** window.
 | coremltools | BSD-3-Clause | PyTorch → Core ML conversion |
 | XcodeGen | MIT | Generating the Xcode project |
 
+## Test fixtures (in the repo, not shipped in the app)
+- `Tests/Fixtures/images/*.jpg`: downscaled copies of three **CC0** photos from Wikimedia Commons
+  (authors PookieFugglestein, Eminence190, RobertKixmiller). Sources are in `Tests/Fixtures/images/SOURCES.md`.
+
 ## Planned (added when they land)
 - FFmpeg (LGPL-2.1+, minimal RTSP demux build): Phase 1
 - Built-in alert sounds (own work, CC0, generated in-repo): Phase 4
