@@ -44,11 +44,15 @@ struct GettingStartedSection: View {
                                     armed: model.sound.armed)
         Section {
             step(.camera, steps, title: "Choose your camera",
-                 detail: "An IP camera on your network (RTSP), or a USB webcam to try things out.") {
+                 detail: "An IP camera on your network (RTSP), a camera SecuritySpy already has, or a USB webcam to try things out.") {
                 HStack {
                     Button("IP Camera…") {
                         camera.useIPCamera()
                         if camera.showLogin { openWindow(id: WindowID.main) }   // the login sheet is on the main window
+                    }
+                    Button("SecuritySpy…") {
+                        camera.useSecuritySpy()
+                        openWindow(id: WindowID.main)
                     }
                     Button("Webcam") { camera.useWebcam() }
                 }

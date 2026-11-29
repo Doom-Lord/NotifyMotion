@@ -143,18 +143,43 @@ final class CameraController {
         do {
             let (clean, embedded) = try RTSPURL.sanitize(url)
             let user = username.trimmingCharacters(in: .whitespaces)
-            credentials = user.isEmpty ? embedded : RTSPCredentials(username: user, password: password)
-            lastUsername = credentials?.username ?? ""
-            let keep = remember && credentials != nil
-            savedCamera = nil   // the user picked this camera: keep it
-            updateSettings { $0.source = .rtsp; $0.rtsp.url = clean; $0.rtsp.rememberLogin = keep }
-            saveRememberedLogin(keep ? credentials : nil)
-            loginError = nil
-            showLogin = false
-            startRTSP()
+            // A pasted SecuritySpy URL with `auth=<key>` and an empty password field uses the key, even when the
+            // username field still shows the previous camera's user.
+            let useEmbedded = user.isEmpty || (embedded?.kind == .urlKey && password.isEmpty)
+            connect(clean: clean, credentials: useEmbedded ? embedded : RTSPCredentials(username: user, password: password),
+                    remember: remember)
         } catch {
             loginError = error.localizedDescription
         }
+    }
+
+    /// Login sheet in SecuritySpy mode: re-stream URL + API key (a key left in the URL counts too).
+    func loginSecuritySpy(url: String, apiKey: String, remember: Bool = false) {
+        do {
+            let (clean, embedded) = try RTSPURL.sanitize(url)
+            let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+            let credentials = key.isEmpty ? embedded.flatMap { $0.kind == .urlKey ? $0 : nil }
+                                          : RTSPCredentials(username: "", password: key, kind: .urlKey)
+            guard let credentials else {
+                loginError = "Enter the API key. In SecuritySpy's URL Generator choose Authentication type: API key."
+                return
+            }
+            connect(clean: clean, credentials: credentials, remember: remember)
+        } catch {
+            loginError = error.localizedDescription
+        }
+    }
+
+    private func connect(clean: String, credentials newCredentials: RTSPCredentials?, remember: Bool) {
+        credentials = newCredentials
+        if newCredentials?.kind != .urlKey { lastUsername = newCredentials?.username ?? "" }   // keep the camera user for the camera form
+        let keep = remember && credentials != nil
+        savedCamera = nil   // the user picked this camera: keep it
+        updateSettings { $0.source = .rtsp; $0.rtsp.url = clean; $0.rtsp.rememberLogin = keep }
+        saveRememberedLogin(keep ? credentials : nil)
+        loginError = nil
+        showLogin = false
+        startRTSP()
     }
 
     /// Settings → Camera "Forget Saved Login": deletes the Keychain item; the current session keeps running.
@@ -193,6 +218,30 @@ final class CameraController {
         if credentials != nil { startRTSP() } else { stopSources(); showLogin = true }
     }
 
+    /// Which form the login sheet opens with: the camera's own login, or a SecuritySpy re-stream URL + API key.
+    enum LoginStyle: Equatable { case camera, securitySpy }
+
+    /// Set by "SecuritySpy…" buttons; the login sheet reads and clears it when it opens.
+    var requestedLoginStyle: LoginStyle?
+
+    /// The sheet's form when nothing was requested: SecuritySpy when this session's login is an API key or
+    /// the saved URL is a SecuritySpy re-stream.
+    var defaultLoginStyle: LoginStyle {
+        credentials?.kind == .urlKey || RTSPURL.looksLikeSecuritySpy(settings.rtsp.url) ? .securitySpy : .camera
+    }
+
+    /// "SecuritySpy…": watch a camera through SecuritySpy's re-stream (one connection to the camera).
+    /// Always asks, since it is a new URL + key.
+    func useSecuritySpy() {
+        updateSettings { $0.source = .rtsp }
+        stopSources()
+        loginError = nil
+        requestedLoginStyle = .securitySpy
+        showLogin = true
+    }
+
+    func clearLoginError() { loginError = nil }
+
     func showLoginSheet() {
         loginError = nil
         showLogin = true
@@ -225,7 +274,8 @@ final class CameraController {
         let (clean, embedded) = try RTSPURL.sanitize(main)
         let trimmedDetect = detect.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanDetect = trimmedDetect.isEmpty ? nil : try RTSPURL.sanitize(trimmedDetect).url
-        if let embedded, credentials == nil { credentials = embedded }
+        // A pasted SecuritySpy `auth=<key>` replaces the session login (the key is for that server).
+        if let embedded, credentials == nil || embedded.kind == .urlKey { credentials = embedded }
         savedCamera = nil   // the user picked these URLs: keep them
         updateSettings { $0.rtsp.url = clean; $0.rtsp.detectStreamURL = cleanDetect }
         if settings.source == .rtsp, credentials != nil { startRTSP() }

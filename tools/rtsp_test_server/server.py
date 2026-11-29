@@ -8,7 +8,8 @@ Serves Annex-B clips (made by make_stream.swift) in a loop on Hikvision-style pa
   rtsp://127.0.0.1:8554/Streaming/Channels/102   sub-stream  (--sub; omit to test "no sub-stream")
 
 Digest authentication with throwaway TEST credentials (default testuser / testpass — not a real
-camera login). RTP over RTSP-interleaved TCP or over UDP. H.264 (RFC 6184) and H.265 (RFC 7798).
+camera login). With --url-key KEY a SecuritySpy-style `?auth=KEY` in the URL is accepted instead
+(TEST key only). RTP over RTSP-interleaved TCP or over UDP. H.264 (RFC 6184) and H.265 (RFC 7798).
 
 Control port (plain TCP, default 8555), one command per connection:
   echo "stall 8" | nc 127.0.0.1 8555   # keep sockets open but send nothing for 8 s (cable pulled)
@@ -20,6 +21,7 @@ import base64
 import hashlib
 import os
 import random
+import re
 import socket
 import struct
 import sys
@@ -276,6 +278,9 @@ def handle_client(conn, addr, clips, args, control):
                 else:
                     expect = md5(f"{ha1}:{d.get('nonce')}:{ha2}")
                 ok = d.get("username") == args.user and d.get("response") == expect
+            # SecuritySpy API key in the URL; FFmpeg appends /trackID=1 after the query on SETUP
+            if not ok and args.url_key and re.search(r"[?&]auth=" + re.escape(args.url_key) + r"(?:[&/]|$)", url):
+                ok = True
             if not ok:
                 if auth:
                     log(f"{addr[1]} auth FAILED for user {parse_digest(auth).get('username') if auth.startswith('Digest ') else '?'}")
@@ -363,6 +368,7 @@ def main():
     p.add_argument("--control-port", type=int, default=8555)
     p.add_argument("--user", default="testuser")      # TEST credentials only
     p.add_argument("--password", default="testpass")  # TEST credentials only
+    p.add_argument("--url-key", default=None, help="also accept ?auth=<key> in the URL, like SecuritySpy (TEST key only)")
     p.add_argument("--main", default=os.path.join(here, "work/main.264"))
     p.add_argument("--sub", default=None, help="sub-stream clip for /102 (omit = no sub-stream)")
     p.add_argument("--fps", type=int, default=25)

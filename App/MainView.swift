@@ -104,6 +104,7 @@ private struct StateOverlay: View {
                 Text("Connect to your IP camera or use a webcam.")
             } actions: {
                 Button("Connect to IP camera…") { camera.useIPCamera() }
+                Button("Use SecuritySpy…") { camera.useSecuritySpy() }
                 Button("Use webcam") { camera.useWebcam() }
             }
             .foregroundStyle(.secondary)

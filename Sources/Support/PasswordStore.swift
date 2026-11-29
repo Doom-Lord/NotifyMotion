@@ -54,24 +54,34 @@ struct KeychainPasswordStore: PasswordStore {
     }
 }
 
-/// The camera login as one Keychain item (username and password together), JSON `{"username","password"}`.
+/// The camera login as one Keychain item (username and password together), JSON `{"username","password"}`;
+/// a SecuritySpy API key adds `"kind":"urlKey"` (empty username, the key as the password).
 enum CameraLoginItem {
     static let account = "login"
 
     private struct Payload: Codable {
-        var username: String
+        var kind: String?
         var password: String
+        var username: String
     }
 
     static func encode(_ c: RTSPCredentials) -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
-        let data = (try? encoder.encode(Payload(username: c.username, password: c.password))) ?? Data()
+        let kind = c.kind == .login ? nil : c.kind.rawValue
+        let data = (try? encoder.encode(Payload(kind: kind, password: c.password, username: c.username))) ?? Data()
         return String(decoding: data, as: UTF8.self)
     }
 
     static func decode(_ s: String) -> RTSPCredentials? {
-        guard let p = try? JSONDecoder().decode(Payload.self, from: Data(s.utf8)), !p.username.isEmpty else { return nil }
-        return RTSPCredentials(username: p.username, password: p.password)
+        guard let p = try? JSONDecoder().decode(Payload.self, from: Data(s.utf8)) else { return nil }
+        switch p.kind.flatMap(RTSPCredentials.Kind.init(rawValue:)) ?? .login {
+        case .urlKey:
+            guard !p.password.isEmpty else { return nil }
+            return RTSPCredentials(username: "", password: p.password, kind: .urlKey)
+        case .login:
+            guard !p.username.isEmpty else { return nil }
+            return RTSPCredentials(username: p.username, password: p.password)
+        }
     }
 }

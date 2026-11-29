@@ -53,6 +53,77 @@ import Testing
         camera.stopSources(); again.stopSources() // stop the RTSP attempts (never start a real webcam here)
     }
 
+    @Test func securitySpyKeyItemRoundTrips() {
+        let key = RTSPCredentials(username: "", password: "API_abc", kind: .urlKey)
+        #expect(CameraLoginItem.encode(key) == #"{"kind":"urlKey","password":"API_abc","username":""}"#)
+        #expect(CameraLoginItem.decode(CameraLoginItem.encode(key)) == key)
+        #expect(CameraLoginItem.decode(#"{"kind":"urlKey","password":"","username":""}"#) == nil)
+        // a normal login still encodes exactly as before (no "kind")
+        #expect(CameraLoginItem.encode(RTSPCredentials(username: "a", password: "b")) == #"{"password":"b","username":"a"}"#)
+    }
+
+    /// Pasting the URL Generator's whole URL: the key is used, remembered only in the (memory) Keychain,
+    /// and never reaches settings.json.
+    @Test func pastedSecuritySpyURLKeepsTheKeyOutOfSettings() async throws {
+        let logins = MemoryPasswordStore()
+        let (camera, file) = makeCamera(logins)
+        // the username field may still show the previous camera's user; the empty password means "use the key"
+        camera.login(url: "rtsp://127.0.0.1:9/stream?cameraNum=0&vcodec=h264&auth=API_SeCrEtKeY", username: "camuser", password: "", remember: true)
+        #expect(camera.loginError == nil)
+        #expect(camera.settings.rtsp.url == "rtsp://127.0.0.1:9/stream?cameraNum=0&vcodec=h264")
+        #expect(camera.lastUsername == "")
+        try await eventually { logins.password(account: CameraLoginItem.account) != nil }
+        #expect(CameraLoginItem.decode(logins.password(account: CameraLoginItem.account) ?? "")
+            == RTSPCredentials(username: "", password: "API_SeCrEtKeY", kind: .urlKey))
+
+        try await eventually { (try? Data(contentsOf: file)).map { String(decoding: $0, as: UTF8.self).contains("cameraNum") } ?? false }
+        let json = String(decoding: try Data(contentsOf: file), as: UTF8.self)
+        #expect(!json.contains("SeCrEtKeY"))
+        #expect(!json.contains("auth"))
+
+        let (again, _) = makeCamera(logins, settings: file)
+        #expect(await again.loadRememberedLogin())
+        camera.stopSources(); again.stopSources()
+    }
+
+    /// The login sheet's SecuritySpy form: URL + API key field (or a key still in the URL); no key = error.
+    @Test func securitySpyFormLogin() async throws {
+        let logins = MemoryPasswordStore()
+        let (camera, file) = makeCamera(logins)
+        #expect(camera.defaultLoginStyle == .camera)
+        camera.useSecuritySpy()
+        #expect(camera.showLogin && camera.requestedLoginStyle == .securitySpy)
+
+        camera.loginSecuritySpy(url: "rtsp://127.0.0.1:9/stream?cameraNum=0&vcodec=h264", apiKey: "  ")
+        #expect(camera.loginError != nil)
+        #expect(camera.showLogin)
+
+        camera.loginSecuritySpy(url: "rtsp://127.0.0.1:9/stream?cameraNum=1&vcodec=h264", apiKey: " API_FieldKey ", remember: true)
+        #expect(camera.loginError == nil && !camera.showLogin)
+        #expect(camera.settings.rtsp.url == "rtsp://127.0.0.1:9/stream?cameraNum=1&vcodec=h264")
+        #expect(camera.defaultLoginStyle == .securitySpy)
+        try await eventually { logins.password(account: CameraLoginItem.account) != nil }
+        #expect(CameraLoginItem.decode(logins.password(account: CameraLoginItem.account) ?? "")
+            == RTSPCredentials(username: "", password: "API_FieldKey", kind: .urlKey))
+
+        // key left in the pasted URL, field empty
+        camera.loginSecuritySpy(url: "rtsp://127.0.0.1:9/stream?cameraNum=2&auth=API_InURL", apiKey: "")
+        #expect(camera.loginError == nil)
+        #expect(camera.settings.rtsp.url == "rtsp://127.0.0.1:9/stream?cameraNum=2")
+        try await eventually { logins.password(account: CameraLoginItem.account) == nil }   // Remember off this time
+
+        try await eventually { (try? Data(contentsOf: file)).map { String(decoding: $0, as: UTF8.self).contains("cameraNum=2") } ?? false }
+        let json = String(decoding: try Data(contentsOf: file), as: UTF8.self)
+        #expect(!json.contains("API_"))
+        camera.stopSources()
+    }
+
+    @Test func recognisesSecuritySpyURLs() {
+        #expect(RTSPURL.looksLikeSecuritySpy("rtsp://localhost:8000/stream?cameraNum=0&vcodec=h264"))
+        #expect(RTSPURL.looksLikeSecuritySpy("rtsp://h:8000/++stream?cameranum=3"))
+        #expect(!RTSPURL.looksLikeSecuritySpy(RTSPURL.defaultMain))
+    }
+
     @Test func loggingInWithoutRememberDeletesAnOldItem() async throws {
         let logins = MemoryPasswordStore()
         let (camera, _) = makeCamera(logins)
