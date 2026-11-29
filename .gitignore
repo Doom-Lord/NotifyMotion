@@ -31,4 +31,5 @@ Vendor/FFmpeg/work/
 # Generated RTSP test clips
 tools/rtsp_test_server/work/
 tools/bench_model/work/
+tools/tapo_test_hub/work/
 dist/
