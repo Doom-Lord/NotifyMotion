@@ -4,16 +4,22 @@
 // Annex-B elementary stream with an access-unit delimiter before every frame and SPS/PPS(/VPS)
 // before every keyframe (like Hikvision cameras send them in-band).
 //
-// usage: swift make_stream.swift <h264|hevc> <width> <height> <fps> <seconds> <out.264|out.265>
+// usage: swift make_stream.swift <h264|hevc> <width> <height> <fps> <seconds> <out.264|out.265> [photo.jpg]
+// With a photo (e.g. Tests/Fixtures/images/people_pigeons.jpg) the clip shows it slowly panning
+// instead of the plain background, so the person detector has something to find.
 import AppKit
 import CoreMedia
 import VideoToolbox
 
 let args = CommandLine.arguments
-guard args.count == 7, let w = Int(args[2]), let h = Int(args[3]), let fps = Int(args[4]), let secs = Int(args[5]) else {
-    print("usage: swift make_stream.swift <h264|hevc> <width> <height> <fps> <seconds> <out>")
+guard args.count == 7 || args.count == 8, let w = Int(args[2]), let h = Int(args[3]), let fps = Int(args[4]), let secs = Int(args[5]) else {
+    print("usage: swift make_stream.swift <h264|hevc> <width> <height> <fps> <seconds> <out> [photo.jpg]")
     exit(2)
 }
+let photo: CGImage? = args.count == 8
+    ? NSImage(contentsOfFile: args[7]).flatMap { $0.cgImage(forProposedRect: nil, context: nil, hints: nil) }
+    : nil
+if args.count == 8, photo == nil { fatalError("can't read \(args[7])") }
 let hevc = args[1] == "hevc"
 let outURL = URL(fileURLWithPath: args[6])
 var output = Data()
@@ -77,11 +83,19 @@ for frame in 0..<total {
                         bytesPerRow: CVPixelBufferGetBytesPerRow(pb), space: CGColorSpaceCreateDeviceRGB(),
                         bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
     let t = Double(frame) / Double(total)
-    ctx.setFillColor(CGColor(red: 0.15, green: 0.2 + 0.3 * t, blue: 0.35, alpha: 1))
-    ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
-    let box = CGFloat(h) / 4
-    ctx.setFillColor(CGColor(red: 1, green: 0.8, blue: 0.1, alpha: 1))
-    ctx.fill(CGRect(x: (CGFloat(w) - box) * CGFloat(t), y: CGFloat(h) / 2 - box / 2, width: box, height: box))
+    if let photo {
+        // aspect-fill, 10 % larger than the frame, panning left → right and back over the clip
+        let s = max(CGFloat(w) / CGFloat(photo.width), CGFloat(h) / CGFloat(photo.height)) * 1.1
+        let pw = CGFloat(photo.width) * s, ph = CGFloat(photo.height) * s
+        let pan = (1 - cos(2 * .pi * t)) / 2
+        ctx.draw(photo, in: CGRect(x: -(pw - CGFloat(w)) * pan, y: -(ph - CGFloat(h)) / 2, width: pw, height: ph))
+    } else {
+        ctx.setFillColor(CGColor(red: 0.15, green: 0.2 + 0.3 * t, blue: 0.35, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        let box = CGFloat(h) / 4
+        ctx.setFillColor(CGColor(red: 1, green: 0.8, blue: 0.1, alpha: 1))
+        ctx.fill(CGRect(x: (CGFloat(w) - box) * CGFloat(t), y: CGFloat(h) / 2 - box / 2, width: box, height: box))
+    }
     let label = "NotifyMotion test \(w)x\(h) \(hevc ? "H.265" : "H.264") frame \(frame)" as NSString
     NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
     label.draw(at: NSPoint(x: 20, y: 20), withAttributes: [.font: NSFont.monospacedSystemFont(ofSize: CGFloat(h) / 18, weight: .bold), .foregroundColor: NSColor.white])

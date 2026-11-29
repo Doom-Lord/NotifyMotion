@@ -9,6 +9,7 @@ mkdir -p work
 swift make_stream.swift h264 1280 720 25 10 work/main.264
 swift make_stream.swift h264  640 360 25 10 work/sub.264
 swift make_stream.swift hevc 1280 720 25 10 work/main.265
+swift make_stream.swift h264 1280 720 25 10 work/people.264 ../../Tests/Fixtures/images/people_pigeons.jpg  # panning photo with people + pigeons (detection)
 python3 server.py --sub work/sub.264                                    # :8554, H.264 101 + 102
 python3 server.py --port 8564 --control-port 8565 --main work/main.265 --no-sprop   # H.265, in-band SPS only
 ```
