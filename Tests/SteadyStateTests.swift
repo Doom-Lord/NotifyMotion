@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import CoreVideo
+import Darwin
+import Foundation
+import Synchronization
+import Testing
+@testable import NotifyMotion
+
+/// Counts heap allocations process-wide through libmalloc's `malloc_logger` hook (the one
+/// MallocStackLogging uses). The callback must not allocate: atomics only.
+enum AllocationCounter {
+    typealias Logger = @convention(c) (UInt32, UInt, UInt, UInt, UInt, UInt32) -> Void
+
+    struct Counts: CustomStringConvertible {
+        var all = 0, bytes = 0, large = 0, largeBytes = 0
+        static func - (a: Counts, b: Counts) -> Counts {
+            Counts(all: a.all - b.all, bytes: a.bytes - b.bytes, large: a.large - b.large, largeBytes: a.largeBytes - b.largeBytes)
+        }
+        var description: String { "\(all) allocs / \(bytes / 1024) KB, \(large) ≥ 64 KB (\(largeBytes / 1024) KB)" }
+    }
+
+    static let largeLimit = 64 * 1024
+    nonisolated(unsafe) static var sampling = false
+    static let maxSamples = 20000
+    nonisolated(unsafe) static let samples = UnsafeMutablePointer<UnsafeMutableRawPointer?>.allocate(capacity: 20000 * 24)
+    nonisolated(unsafe) static let sampled = Atomic<Int>(0)
+
+    static func report() {
+        let n = min(sampled.load(ordering: .relaxed), maxSamples)
+        var bySite: [String: (Int, Int)] = [:]
+        for k in 0..<n {
+            let base = samples.advanced(by: k * 24)
+            let size = Int(bitPattern: base.pointee)
+            var names: [String] = []
+            for f in 1..<24 {
+                guard let a = base.advanced(by: f).pointee else { break }
+                var info = Dl_info()
+                if dladdr(a, &info) != 0, let sym = info.dli_sname {
+                    let name = String(cString: sym)
+                    if name.contains("malloc") || name.contains("swift_slowAlloc") || name.contains("swift_allocObject") || name.contains("_swift_allocObject") { continue }
+                    names.append(name.count > 90 ? String(name.prefix(90)) : name)
+                }
+                if names.count == 6 { break }
+            }
+            let key = (size >= largeLimit ? "LARGE \(size) " : "") + names.joined(separator: " < ")
+            let v = bySite[key] ?? (0, 0)
+            bySite[key] = (v.0 + 1, v.1 + size)
+        }
+        for (k, v) in bySite.sorted(by: { $0.value.0 > $1.value.0 }).prefix(40) { print("SITE \(v.0)x \(v.1 / 1024) KB: \(k)") }
+    }
+    nonisolated(unsafe) static let all = Atomic<Int>(0)
+    nonisolated(unsafe) static let bytes = Atomic<Int>(0)
+    nonisolated(unsafe) static let large = Atomic<Int>(0)
+    nonisolated(unsafe) static let largeBytes = Atomic<Int>(0)
+
+    private static let logger: Logger = { type, _, arg2, arg3, _, _ in
+        // MALLOC_LOG_TYPE_ALLOCATE = 2, DEALLOCATE = 4; realloc logs both with the size in arg3
+        guard type & 2 != 0 else { return }
+        let size = Int(type & 4 != 0 ? arg3 : arg2)
+        AllocationCounter.all.add(1, ordering: .relaxed)
+        AllocationCounter.bytes.add(size, ordering: .relaxed)
+        let n = AllocationCounter.all.load(ordering: .relaxed)
+        if AllocationCounter.sampling, (size >= AllocationCounter.largeLimit || n % 211 == 0) {
+            let k = AllocationCounter.sampled.add(1, ordering: .relaxed).oldValue
+            if k < AllocationCounter.maxSamples {
+                let base = AllocationCounter.samples.advanced(by: k * 24)
+                base.pointee = UnsafeMutableRawPointer(bitPattern: size)
+                _ = backtrace(base.advanced(by: 1), 23)
+            }
+        }
+        if size >= AllocationCounter.largeLimit {
+            AllocationCounter.large.add(1, ordering: .relaxed)
+            AllocationCounter.largeBytes.add(size, ordering: .relaxed)
+        }
+    }
+
+    private static var slot: UnsafeMutablePointer<Logger?>? {
+        dlsym(UnsafeMutableRawPointer(bitPattern: -2), "malloc_logger")?.assumingMemoryBound(to: Logger?.self) // RTLD_DEFAULT
+    }
+
+    static func install() -> Bool {
+        guard let slot, slot.pointee == nil else { return false } // MallocStackLogging owns it
+        // initialise every lazy static now: swift_once inside the malloc callback would recurse
+        _ = (all.load(ordering: .relaxed), bytes.load(ordering: .relaxed), large.load(ordering: .relaxed),
+             largeBytes.load(ordering: .relaxed), sampled.load(ordering: .relaxed), samples, sampling, largeLimit, maxSamples)
+        slot.pointee = logger
+        return true
+    }
+
+    static func uninstall() { slot?.pointee = nil }
+
+    static var now: Counts {
+        Counts(all: all.load(ordering: .relaxed), bytes: bytes.load(ordering: .relaxed),
+               large: large.load(ordering: .relaxed), largeBytes: largeBytes.load(ordering: .relaxed))
+    }
+}
+
+/// Phase 6: the frame pipeline must not allocate frame-sized buffers per frame in steady state
+/// (pixel buffers and model outputs come from pools / reused backings) and must not grow.
+@Suite("Steady state", .serialized)
+struct SteadyStateTests {
+    @Test func framePipelineHasNoPerFrameBufferAllocationsAndDoesNotGrow() async throws {
+        let runner = ModelRunner()
+        try await runner.load(from: .main, computeUnits: .cpuAndNeuralEngine)
+        let zone = rectZone("Square", 0, 0.45, 0.55, 0.55)
+        var filters = FilterSettings()
+        filters.cooldownSeconds = 1
+        let processor = FrameProcessor(runner: runner, config: EngineConfig(filters: filters, zones: [zone]))
+        let pb = try toNV12(try loadBGRA("people_pigeons.jpg"))
+        let t0 = ContinuousClock.now
+        var i = 0
+        func step(_ n: Int) async throws {
+            for _ in 0..<n {
+                let frame = Frame(pixelBuffer: pb, pts: .invalid, receivedAt: t0 + .milliseconds(200 * i))
+                _ = try await processor.process(frame, fullRes: nil)
+                i += 1
+            }
+        }
+        try await step(30) // warm-up: pools, Core ML caches, first second looks
+
+        guard AllocationCounter.install() else {
+            Issue.record("malloc_logger is taken (MallocStackLogging on?)")
+            return
+        }
+        defer { AllocationCounter.uninstall() }
+        let frames = 200
+        let footprint0 = residentFootprint()
+        let c0 = AllocationCounter.now
+        AllocationCounter.sampling = ProcessInfo.processInfo.environment["NM_ALLOC_SITES"] != nil // set it to print the top call sites
+        try await step(frames)
+        AllocationCounter.sampling = false
+        AllocationCounter.report()
+        let c1 = AllocationCounter.now
+        try await step(frames)
+        let c2 = AllocationCounter.now
+        let footprint2 = residentFootprint()
+
+        let a = c1 - c0, b = c2 - c1
+        let perFrame = Double(a.all + b.all) / Double(2 * frames)
+        let kbPerFrame = Double(a.bytes + b.bytes) / 1024 / Double(2 * frames)
+        print("steady state: \(frames) frames: \(a); next \(frames): \(b); \(String(format: "%.0f", perFrame)) allocs and \(String(format: "%.1f", kbPerFrame)) KB per frame; footprint \(footprint0 / 1_048_576) → \(footprint2 / 1_048_576) MB")
+
+        // A 1080p NV12 frame is 3 MB, the model input 1.6 MB, its output 1.4 MB: none of them may be
+        // allocated per frame (pools / reused backings). The only large ones left are vImageScale's own
+        // 4 transient shear buffers (1–1.5 MB, freed at once; a temp buffer is passed but its shear stages
+        // still allocate). Small bookkeeping (Core ML feature dictionaries, detection arrays) is fine.
+        let largePerFrame = Double(a.large + b.large) / Double(2 * frames)
+        #expect(largePerFrame <= 4.0, "large allocations per frame: \(a) / \(b)")
+        let smallKB = Double(a.bytes - a.largeBytes + b.bytes - b.largeBytes) / 1024 / Double(2 * frames)
+        #expect(smallKB < 256, "small allocations: \(smallKB) KB per frame")
+        // Debug (-Onone) build: was ~15,000 per frame before NMS/sort used pointer loops (Phase 6)
+        #expect(perFrame < 3000)
+        // no growth: the second batch allocates about as much as the first, and the footprint stays flat
+        #expect(Double(b.all) < Double(a.all) * 1.25 + 100)
+        #expect(footprint2 < footprint0 + 20 * 1_048_576, "footprint grew \(footprint0) → \(footprint2)")
+    }
+
+    private func residentFootprint() -> Int {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+        let r = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
+        }
+        return r == KERN_SUCCESS ? Int(info.phys_footprint) : 0
+    }
+}

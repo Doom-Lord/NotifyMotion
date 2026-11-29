@@ -117,19 +117,79 @@ final class YOLOPostprocessor {
                 out.append(Candidate(classID: cls, score: score, x1: cx - hw, y1: cy - hh, x2: cx + hw, y2: cy + hh))
             }
         }
-        out.sort { $0.score > $1.score }
+        return Self.sortedByScore(out)
+    }
+
+    /// Highest score first, stable for equal scores (like the stable sort it replaces). vDSP sorts
+    /// an index array; the generic `sort` heap-allocated per comparison in -Onone builds (thousands
+    /// of allocations per frame, Phase 6 steady-state test).
+    static func sortedByScore(_ c: [Candidate]) -> [Candidate] {
+        let n = c.count
+        guard n > 1 else { return c }
+        // vDSP_vsorti isn't stable: break ties by the original position (score - tiny * index)
+        var keys = [Float](repeating: 0, count: n)
+        var order = [vDSP_Length](repeating: 0, count: n)
+        var out = [Candidate]()
+        out.reserveCapacity(n)
+        c.withUnsafeBufferPointer { cb in
+            let cp = cb.baseAddress!
+            keys.withUnsafeMutableBufferPointer { kb in
+                order.withUnsafeMutableBufferPointer { ob in
+                    let k = kb.baseAddress!, o = ob.baseAddress!
+                    var i = 0
+                    while i < n { k[i] = cp[i].score; o[i] = vDSP_Length(i); i += 1 }
+                    vDSP_vsorti(k, o, nil, vDSP_Length(n), -1)
+                    // restore stability inside runs of equal scores (rare: FP16 outputs can tie)
+                    var start = 0
+                    while start < n {
+                        var end = start + 1
+                        while end < n && k[Int(o[end])] == k[Int(o[start])] { end += 1 }
+                        if end - start > 1 {
+                            // insertion sort by index on the small run
+                            var a = start + 1
+                            while a < end {
+                                let v = o[a]
+                                var b = a - 1
+                                while b >= start && o[b] > v { o[b + 1] = o[b]; b -= 1 }
+                                o[b + 1] = v
+                                a += 1
+                            }
+                        }
+                        start = end
+                    }
+                    i = 0
+                    while i < n { out.append(cp[Int(o[i])]); i += 1 }
+                }
+            }
+        }
         return out
     }
 
     /// Class-wise greedy NMS over score-sorted candidates; result stays score-sorted.
     func nms(_ sorted: [Candidate]) -> [Candidate] {
-        var kept: [Candidate] = []
-        kept.reserveCapacity(min(sorted.count, config.maxDetections))
-        for c in sorted {
-            if kept.contains(where: { $0.classID == c.classID && $0.iou(c) > config.iou }) { continue }
-            kept.append(c)
-            if kept.count == config.maxDetections { break }
+        let limit = min(sorted.count, config.maxDetections)
+        guard limit > 0 else { return [] }
+        let iouLimit = config.iou
+        // pointer loops, not `contains(where:)`: the closure + generic iteration allocated per step in Debug builds
+        let keptPtr = UnsafeMutablePointer<Candidate>.allocate(capacity: limit)
+        defer { keptPtr.deallocate() }
+        var kept = 0
+        sorted.withUnsafeBufferPointer { sb in
+            let sp = sb.baseAddress!
+            var i = 0
+            outer: while i < sb.count {
+                let c = sp[i]
+                i += 1
+                var j = 0
+                while j < kept {
+                    if keptPtr[j].classID == c.classID && keptPtr[j].iou(c) > iouLimit { continue outer }
+                    j += 1
+                }
+                (keptPtr + kept).initialize(to: c)
+                kept += 1
+                if kept == limit { break }
+            }
         }
-        return kept
+        return Array(UnsafeBufferPointer(start: keptPtr, count: kept))
     }
 }
