@@ -122,11 +122,12 @@ print("model \(info.name) \(info.inputWidth)×\(info.inputHeight) on \(info.comp
 var transfer: VTPixelTransferSession?
 VTPixelTransferSessionCreate(allocator: nil, pixelTransferSessionOut: &transfer)
 
-/// Any pixel buffer → NV12 (420v) at the given size.
+/// Any pixel buffer → NV12 (420v, BT.709 like the camera and Tests' `toNV12`) at the given size.
 @MainActor func scaled(_ src: CVPixelBuffer, width: Int, height: Int) throws -> CVPixelBuffer {
     var out: CVPixelBuffer?
     let attrs: [CFString: Any] = [kCVPixelBufferIOSurfacePropertiesKey: [CFString: Any]()]
     CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, attrs as CFDictionary, &out)
+    if let out { CVBufferSetAttachment(out, kCVImageBufferYCbCrMatrixKey, kCVImageBufferYCbCrMatrix_ITU_R_709_2, .shouldPropagate) }
     guard let out, VTPixelTransferSessionTransferImage(transfer!, from: src, to: out) == noErr else {
         throw NSError(domain: "replay", code: 1, userInfo: [NSLocalizedDescriptionKey: "pixel transfer failed"])
     }
