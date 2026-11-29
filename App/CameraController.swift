@@ -237,7 +237,7 @@ final class CameraController {
         let rtsp = RTSPSource(options: options, hub: previewHub)
         source = rtsp
         sourceName = rtsp.displayName
-        Log.capture.notice("source: IP camera \(RTSPURL.redacted(RTSPURL.withCredentials(options.url, options.credentials)), privacy: .public)")
+        Log.capture.notice("source: IP camera \(RTSPURL.redacted(options.url, options.credentials), privacy: .public)")
         rtsp.start { [weak self] state in
             Task { @MainActor in self?.mainStateChanged(state, generation: gen) }
         }

@@ -63,7 +63,7 @@ final class RTSPSource: VideoSource, @unchecked Sendable {
             guard let self, !self.isStopped else { return }
             onState(state)
         }
-        let redactedURL = RTSPURL.redacted(RTSPURL.withCredentials(options.url, options.credentials))
+        let redactedURL = RTSPURL.redacted(options.url, options.credentials)
         var attempt = 0
         var authFailures = 0
         var everLive = false

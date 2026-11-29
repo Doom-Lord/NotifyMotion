@@ -52,10 +52,21 @@ enum RTSPURL {
 
     /// `rtsp://user:pass@host/...` with user and password percent-encoded (FFmpeg URL-decodes them).
     static func withCredentials(_ url: String, _ credentials: RTSPCredentials?) -> String {
-        guard let credentials, !credentials.username.isEmpty,
-              let schemeEnd = url.range(of: "://") else { return url }
-        let user = encodeUserInfo(credentials.username)
-        let pass = encodeUserInfo(credentials.password)
+        guard let credentials, !credentials.username.isEmpty else { return url }
+        return replacingUserInfo(url, user: encodeUserInfo(credentials.username), pass: encodeUserInfo(credentials.password))
+    }
+
+    /// What `redacted(withCredentials(url, credentials))` gives, without ever building a string that
+    /// holds the password.
+    static func redacted(_ url: String, _ credentials: RTSPCredentials?) -> String {
+        guard let credentials, !credentials.username.isEmpty else { return redacted(url) }
+        return replacingUserInfo(url, user: encodeUserInfo(credentials.username), pass: "***")
+    }
+
+    /// `scheme://user:pass@authority/rest`, any userinfo already in `url` dropped. `user` and `pass` are
+    /// inserted as given (already encoded).
+    private static func replacingUserInfo(_ url: String, user: String, pass: String) -> String {
+        guard let schemeEnd = url.range(of: "://") else { return url }
         let afterScheme = url[schemeEnd.upperBound...]
         // Drop any userinfo already present.
         let hostPart = afterScheme.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
@@ -106,7 +117,8 @@ enum RTSPURL {
 
 enum LogRedaction {
     // scheme://user:password@  →  scheme://user:***@
-    private static var userInfo: Regex<AnyRegexOutput> { try! Regex(#"([A-Za-z][A-Za-z0-9+.\-]*://)([^:/@\s]*):([^@\s/]*)@"#) }
+    // Compiled once (this runs for every FFmpeg log line). Regex isn't Sendable, but it is immutable.
+    nonisolated(unsafe) private static let userInfo = try! Regex(#"([A-Za-z][A-Za-z0-9+.\-]*://)([^:/@\s]*):([^@\s/]*)@"#)
 
     static func redactCredentials(in text: String) -> String {
         text.replacing(userInfo) { match in

@@ -109,6 +109,15 @@ struct RTSPURLTests {
         #expect(!red.contains("hunter2"))
     }
 
+    /// The redacted log form straight from URL + login matches redacting the full URL.
+    @Test func redactsWithoutBuildingThePasswordURL() {
+        let c = RTSPCredentials(username: "ad min", password: "p@ss:w/rd%1")
+        for url in [RTSPURL.defaultMain, "rtsp://old:secret@cam.local/live"] {
+            #expect(RTSPURL.redacted(url, c) == RTSPURL.redacted(RTSPURL.withCredentials(url, c)))
+        }
+        #expect(RTSPURL.redacted("rtsp://old:secret@cam.local/live", nil) == "rtsp://old:***@cam.local/live")
+    }
+
     @Test func redactsInsideFreeText() {
         let text = "Could not open rtsp://admin:Secr3t@10.0.0.2/x and http://a:b@host"
         let red = LogRedaction.redactCredentials(in: text)
