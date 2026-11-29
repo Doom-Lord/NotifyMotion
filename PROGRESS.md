@@ -9,6 +9,12 @@
 
 ## Phase log
 
+### Remember the camera login (2026-11-29, owner request)
+- Login sheet: **Remember the login in the Keychain** (off by default). On: username + password as one Keychain item (`com.doomlord.NotifyMotion.camera` / `login`, JSON), `rtsp.rememberLogin` in settings.json; the next launch reads it off the main actor and connects without the sheet (a rejected login still shows the sheet, prefilled with Remember on). Off, or a login without it, deletes the item. Settings → Camera → **Forget Saved Login**. General → Startup text says which applies.
+- The app as **unit-test host** no longer uses the remembered camera login or starts the Tapo hub (`Bundle.isUnitTestHost`): with the owner's login remembered (ticked on a login sheet the test host showed, 17:18), the test host connected to the real camera and hub during tests, which broke the steady-state allocation test and the diagnostics test. Login tests stop their sources instead of switching to the (real) webcam. Diagnostics test uses a username nobody else logs in with.
+- Tests: 196 (+4: item round trip incl. quotes/colons, remember → saved → read back → forget, login without Remember deletes, old settings default off). 4 full runs in a row green.
+- Not clicked by Claude (no computer use in this session): the Remember checkbox and Forget Saved Login.
+
 ### Tapo hub siren (H200), native (2026-11-29, owner request)
 The Zorin version (NotifyMotionforZorin) rings a Tapo hub through python-kasa; this is the same feature in Swift, no Python.
 Done:
@@ -184,6 +190,7 @@ Reference results (Core ML FP16 vs PyTorch FP32, same detections on all 3 images
 | pigeon_only (1280×960) | 1 bird (0.96) | 0.4 px | 0.001 |
 
 ## Decisions made (and why)
+- **Camera login in the Keychain, opt-in** (owner approved 2026-11-29): an alarm stuck at the login sheet after a power cut is a real gap; off by default because the camera login opens the live video. One item for username + password so a later username change can't pair with a stale password.
 - **Tapo password in the Keychain** (owner approved 2026-11-29, exception to CLAUDE.md rule 2): an alarm siren that needs the password typed after every restart would fail silently after a power cut. Off switch = memory only. Login keychain generic password, no entitlement (the data-protection keychain needs a team ID). Ad-hoc builds: after an update macOS may ask once to allow access (listed in PERMISSIONS_AND_PRIVACY.md). No new entitlement, no new framework prompt; the Local Network string now mentions the hub.
 - **H200 (HTTPS + AES) only, IP typed in, no discovery** (owner agreed): discovery is UDP broadcast (needs `network.server` for replies); H100 uses KLAP over HTTP, a separate transport (backlog).
 - **Hub rings with the zone's sound, not instead of it**; per-zone switch default on; the duration is the hub's own timer, so a quit app can't leave it ringing for more than 5 min.

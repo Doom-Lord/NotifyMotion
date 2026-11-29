@@ -31,14 +31,19 @@ Request camera permission **lazily** (`AVCaptureDevice.requestAccess` only when 
 | First launch of the downloaded DMG build | Gatekeeper: "Apple could not verify…" → System Settings → Privacy & Security → **Open Anyway** | yes (ad-hoc, not notarised; not a TCC permission) |
 | First connection to an IP camera on the LAN | **Local Network** ("NotifyMotion would like to find and connect to devices on your local network") | yes for RTSP |
 | First time **Webcam** is chosen | **Camera** | only for webcams |
-| First launch after an app update, with a remembered Tapo password | possibly a **Keychain** "NotifyMotion wants to use your confidential information…" (ad-hoc builds: the item's access list names the old signature); **Always Allow** | only with the Tapo hub + Remember |
+| First launch after an app update, with a remembered Tapo password or camera login | possibly a **Keychain** "NotifyMotion wants to use your confidential information…" (ad-hoc builds: the item's access list names the old signature); **Always Allow** | only with the Tapo hub + Remember |
 | "Start at login" switched on | system notice "Login Items added" (no question) | only if turned on |
 | Export…, Import…, Export Diagnostics… | the open/save panel itself (no extra prompt) | only when used |
 Nothing else: no Microphone, Notifications, Accessibility, Screen Recording, Files & Folders, Bluetooth or Location prompt. (A silent Accessibility *preflight* by a system framework shows in the TCC log at launch, without a prompt; see PROGRESS.md.)
 
 ## Privacy
 - Credentials: memory only, cleared on quit, redacted in logs, never in settings/crash reports.
-  **One exception** (owner-approved 2026-11-29): the **Tapo account password** for the hub siren is saved
+  **Camera login exception** (owner-approved 2026-11-29): the login sheet's "Remember the login in the
+  Keychain" (**off** by default) saves username + password as one login-keychain item (service
+  `com.doomlord.NotifyMotion.camera`, account `login`); the next launch reads it and connects without the
+  sheet. settings.json only holds `rtsp.rememberLogin`. Settings → Camera → Forget Saved Login deletes it;
+  logging in without Remember deletes it too. Anyone using the Mac account can read it in Keychain Access.
+  **Tapo exception** (owner-approved 2026-11-29): the **Tapo account password** for the hub siren is saved
   in the login **Keychain** (generic password, service `com.doomlord.NotifyMotion.tapo`, account = the
   email) when "Remember the password in the Keychain" is on (default), so the siren works after a
   restart. Off = memory only. The email and hub IP are in settings.json; the password never is.

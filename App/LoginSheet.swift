@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import SwiftUI
 
-/// Asked on every launch (and after a rejected login). The username and password are kept in
-/// memory only for this app session; they are never written to disk or logged.
+/// Asked at launch (unless "Remember" was ticked) and after a rejected login. The login is kept in memory,
+/// and in the Keychain only with "Remember"; never in settings.json or the logs.
 struct LoginSheet: View {
     @Environment(CameraController.self) private var camera
     @State private var url = ""
     @State private var username = ""
     @State private var password = ""
+    @State private var remember = false
     @FocusState private var focus: Field?
 
     private enum Field { case url, username, password }
@@ -18,8 +19,10 @@ struct LoginSheet: View {
                 Image(systemName: "video.badge.ellipsis").font(.largeTitle).foregroundStyle(.tint)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Connect to your IP camera").font(.title3.bold())
-                    Text("The login is kept in memory only until you quit NotifyMotion.")
+                    Text(remember ? "The login is saved in your Keychain, so NotifyMotion reconnects by itself after a restart."
+                                  : "The login is kept in memory only until you quit NotifyMotion.")
                         .font(.callout).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
 
@@ -34,6 +37,8 @@ struct LoginSheet: View {
                 SecureField("Password", text: $password)
                     .focused($focus, equals: .password)
                     .onSubmit(connect)
+                Toggle("Remember the login in the Keychain", isOn: $remember)
+                    .help("Reconnect after a restart or power cut without asking. Anyone using your Mac account can see it in Keychain Access.")
             }
             .formStyle(.columns)
 
@@ -59,12 +64,13 @@ struct LoginSheet: View {
             url = camera.settings.rtsp.url
             username = camera.lastUsername
             password = ""
+            remember = camera.settings.rtsp.rememberLogin
             focus = username.isEmpty ? .username : .password
         }
     }
 
     private func connect() {
-        camera.login(url: url, username: username, password: password)
+        camera.login(url: url, username: username, password: password, remember: remember)
         password = ""
     }
 }

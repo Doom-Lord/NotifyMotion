@@ -18,7 +18,7 @@ detections that fired a sound. No video recording. No cloud. No account.
 
 ## Hard rules
 1. **Least permissions.** Follow docs/PERMISSIONS_AND_PRIVACY.md. Never add an entitlement, Info.plist usage string or framework that triggers a new permission prompt without asking me first and recording why in PROGRESS.md.
-2. **Credentials never touch disk or logs.** RTSP username/password live in memory only for the app session. Never print a URL containing credentials; log with `user:***@`. Only exception (owner-approved 2026-11-29): the Tapo hub account password may be kept in the macOS Keychain when the user leaves "Remember" on; never in settings.json or logs.
+2. **Credentials never touch disk or logs.** RTSP username/password live in memory only for the app session. Never print a URL containing credentials; log with `user:***@`. Only exceptions (owner-approved 2026-11-29): the Tapo hub account password (Remember, on by default) and the camera login (login sheet "Remember", off by default) may be kept in the macOS Keychain; never in settings.json or logs. Tests must not touch the real Keychain items (inject `MemoryPasswordStore`; the app as test host skips the remembered camera login and the hub, `Bundle.isUnitTestHost`).
 3. **Everything bundled.** The model ships inside the app bundle. The app must work with the network cable to the internet unplugged (LAN only).
 4. **Licence compliance.** Follow docs/LICENSING.md. Every third-party file or binary gets an entry in `THIRD_PARTY_NOTICES.md`.
 5. **No recording.** Only still JPEG snapshots of events that played a sound.

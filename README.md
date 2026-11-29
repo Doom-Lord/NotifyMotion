@@ -42,8 +42,10 @@ you through three steps. Each step ticks itself off when it's done; you can skip
 later in **Settings → General**.
 
 1. **Choose your camera.**
-   - **IP camera**: enter the stream URL, username and password. NotifyMotion asks for the login at
-     every launch and keeps it in memory only; it is never saved. macOS asks once for
+   - **IP camera**: enter the stream URL, username and password. By default NotifyMotion asks for the
+     login at every launch and keeps it in memory only. Tick **Remember the login in the Keychain** to
+     have it reconnect by itself after a restart or power cut (Settings → Camera → Forget Saved Login
+     removes it). macOS asks once for
      **Local Network** access: click **Allow** (if you clicked "Don't Allow", turn NotifyMotion on in
      System Settings → Privacy & Security → Local Network). If the camera has a sub-stream (`…/102`),
      NotifyMotion finds it and uses it for detection, which saves CPU.
@@ -88,8 +90,9 @@ NotifyMotion is built to know as little as possible and to keep all of it on you
 - **Nothing leaves your Mac.** No telemetry, analytics, crash uploads or update checks. The only
   network connections are to the camera address you enter (RTSP over TCP on your local network) and,
   if you set one up, to your Tapo hub's address (HTTPS on your local network).
-- **The camera password is never stored**: memory only, gone when you quit; never in a file or a log
-  (logs show `user:***@`).
+- **The camera password is not stored unless you ask**: memory only, gone when you quit; with
+  "Remember the login" it is in your Keychain (anyone using your Mac account can see it in Keychain
+  Access). Never in a file or a log (logs show `user:***@`).
 - **The Tapo hub password** (only if you set up a hub) is saved in your **Keychain** while
   "Remember the password in the Keychain" is on, so the siren works after a restart; turn it off to
   keep it in memory only. **Forget Hub** removes it. It is never in a file or a log.
@@ -124,8 +127,10 @@ the retention limits.
    `rm -rf ~/Library/Containers/com.doomlord.NotifyMotion`
 5. Optional, forget its permissions: `tccutil reset All com.doomlord.NotifyMotion`
    (Local Network is listed in System Settings → Privacy & Security → Local Network).
-6. If you used a Tapo hub with "Remember": `security delete-generic-password -s com.doomlord.NotifyMotion.tapo`
-   (or Forget Hub in Settings → Tapo Hub before deleting the app).
+6. If you used "Remember" for the Tapo hub or the camera login:
+   `security delete-generic-password -s com.doomlord.NotifyMotion.tapo` and
+   `security delete-generic-password -s com.doomlord.NotifyMotion.camera`
+   (or Forget Hub / Forget Saved Login in Settings before deleting the app).
 
 ## Build from source
 Requirements: Xcode 16 or later (developed with Xcode 27.2 on macOS 27.2) and

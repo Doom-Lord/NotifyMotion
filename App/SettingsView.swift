@@ -50,8 +50,20 @@ private struct CameraSettingsView: View {
             } header: {
                 Text("IP camera (RTSP over TCP)")
             } footer: {
-                Text("Don't put the username or password in these URLs: NotifyMotion asks for them at launch and keeps them in memory only. If you paste a URL with a login, the login is removed before the URL is saved.")
+                Text("Don't put the username or password in these URLs: NotifyMotion asks for them in the login sheet and keeps them in memory (and in the Keychain if you tick Remember there). If you paste a URL with a login, the login is removed before the URL is saved.")
                     .foregroundStyle(.secondary)
+            }
+            if camera.settings.rtsp.rememberLogin {
+                Section {
+                    HStack {
+                        Text("The camera login is saved in the Keychain.")
+                        Spacer()
+                        Button("Forget Saved Login", role: .destructive) { camera.forgetRememberedLogin() }
+                    }
+                } footer: {
+                    Text("Forgetting it keeps this session connected; the login sheet asks again at the next launch.")
+                        .foregroundStyle(.secondary)
+                }
             }
             HStack {
                 if let error { Text(error).foregroundStyle(.red).font(.callout) }
@@ -103,7 +115,9 @@ private struct GeneralSettingsView: View {
             } header: {
                 Text("Startup")
             } footer: {
-                Text("At login NotifyMotion opens its window and asks for the camera login, because the password is never saved.")
+                Text(model.camera.settings.rtsp.rememberLogin
+                     ? "At login NotifyMotion opens its window and reconnects to the camera with the login saved in the Keychain."
+                     : "At login NotifyMotion opens its window and asks for the camera login, unless you ticked “Remember the login” in the login sheet.")
                     .foregroundStyle(.secondary)
             }
             Section {

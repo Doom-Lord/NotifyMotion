@@ -144,9 +144,10 @@ struct SettingsMigrationTests {
         #expect(Diagnostics.redact("open rtsp://admin:s3cret@10.0.0.2:554/x and rtsp://u:***@h/y")
                 == "open rtsp://admin:***@10.0.0.2:554/x and rtsp://u:***@h/y")
         var s = AppSettings()
-        s.rtsp.url = "rtsp://admin:s3cret@10.0.0.2:554/Streaming/Channels/101"
+        // a username no other test logs in with (the URL's login is stripped from settings entirely)
+        s.rtsp.url = "rtsp://diaguser:s3cret@10.0.0.2:554/Streaming/Channels/101"
         let report = Diagnostics.report(settings: s, since: 60)
-        #expect(report.contains("10.0.0.2") && !report.contains("s3cret") && !report.contains("admin"))
+        #expect(report.contains("10.0.0.2") && !report.contains("s3cret") && !report.contains("diaguser"))
         #expect(report.contains("== Log"))
     }
 }

@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import Foundation
+import Testing
+@testable import NotifyMotion
+
+/// "Remember the login in the Keychain" for the camera (a memory store stands in for the Keychain).
+@MainActor @Suite struct CameraLoginTests {
+    func makeCamera(_ logins: PasswordStore, settings: URL? = nil) -> (CameraController, URL) {
+        let file = settings ?? FileManager.default.temporaryDirectory
+            .appending(path: "login-\(UUID().uuidString)", directoryHint: .isDirectory).appending(path: "settings.json")
+        return (CameraController(store: SettingsStore(fileURL: file), logins: logins), file)
+    }
+
+    func eventually(_ cond: () -> Bool) async throws {
+        for _ in 0..<40 where !cond() { try await Task.sleep(for: .milliseconds(25)) }
+    }
+
+    @Test func itemRoundTrips() {
+        let c = RTSPCredentials(username: "admin", password: "p\"a:s@s/w\\ord")
+        #expect(CameraLoginItem.decode(CameraLoginItem.encode(c)) == c)
+        #expect(CameraLoginItem.decode("garbage") == nil)
+        #expect(CameraLoginItem.decode(#"{"username":"","password":"x"}"#) == nil)
+    }
+
+    @Test func rememberSavesForgetDeletes() async throws {
+        let logins = MemoryPasswordStore()
+        let (camera, file) = makeCamera(logins)
+        camera.login(url: "rtsp://127.0.0.1:9/Streaming/Channels/101", username: "camuser", password: "secret", remember: true)
+        try await eventually { logins.password(account: CameraLoginItem.account) != nil }
+        #expect(camera.settings.rtsp.rememberLogin)
+        #expect(CameraLoginItem.decode(logins.password(account: CameraLoginItem.account) ?? "")
+            == RTSPCredentials(username: "camuser", password: "secret"))
+
+        // settings.json holds the flag, never the login
+        try await eventually { (try? Data(contentsOf: file)).map { String(decoding: $0, as: UTF8.self).contains("rememberLogin") } ?? false }
+        let json = String(decoding: try Data(contentsOf: file), as: UTF8.self)
+        #expect(!json.contains("secret"))
+        #expect(!json.contains("camuser"))
+
+        // next launch: read back
+        let (again, _) = makeCamera(logins, settings: file)
+        #expect(await again.loadRememberedLogin())
+        #expect(again.lastUsername == "camuser")
+
+        // Forget: item gone, next launch asks
+        again.forgetRememberedLogin()
+        try await eventually { logins.password(account: CameraLoginItem.account) == nil }
+        #expect(logins.password(account: CameraLoginItem.account) == nil)
+        #expect(!again.settings.rtsp.rememberLogin)
+        #expect(await !again.loadRememberedLogin())
+        camera.stopSources(); again.stopSources() // stop the RTSP attempts (never start a real webcam here)
+    }
+
+    @Test func loggingInWithoutRememberDeletesAnOldItem() async throws {
+        let logins = MemoryPasswordStore()
+        let (camera, _) = makeCamera(logins)
+        camera.login(url: "rtsp://127.0.0.1:9/x", username: "camuser", password: "one", remember: true)
+        try await eventually { logins.password(account: CameraLoginItem.account) != nil }
+        camera.login(url: "rtsp://127.0.0.1:9/x", username: "camuser", password: "two", remember: false)
+        try await eventually { logins.password(account: CameraLoginItem.account) == nil }
+        #expect(logins.password(account: CameraLoginItem.account) == nil)
+        #expect(!camera.settings.rtsp.rememberLogin)
+        camera.stopSources()
+    }
+
+    @Test func oldSettingsDontRemember() throws {
+        let s = try SettingsStore.decode(Data(#"{"schemaVersion":2,"rtsp":{"url":"rtsp://10.0.0.2:554/Streaming/Channels/101"}}"#.utf8))
+        #expect(!s.rtsp.rememberLogin)
+    }
+}

@@ -2,7 +2,8 @@
 import Foundation
 
 /// Everything the app remembers between launches. **Credentials are deliberately not a field**
-/// (CLAUDE.md rule 2): the RTSP URLs here are always stored without `user:pass@`.
+/// (CLAUDE.md rule 2): the RTSP URLs here are always stored without `user:pass@`; a remembered camera
+/// login and the Tapo password live in the Keychain only.
 struct AppSettings: Codable, Equatable, Sendable {
     /// 1 = Phases 0–5. 2 = v1.0 (Phase 6): `onboardingCompleted`.
     static let currentSchemaVersion = 2
@@ -43,6 +44,9 @@ struct AppSettings: Codable, Equatable, Sendable {
         var useSubStreamForDetection = true
         /// Manual detect-stream URL; overrides the automatic `…/102` guess. Nil = automatic.
         var detectStreamURL: String?
+        /// The camera username + password are in the Keychain (login sheet "Remember", off by default;
+        /// owner-approved 2026-11-29). The login itself is never in this file.
+        var rememberLogin = false
     }
 
     struct WebcamSettings: Codable, Equatable, Sendable {
@@ -123,6 +127,7 @@ extension AppSettings.RTSPSettings {
         url = (try? c.decodeIfPresent(String.self, forKey: .url)) ?? d.url
         useSubStreamForDetection = (try? c.decodeIfPresent(Bool.self, forKey: .useSubStreamForDetection)) ?? d.useSubStreamForDetection
         detectStreamURL = try? c.decodeIfPresent(String.self, forKey: .detectStreamURL)
+        rememberLogin = c.value(.rememberLogin, d.rememberLogin)
     }
 }
 

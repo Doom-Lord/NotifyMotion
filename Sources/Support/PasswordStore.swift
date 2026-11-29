@@ -2,18 +2,22 @@
 import Foundation
 import Security
 
-/// Where the Tapo account password is remembered between launches (owner-approved exception to
-/// CLAUDE.md rule 2, PROGRESS.md 2026-11-29). The RTSP camera password is never stored.
+/// Where a password is remembered between launches when the user ticks "Remember" (owner-approved
+/// exception to CLAUDE.md rule 2, PROGRESS.md 2026-11-29): the Tapo account password and the camera login.
 protocol PasswordStore: Sendable {
     func password(account: String) -> String?
     func save(_ password: String, account: String) throws
     func delete(account: String)
 }
 
-/// A generic-password item in the login keychain, service `com.doomlord.NotifyMotion.tapo`, account =
-/// the Tapo email. Visible in Keychain Access. The calls can block, so callers run them off the main actor.
+/// A generic-password item in the login keychain: service `com.doomlord.NotifyMotion.tapo` (account = the
+/// Tapo email) or `com.doomlord.NotifyMotion.camera` (account `login`, data = username + password).
+/// Visible in Keychain Access. The calls can block, so callers run them off the main actor.
 struct KeychainPasswordStore: PasswordStore {
     var service = "com.doomlord.NotifyMotion.tapo"
+    var label = "NotifyMotion Tapo hub"
+
+    static let camera = KeychainPasswordStore(service: "com.doomlord.NotifyMotion.camera", label: "NotifyMotion camera login")
 
     private func query(_ account: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
@@ -36,7 +40,7 @@ struct KeychainPasswordStore: PasswordStore {
         if update == errSecSuccess { return }
         var add = query(account)
         add[kSecValueData as String] = data
-        add[kSecAttrLabel as String] = "NotifyMotion Tapo hub"
+        add[kSecAttrLabel as String] = label
         let status = SecItemAdd(add as CFDictionary, nil)
         guard status == errSecSuccess else {
             throw NSError(domain: NSOSStatusErrorDomain, code: Int(status), userInfo: [
@@ -47,6 +51,21 @@ struct KeychainPasswordStore: PasswordStore {
 
     func delete(account: String) {
         SecItemDelete(query(account) as CFDictionary)
+    }
+}
+
+/// The camera login as one Keychain item (username and password together).
+enum CameraLoginItem {
+    static let account = "login"
+
+    static func encode(_ c: RTSPCredentials) -> String {
+        JSONValue.object(["username": .string(c.username), "password": .string(c.password)]).encoded()
+    }
+
+    static func decode(_ s: String) -> RTSPCredentials? {
+        guard let v = try? JSONValue(parsing: Data(s.utf8)), let u = v["username"]?.string, let p = v["password"]?.string,
+              !u.isEmpty else { return nil }
+        return RTSPCredentials(username: u, password: p)
     }
 }
 

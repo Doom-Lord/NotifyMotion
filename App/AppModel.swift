@@ -49,7 +49,7 @@ final class AppModel {
         Log.app.notice("NotifyMotion starting, version \(Bundle.main.appVersion, privacy: .public)")
         Log.capture.notice("\(FFmpegInfo.describe(), privacy: .public)")
         sound.start()
-        sound.tapo.start()
+        if !Bundle.isUnitTestHost { sound.tapo.start() } // tests must not ring the owner's real hub
         library.start()
         camera.startAtLaunch()
         modelStatus = .loading
@@ -65,6 +65,10 @@ final class AppModel {
 }
 
 extension Bundle {
+    /// The app is running as the host of the unit tests (xcodebuild test): it must not use the owner's
+    /// remembered camera login or Tapo hub, whose Keychain items it can read.
+    static let isUnitTestHost = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+
     var appVersion: String {
         let short = infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
         let build = infoDictionary?["CFBundleVersion"] as? String ?? "?"

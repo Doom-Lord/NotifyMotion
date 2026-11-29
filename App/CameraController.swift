@@ -52,9 +52,11 @@ final class CameraController {
     @ObservationIgnored private var statsTask: Task<Void, Never>?
     @ObservationIgnored private var deviceObservers: [NSObjectProtocol] = []
     @ObservationIgnored private let store: SettingsStore
+    @ObservationIgnored private let logins: PasswordStore
 
-    init(store: SettingsStore = SettingsStore()) {
+    init(store: SettingsStore = SettingsStore(), logins: PasswordStore = KeychainPasswordStore.camera) {
         self.store = store
+        self.logins = logins
         self.settings = store.load()
     }
 
@@ -80,25 +82,69 @@ final class CameraController {
         switch settings.source {
         case .rtsp where !settings.onboardingCompleted:
             break // first run: the Getting Started guide offers IP camera or webcam
-        case .rtsp: showLogin = true // credentials are never stored: ask every launch
+        case .rtsp where settings.rtsp.rememberLogin && !Bundle.isUnitTestHost:
+            // "Remember" was ticked: read the Keychain (off the main actor), else ask
+            Task {
+                if await loadRememberedLogin() { startRTSP() } else { showLogin = true }
+            }
+        case .rtsp: showLogin = true // login not remembered: ask every launch
         case .webcam: startWebcam()
         }
     }
 
-    /// Login sheet "Connect".
-    func login(url: String, username: String, password: String) {
+    /// Reads the remembered camera login from the Keychain into memory. False = none (or it can't be read).
+    func loadRememberedLogin() async -> Bool {
+        guard settings.rtsp.rememberLogin else { return false }
+        let logins = logins
+        let item = await Task.detached(priority: .userInitiated) { logins.password(account: CameraLoginItem.account) }.value
+        guard let c = item.flatMap(CameraLoginItem.decode) else {
+            Log.capture.notice("no remembered camera login in the Keychain")
+            return false
+        }
+        credentials = c
+        lastUsername = c.username
+        Log.capture.notice("camera login read from the Keychain")
+        return true
+    }
+
+    /// Login sheet "Connect". `remember` = keep the login in the Keychain for the next launch.
+    func login(url: String, username: String, password: String, remember: Bool = false) {
         do {
             let (clean, embedded) = try RTSPURL.sanitize(url)
             let user = username.trimmingCharacters(in: .whitespaces)
             credentials = user.isEmpty ? embedded : RTSPCredentials(username: user, password: password)
             lastUsername = credentials?.username ?? ""
-            updateSettings { $0.source = .rtsp; $0.rtsp.url = clean }
+            let keep = remember && credentials != nil
+            updateSettings { $0.source = .rtsp; $0.rtsp.url = clean; $0.rtsp.rememberLogin = keep }
+            saveRememberedLogin(keep ? credentials : nil)
             loginError = nil
             showLogin = false
             startRTSP()
         } catch {
             loginError = error.localizedDescription
         }
+    }
+
+    /// Settings → Camera "Forget Saved Login": deletes the Keychain item; the current session keeps running.
+    func forgetRememberedLogin() {
+        updateSettings { $0.rtsp.rememberLogin = false }
+        saveRememberedLogin(nil)
+    }
+
+    /// nil = delete the item. Off the main actor (Keychain calls can block).
+    private func saveRememberedLogin(_ c: RTSPCredentials?) {
+        let logins = logins
+        let value = c.map(CameraLoginItem.encode)
+        Task.detached(priority: .utility) {
+            if let value {
+                do { try logins.save(value, account: CameraLoginItem.account) } catch {
+                    Log.capture.error("saving the camera login in the Keychain failed: \(error.localizedDescription, privacy: .public)")
+                }
+            } else {
+                logins.delete(account: CameraLoginItem.account)
+            }
+        }
+        if c == nil { Log.capture.notice("camera login not remembered") } else { Log.capture.notice("camera login saved in the Keychain") }
     }
 
     /// Login sheet "Use webcam instead", or the source picker.
@@ -186,7 +232,8 @@ final class CameraController {
         }
     }
 
-    private func stopSources() {
+    /// Stops the camera and the detect stream (also used by tests).
+    func stopSources() {
         generation += 1
         probeTask?.cancel()
         probeTask = nil
