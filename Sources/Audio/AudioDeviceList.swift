@@ -106,12 +106,10 @@ enum AudioDeviceList {
 
 /// Calls `onChange` (on the main queue) when devices appear/disappear or the system default changes.
 final class AudioDeviceWatcher: @unchecked Sendable {
-    private let onChange: @Sendable () -> Void
     private let queue = DispatchQueue.main
     private var blocks: [(AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)] = []
 
     init(onChange: @escaping @Sendable () -> Void) {
-        self.onChange = onChange
         for selector in [kAudioHardwarePropertyDevices, kAudioHardwarePropertyDefaultOutputDevice] {
             var addr = AudioDeviceList.address(selector)
             let block: AudioObjectPropertyListenerBlock = { [onChange] _, _ in onChange() }

@@ -463,7 +463,6 @@ struct OverlayGeometryTests {
         let weak = PersonAnnotation(detection: Detection(classID: 0, score: 0.31, rect: .zero), rejection: .lowScore)
         let outside = PersonAnnotation(detection: Detection(classID: 0, score: 0.8, rect: .zero), rejection: .outsideZones)
         let young = PersonAnnotation(detection: Detection(classID: 0, score: 0.8, rect: .zero), rejection: .notPersistent, note: "2/3 frames")
-        let bird = Detection(classID: 14, score: 0.64, rect: .zero)
         let p = try! #require(DetectionOverlay.style(for: counts, debug: false))
         #expect(p.color == .systemGreen)
         #expect(DetectionOverlay.label(for: counts.detection, style: p) == "person 87%")

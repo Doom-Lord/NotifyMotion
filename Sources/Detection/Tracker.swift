@@ -95,8 +95,6 @@ struct Tracker: Sendable {
         guard let i = tracks.firstIndex(where: { $0.id == id }) else { return }
         change(&tracks[i])
     }
-
-    mutating func reset() { tracks = [] }
 }
 
 /// Median of a small list (mean of the middle two for even counts). 0 for an empty list.

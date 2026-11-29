@@ -9,8 +9,6 @@ final class FrameProcessor {
     struct Output: Sendable {
         var result: DetectionResult
         var engine: EngineOutput
-        /// Time spent on second looks for this frame.
-        var secondLookMS: Double
         var chromaRMS: Double?
         /// Main-stream frame nearest in time to the detect frame, set only when `engine.events`
         /// isn't empty (the snapshot is drawn from it, PRD §2.1 / §6).
@@ -30,8 +28,6 @@ final class FrameProcessor {
         self.runner = runner
         engine = DetectionEngine(config: config)
     }
-
-    var config: EngineConfig { engine.config }
 
     func setConfig(_ c: EngineConfig) { engine.setConfig(c) }
 
@@ -80,10 +76,8 @@ final class FrameProcessor {
         out.roi = roi
         var (events, requests) = engine.evaluate(at: now, date: date)
 
-        var secondMS = 0.0
         if !requests.isEmpty {
             let full = big ?? source
-            let start = ContinuousClock.now
             for req in requests {
                 let c = SecondLook.cropRect(for: req.rect, frameWidth: full.width, frameHeight: full.height,
                                             padding: f.secondLookPadding, minPixels: f.secondLookMinPixels)
@@ -98,7 +92,6 @@ final class FrameProcessor {
                     bird \(String(format: "%.2f", v.birdScore), privacy: .public) → \(v.passed ? "pass" : "FAIL", privacy: .public)
                     """)
             }
-            secondMS = (ContinuousClock.now - start).seconds * 1000
             events += engine.evaluate(at: now, date: date).events
         }
         out.events = events
@@ -110,7 +103,7 @@ final class FrameProcessor {
                 \(e.isNight ? " (night)" : "", privacy: .public)
                 """)
         }
-        return Output(result: result, engine: out, secondLookMS: secondMS, chromaRMS: rms)
+        return Output(result: result, engine: out, chromaRMS: rms)
     }
 
     /// The main-stream frame, if it has more pixels than the detect frame and is close in time.
@@ -118,9 +111,5 @@ final class FrameProcessor {
         guard let full, full.width * full.height > frame.width * frame.height else { return nil }
         let skew = full.receivedAt > frame.receivedAt ? full.receivedAt - frame.receivedAt : frame.receivedAt - full.receivedAt
         return skew <= fullResMaxSkew ? full : nil
-    }
-
-    func reset() {
-        engine.reset()
     }
 }

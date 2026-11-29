@@ -29,13 +29,11 @@ enum DecoderError: Error, LocalizedError, Equatable {
 /// Hardware H.264/H.265 decoding with VideoToolbox. Not thread-safe: use from one thread.
 /// Output frames are NV12 (`420v`), IOSurface-backed, Metal-compatible.
 final class VideoDecoder {
-    let codec: VideoCodec
     private(set) var formatDescription: CMVideoFormatDescription?
     private var session: VTDecompressionSession?
 
-    init(codec: VideoCodec) {
-        self.codec = codec
-    }
+    /// The codec comes with each `configure` (its parameter sets).
+    init() {}
 
     deinit { invalidate() }
 
@@ -60,8 +58,7 @@ final class VideoDecoder {
 
     func resetSession() throws(DecoderError) {
         guard formatDescription != nil else { return }
-        if let session { VTDecompressionSessionInvalidate(session) }
-        session = nil
+        invalidate()
         try makeSession()
     }
 

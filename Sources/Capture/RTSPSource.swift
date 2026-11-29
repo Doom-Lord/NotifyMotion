@@ -25,7 +25,6 @@ final class RTSPSource: VideoSource, @unchecked Sendable {
     let options: Options
     var displayName: String { RTSPURL.host(of: options.url) ?? "IP camera" }
 
-    private let stopped = Atomic<Bool>(false)
     private let interrupt: InterruptContext
     private let startedOnce = Atomic<Bool>(false)
 
@@ -45,11 +44,11 @@ final class RTSPSource: VideoSource, @unchecked Sendable {
     }
 
     func stop() {
-        stopped.store(true, ordering: .sequentiallyConsistent)
         interrupt.stopped.store(true, ordering: .sequentiallyConsistent)
     }
 
-    private var isStopped: Bool { stopped.load(ordering: .sequentiallyConsistent) }
+    /// One flag for both: the connection loop and FFmpeg's interrupt callback.
+    private var isStopped: Bool { interrupt.stopped.load(ordering: .sequentiallyConsistent) }
 
     // MARK: - Connection loop
 
@@ -173,7 +172,7 @@ final class RTSPSource: VideoSource, @unchecked Sendable {
         }
         Log.capture.notice("rtsp[\(self.options.role, privacy: .public)]: opened in \(String(format: "%.2f", openTime), privacy: .public)s, \(codec.rawValue, privacy: .public), SDP parameter sets \(parameterSets.isComplete ? "yes" : "no", privacy: .public)")
 
-        let decoder = VideoDecoder(codec: codec)
+        let decoder = VideoDecoder()
         var needKeyframe = true
         var live = false
         var packet = av_packet_alloc()

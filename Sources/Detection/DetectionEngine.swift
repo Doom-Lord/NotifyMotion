@@ -46,14 +46,11 @@ struct PersonAnnotation: Sendable, Equatable {
     var note: String?
     /// Zones it counts in.
     var zones: [UUID] = []
-    var medianScore: Float?
 }
 
 struct EngineOutput: Sendable {
     var persons: [PersonAnnotation] = []
     var birds: [Detection] = []
-    /// Zones with a person (past the per-frame filters) inside.
-    var occupied: Set<UUID> = []
     var events: [TriggerEvent] = []
     var isNight = false
     /// Normalised region the model looked at (nil = whole frame).
@@ -123,7 +120,7 @@ struct DetectionEngine: Sendable {
         var annotations: [PersonAnnotation] = []
         for (d, id) in zip(accepted, ids) {
             guard let t = tracker.track(id) else { continue }
-            var a = PersonAnnotation(detection: d, trackID: id, rejection: nil, medianScore: t.medianScore)
+            var a = PersonAnnotation(detection: d, trackID: id, rejection: nil)
             // Layer 7: a learned "Not a person" box that hasn't moved.
             let still = t.stationaryFor(at: now) >= min(t.age(at: now), f.falsePositiveStationarySeconds)
             if still, config.falsePositives.contains(where: { Geometry.iou($0, d.rect) >= f.falsePositiveIoU }) {
@@ -137,7 +134,6 @@ struct DetectionEngine: Sendable {
 
         let resolved = resolvedZones(night: night)
         let memberships = zones.update(zones: resolved, persons: zonePersons, at: now)
-        out.occupied = Set(memberships.map(\.zoneID))
         candidates = []
         for i in annotations.indices where annotations[i].rejection == nil {
             let id = annotations[i].trackID!
@@ -205,11 +201,5 @@ struct DetectionEngine: Sendable {
         tracker.modify(trackID) { t in
             t.secondLook = v.passed ? .passed(score: v.personScore) : .failed(score: v.personScore, retryAt: now + Self.secondLookRetry)
         }
-    }
-
-    mutating func reset() {
-        tracker.reset()
-        zones.reset()
-        candidates = []
     }
 }

@@ -43,7 +43,8 @@ enum AntiFlickerStatus: Equatable, Sendable {
 final class WebcamSource: NSObject, VideoSource, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     let hub: FrameHub
     let deviceID: String?
-    private(set) var displayName: String
+    /// The app names the webcam from its own device list (Settings), not from here.
+    let displayName = "Webcam"
 
     // All mutable state below is touched only on `sessionQueue`.
     private let sessionQueue = DispatchQueue(label: "com.doomlord.NotifyMotion.webcam.session")
@@ -64,7 +65,6 @@ final class WebcamSource: NSObject, VideoSource, AVCaptureVideoDataOutputSampleB
         self.powerLine = powerLine
         self.hub = hub
         self.onAntiFlicker = onAntiFlicker
-        self.displayName = "Webcam"
         super.init()
     }
 
@@ -121,7 +121,6 @@ final class WebcamSource: NSObject, VideoSource, AVCaptureVideoDataOutputSampleB
             return
         }
         self.device = device
-        displayName = device.localizedName
 
         let session = AVCaptureSession()
         session.beginConfiguration()

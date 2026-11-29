@@ -22,10 +22,13 @@ enum AllocationCounter {
     static let largeLimit = 64 * 1024
     nonisolated(unsafe) static var sampling = false
     static let maxSamples = 20000
-    nonisolated(unsafe) static let samples = UnsafeMutablePointer<UnsafeMutableRawPointer?>.allocate(capacity: 20000 * 24)
+    /// Call-site samples (size + 23 return addresses each), only allocated when NM_ALLOC_SITES is set.
+    nonisolated(unsafe) static let samples: UnsafeMutablePointer<UnsafeMutableRawPointer?>? =
+        ProcessInfo.processInfo.environment["NM_ALLOC_SITES"] != nil ? .allocate(capacity: maxSamples * 24) : nil
     nonisolated(unsafe) static let sampled = Atomic<Int>(0)
 
     static func report() {
+        guard let samples else { return }
         let n = min(sampled.load(ordering: .relaxed), maxSamples)
         var bySite: [String: (Int, Int)] = [:]
         for k in 0..<n {
@@ -62,8 +65,8 @@ enum AllocationCounter {
         let n = AllocationCounter.all.load(ordering: .relaxed)
         if AllocationCounter.sampling, (size >= AllocationCounter.largeLimit || n % 211 == 0) {
             let k = AllocationCounter.sampled.add(1, ordering: .relaxed).oldValue
-            if k < AllocationCounter.maxSamples {
-                let base = AllocationCounter.samples.advanced(by: k * 24)
+            if k < AllocationCounter.maxSamples, let samples = AllocationCounter.samples {
+                let base = samples.advanced(by: k * 24)
                 base.pointee = UnsafeMutableRawPointer(bitPattern: size)
                 _ = backtrace(base.advanced(by: 1), 23)
             }
@@ -126,7 +129,7 @@ struct SteadyStateTests {
         let frames = 200
         let footprint0 = residentFootprint()
         let c0 = AllocationCounter.now
-        AllocationCounter.sampling = ProcessInfo.processInfo.environment["NM_ALLOC_SITES"] != nil // set it to print the top call sites
+        AllocationCounter.sampling = AllocationCounter.samples != nil // NM_ALLOC_SITES=1 prints the top call sites
         try await step(frames)
         AllocationCounter.sampling = false
         AllocationCounter.report()

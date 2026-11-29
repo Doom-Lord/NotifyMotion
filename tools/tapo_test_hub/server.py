@@ -67,7 +67,6 @@ class Hub:
         self.session: dict | None = None
         self.siren = {"status": "off", "siren_type": "Alarm 1", "volume": "5", "duration": 30}
         self.off_timer: threading.Timer | None = None
-        self.log: list[str] = []
 
     # ---- login ----
 
@@ -131,7 +130,6 @@ class Hub:
             self.note("siren off (duration over)")
 
     def note(self, s: str):
-        self.log.append(s)
         print(s, flush=True)
 
 

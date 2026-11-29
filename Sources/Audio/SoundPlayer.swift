@@ -29,7 +29,7 @@ final class SoundPlayer: @unchecked Sendable {
 
     enum Event: Sendable {
         /// Sound is playing on `device` (sent again when it moves to another device).
-        case started(key: UUID, token: UInt64, device: AudioOutputDevice, isFallback: Bool)
+        case started(key: UUID, token: UInt64, device: AudioOutputDevice)
         case finished(key: UUID, token: UInt64)
         case failed(key: UUID, token: UInt64, reason: String)
     }
@@ -64,7 +64,6 @@ final class SoundPlayer: @unchecked Sendable {
         let started = ContinuousClock.now
         var node: AVAudioPlayerNode?
         var outputUID: String?
-        var isFallback = false
         var plays = 0
         /// Bumped whenever the node is replaced, so callbacks from an old node are ignored.
         var generation = 0
@@ -169,7 +168,6 @@ final class SoundPlayer: @unchecked Sendable {
         p.generation = nextGeneration()
         p.node = node
         p.outputUID = device.uid
-        p.isFallback = resolution.isFallback
         scheduleOne(p)
         node.play()
         if !p.reportedStart {
@@ -179,7 +177,7 @@ final class SoundPlayer: @unchecked Sendable {
         } else {
             Log.audio.notice("\(p.request.label, privacy: .public) moved to \(device.name, privacy: .public)\(resolution.isFallback ? " (fallback)" : "", privacy: .public)")
         }
-        onEvent(.started(key: p.request.key, token: p.request.token, device: device, isFallback: resolution.isFallback))
+        onEvent(.started(key: p.request.key, token: p.request.token, device: device))
     }
 
     private func scheduleOne(_ p: Playback) {

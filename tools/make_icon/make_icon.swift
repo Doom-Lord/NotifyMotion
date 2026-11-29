@@ -2,7 +2,6 @@
 // Draws the NotifyMotion app icon (own work, CC0 like the sounds) and writes the macOS
 // AppIcon.appiconset. Deterministic: pure Core Graphics, no fonts or images.
 //   swift tools/make_icon/make_icon.swift App/Assets.xcassets/AppIcon.appiconset
-import AppKit
 import CoreGraphics
 import Foundation
 import ImageIO

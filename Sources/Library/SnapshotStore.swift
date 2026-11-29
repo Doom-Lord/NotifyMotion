@@ -66,10 +66,6 @@ actor SnapshotStore: ModelActor {
         return try modelContext.fetch(d).map(\.info)
     }
 
-    func count() throws -> Int {
-        try modelContext.fetchCount(FetchDescriptor<SnapshotRecord>())
-    }
-
     /// Deletes index entries and their files. Returns the ids actually deleted.
     @discardableResult
     func delete(_ ids: [UUID]) throws -> [UUID] {

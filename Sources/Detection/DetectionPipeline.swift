@@ -80,7 +80,6 @@ actor DetectionPipeline {
 
     typealias ResultHandler = @Sendable (FrameProcessor.Output, Stats) -> Void
 
-    private let runner: ModelRunner
     private let processor: FrameProcessor
     private let onResult: ResultHandler
     private var hub: FrameHub?
@@ -94,7 +93,6 @@ actor DetectionPipeline {
     private var summary = Summary()
 
     init(runner: ModelRunner, targetFPS: Double = 5, config: EngineConfig = EngineConfig(), onResult: @escaping ResultHandler) {
-        self.runner = runner
         processor = FrameProcessor(runner: runner, config: config)
         self.onResult = onResult
         throttle = DetectThrottle(fps: targetFPS)
@@ -119,20 +117,12 @@ actor DetectionPipeline {
         }
     }
 
-    func stop() {
-        task?.cancel()
-        task = nil
-        hub = nil
-    }
-
     func setTargetFPS(_ fps: Double) {
         let clamped = min(max(fps, DetectThrottle.fpsRange.lowerBound), DetectThrottle.fpsRange.upperBound)
         throttle.setFPS(clamped)
         stats.targetFPS = clamped
         Log.detect.notice("detect fps target \(clamped, privacy: .public)")
     }
-
-    var currentStats: Stats { stats }
 
     func setConfig(_ c: EngineConfig) {
         processor.setConfig(c)

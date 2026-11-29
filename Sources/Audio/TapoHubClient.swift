@@ -31,7 +31,7 @@ actor TapoHubClient {
     /// Last siren config sent this session; skips a repeat `setSirenConfig`.
     private var appliedConfig: TapoProtocol.Call?
 
-    init(login: Login, timeout: TimeInterval = 10, port: Int? = nil) {
+    init(login: Login, timeout: TimeInterval = 10) {
         self.login = login
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = timeout
@@ -44,7 +44,7 @@ actor TapoHubClient {
         var uuid = UUID().uuid
         terminalUUID = withUnsafeBytes(of: &uuid) { TapoProtocol.md5Hex(Data($0).base64EncodedString()) }
         let host = endpoint.host.contains(":") ? "[\(endpoint.host)]" : endpoint.host
-        let p = (port ?? endpoint.port).map { ":\($0)" } ?? ""
+        let p = endpoint.port.map { ":\($0)" } ?? ""
         baseURL = URL(string: "https://\(host)\(p)") ?? URL(string: "https://invalid")!
     }
 

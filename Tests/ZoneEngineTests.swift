@@ -303,10 +303,9 @@ struct ZoneEngineTests {
         // a zone can allow smaller people than the global minimum height
         var near = leftZone
         near.minHeight = 0.03
-        var r2 = Runner(EngineConfig(filters: .strict, zones: [near, rightZone]))
         var f = FilterSettings.strict
         f.minArea = 0.001
-        r2 = Runner(EngineConfig(filters: f, zones: [near, rightZone]))
+        var r2 = Runner(EngineConfig(filters: f, zones: [near, rightZone]))
         r2.frames(3, [person(0.1, 0.3, 0.025, 0.045), person(0.7, 0.3, 0.025, 0.045)])
         #expect(r2.events.map(\.zoneID) == [near.id])
     }

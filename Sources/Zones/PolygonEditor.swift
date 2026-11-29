@@ -21,7 +21,11 @@ struct PolygonEditor: Equatable, Sendable {
     /// Rubber band from the last point to the mouse while drawing.
     var hover: CGPoint?
     /// Rectangle being dragged out (normalised corners).
-    private(set) var rect: (start: CGPoint, end: CGPoint)?
+    struct DragRect: Equatable, Sendable {
+        var start: CGPoint
+        var end: CGPoint
+    }
+    private(set) var rect: DragRect?
     private var dragging: Int?
 
     init() {
@@ -34,15 +38,9 @@ struct PolygonEditor: Equatable, Sendable {
         phase = points.count >= 3 ? .editing : .drawing
     }
 
-    static func == (a: PolygonEditor, b: PolygonEditor) -> Bool {
-        a.points == b.points && a.phase == b.phase && a.selected == b.selected && a.hover == b.hover
-            && a.rect?.start == b.rect?.start && a.rect?.end == b.rect?.end && a.dragging == b.dragging
-    }
-
     /// At least 3 points, not too small or flat (the rule saved zones/masks must meet, so a finished
     /// shape is never dropped on load), edges don't cross.
     var canFinish: Bool { Geometry.isValidPolygon(points) && Geometry.isSimple(points) }
-    var isEmpty: Bool { points.isEmpty && rect == nil }
 
     mutating func mouseDown(_ p: CGPoint, scale: CGSize) {
         let p = Geometry.clampUnit(p)
@@ -59,7 +57,7 @@ struct PolygonEditor: Equatable, Sendable {
         switch phase {
         case .drawing:
             if points.isEmpty {
-                rect = (p, p)      // a click adds the first point on mouse-up; a drag makes a rectangle
+                rect = DragRect(start: p, end: p)      // a click adds the first point on mouse-up; a drag makes a rectangle
             } else if points.count < Zone.maxPoints {
                 points.append(p)
                 selected = points.count - 1
@@ -80,7 +78,7 @@ struct PolygonEditor: Equatable, Sendable {
         if let i = dragging {
             points[i] = p
         } else if let r = rect {
-            rect = (r.start, p)
+            rect = DragRect(start: r.start, end: p)
         }
     }
 

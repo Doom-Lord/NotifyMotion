@@ -186,7 +186,7 @@ final class SoundController {
 
     private func handle(_ event: SoundPlayer.Event) {
         switch event {
-        case .started(let key, let token, let device, _):
+        case .started(let key, let token, let device):
             guard tokens[key] == token else { return }
             playingOn[key] = device
         case .finished(let key, let token):

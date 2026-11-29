@@ -138,7 +138,6 @@ struct NightDetector: Sendable, Equatable {
     var exitAbove = 2.5
     var hold: Duration = .seconds(10)
     private(set) var isNight = false
-    private(set) var lastRMS: Double?
     private var started = false
     private var crossingSince: ContinuousClock.Instant?
 
@@ -146,7 +145,6 @@ struct NightDetector: Sendable, Equatable {
 
     @discardableResult
     mutating func update(rms: Double, at now: ContinuousClock.Instant) -> Bool {
-        lastRMS = rms
         guard started else {
             started = true
             isNight = rms < (enterBelow + exitAbove) / 2

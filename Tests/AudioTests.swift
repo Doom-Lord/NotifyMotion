@@ -238,7 +238,7 @@ struct SoundPlayerTests {
             all.first { if case .finished(_, let t) = $0.1 { t == token } else { false } }?.0
         }
         func started(_ token: UInt64) -> [AudioOutputDevice] {
-            all.compactMap { if case .started(_, let t, let d, _) = $0.1, t == token { d } else { nil } }
+            all.compactMap { if case .started(_, let t, let d) = $0.1, t == token { d } else { nil } }
         }
     }
 

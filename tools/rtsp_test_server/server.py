@@ -123,7 +123,6 @@ class Control:
         self.stall_until = 0.0
         self.down_until = 0.0
         self.generation = 0  # bump = drop every session
-        self.lock = threading.Lock()
 
     def stalled(self):
         return time.time() < self.stall_until
@@ -141,8 +140,6 @@ class Session:
         self.seq = random.getrandbits(16)
         self.playing = False
         self.alive = True
-        self.udp = None
-        self.udp_dest = None
         self.send_lock = threading.Lock()
         self.generation = control.generation
 
@@ -150,11 +147,8 @@ class Session:
         hdr = struct.pack("!BBHII", 0x80, (0x80 if marker else 0) | RTP_PAYLOAD_TYPE, self.seq & 0xFFFF, ts & 0xFFFFFFFF, self.ssrc)
         self.seq += 1
         pkt = hdr + payload
-        if self.udp:
-            self.udp.sendto(pkt, self.udp_dest)
-        else:
-            with self.send_lock:
-                self.conn.sendall(b"$" + bytes([0]) + struct.pack("!H", len(pkt)) + pkt)
+        with self.send_lock:
+            self.conn.sendall(b"$" + bytes([0]) + struct.pack("!H", len(pkt)) + pkt)
 
     def stream(self):
         frame_dur = 1.0 / self.clip.fps
@@ -196,8 +190,6 @@ class Session:
         except OSError:
             pass
         self.conn.close()
-        if self.udp:
-            self.udp.close()
 
 
 # ---------------------------------------------------------------- RTSP handling
@@ -312,17 +304,11 @@ def handle_client(conn, addr, clips, args, control):
                     reply(cseq, 404, "Not Found")
                     continue
                 tr = hdrs.get("transport", "")
+                if "TCP" not in tr.upper():
+                    reply(cseq, 461, "Unsupported Transport")  # the app only uses RTP over the RTSP TCP connection
+                    continue
                 session = Session(conn, addr, clip, tr, args, control)
-                if "TCP" in tr.upper():
-                    reply(cseq, 200, "OK", ["Transport: RTP/AVP/TCP;unicast;interleaved=0-1", f"Session: {session.id};timeout=60"])
-                else:
-                    cport = int(tr.split("client_port=")[1].split("-")[0].split(";")[0])
-                    session.udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-                    session.udp.bind(("127.0.0.1", 0))
-                    sport = session.udp.getsockname()[1]
-                    session.udp_dest = (addr[0], cport)
-                    reply(cseq, 200, "OK", [f"Transport: RTP/AVP;unicast;client_port={cport}-{cport + 1};server_port={sport}-{sport + 1}",
-                                            f"Session: {session.id};timeout=60"])
+                reply(cseq, 200, "OK", ["Transport: RTP/AVP/TCP;unicast;interleaved=0-1", f"Session: {session.id};timeout=60"])
             elif method == "PLAY":
                 if not session:
                     reply(cseq, 455, "Method Not Valid In This State")
@@ -330,7 +316,7 @@ def handle_client(conn, addr, clips, args, control):
                 reply(cseq, 200, "OK", [f"Session: {session.id}", "Range: npt=0.000-"])
                 session.playing = True
                 threading.Thread(target=session.stream, daemon=True).start()
-                log(f"{addr[1]} PLAY {channel} ({clip.codec}, {'udp' if session.udp else 'tcp'})")
+                log(f"{addr[1]} PLAY {channel} ({clip.codec}, tcp)")
             elif method == "GET_PARAMETER":
                 reply(cseq, 200, "OK", [f"Session: {session.id}" if session else "X: y"])
             elif method == "TEARDOWN":

@@ -209,7 +209,7 @@ struct SnapshotStoreTests {
         for i in 0..<40 { try await store.add(try SnapshotStore.prepare(request(now.addingTimeInterval(-Double(i) * 86_400 - 1), frame: smallFrame))) }
         let byAge = try await store.prune(RetentionPolicy(maxAgeDays: 30, maxCount: 2000), now: now)
         #expect(byAge.count == 10) // days 30…39 (each 1 s older than a whole number of days)
-        #expect(try await store.count() == 30)
+        #expect(try await store.all().count == 30)
         let byCount = try await store.prune(RetentionPolicy(maxAgeDays: 30, maxCount: 25), now: now)
         #expect(byCount.count == 5)
         let left = try await store.all()

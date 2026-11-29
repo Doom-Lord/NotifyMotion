@@ -56,8 +56,6 @@ struct ZoneEngine: Sendable {
         var cooldownUntil: ContinuousClock.Instant?
         var emptySince: ContinuousClock.Instant?
         var occupants: [Int: Occupant] = [:]
-        var lastEvent: ContinuousClock.Instant?
-        var eventCount = 0
     }
 
     /// One person's standing in one zone this frame. `rejection == nil` → it counts.
@@ -69,8 +67,6 @@ struct ZoneEngine: Sendable {
     }
 
     private(set) var states: [UUID: State] = [:]
-
-    func state(_ id: UUID) -> State? { states[id] }
 
     /// Feed the persons that passed the per-frame filters (with their tracks). Returns the
     /// membership of every person that is inside a zone.
@@ -133,10 +129,6 @@ struct ZoneEngine: Sendable {
         s.armed = false
         s.cooldownUntil = now + .milliseconds(Int64(z.cooldownSeconds * 1000))
         s.emptySince = nil
-        s.lastEvent = now
-        s.eventCount += 1
         states[z.id] = s
     }
-
-    mutating func reset() { states = [:] }
 }

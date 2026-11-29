@@ -21,7 +21,6 @@ struct UVCProcessingUnit: Equatable, Sendable {
 }
 
 enum UVCError: Error, Equatable, LocalizedError {
-    case badUniqueID(String)
     case deviceNotFound
     case noProcessingUnit
     case powerLineNotSupported
@@ -31,7 +30,6 @@ enum UVCError: Error, Equatable, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .badUniqueID(let id): "Not a USB camera ID: \(id)"
         case .deviceNotFound: "USB device not found"
         case .noProcessingUnit: "Camera has no UVC Processing Unit"
         case .powerLineNotSupported: "Camera has no anti-flicker (power line frequency) control"
