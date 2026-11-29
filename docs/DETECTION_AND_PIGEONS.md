@@ -70,4 +70,4 @@ Hikvision IR at night produces grayscale, noisier images; insects and moths near
 2. A `tools/replay` mode: run the pipeline over a folder of JPEGs/short clips the user saves (snapshots of pigeons + of people) and print per-layer reject counts. Tune defaults until pigeons → 0 alarms, people → 100 %.
 3. Live: debug overlay on for a day; count "Not a person" presses.
 
-Phase 3 results are in PROGRESS.md (replay table). Layer 7's "Not a person" button arrives with the snapshot library (Phase 5); the suppression logic and the list (Settings → Advanced, Clear) exist already.
+Phase 3 results are in PROGRESS.md (replay table). Layer 7's **Not a Person** button is on each snapshot (Library inspector, large view ⇧⌘N, context menu; Undo on the same snapshot); the learned boxes are listed in Settings → Library (remove one, Clear All) and the matching rules are in Settings → Advanced.

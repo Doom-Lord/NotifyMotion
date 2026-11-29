@@ -3,11 +3,29 @@
 > Claude updates this file at the end of every session. Newest entry on top.
 
 ## Current status
-- Phase: **4 — done** (2026-11-29). Next: **Phase 5 — Snapshot library**
+- Phase: **5 — done** (2026-11-29). Next: **Phase 6 — Hardening & v1.0 release**
 - GitHub repo: https://github.com/Doom-Lord/NotifyMotion (public, GPL-3.0-or-later)
-- Last working build: Phase 4 on `main` (146 tests locally, Release build OK). Phase 3: 117 tests. Phase 2: 70 tests; RTSP integration + C922 hardware tests skip in CI). Phase 1: CI green. Phase 0: Xcode 27.2 / macOS 27.2 (Mac mini M4), CI on `macos-latest` (Xcode 26.6 / macOS 26.7, no ANE on the runner so it logs devices=GPU,CPU)
+- Last working build: Phase 5 on `main` (162 tests locally, Release build OK, entitlements = the documented five). Phase 4: 146 tests. Phase 3: 117 tests. Phase 2: 70 tests; RTSP integration + C922 hardware tests skip in CI). Phase 1: CI green. Phase 0: Xcode 27.2 / macOS 27.2 (Mac mini M4), CI on `macos-latest` (Xcode 26.6 / macOS 26.7, no ANE on the runner so it logs devices=GPU,CPU)
 
 ## Phase log
+
+### Phase 5 — Snapshot library (2026-11-29)
+Done:
+- **Frames**: the main-stream `FrameHub` keeps ~0.4 s of frames (`FrameRing`, ≤ 12, off for other hubs); `DetectionPipeline` attaches the main-stream frame nearest in time to the detect frame whenever it has trigger events.
+- **Only when a sound plays**: `onTrigger` now returns the `AlarmPolicy.Decision`; `DetectionController.handle` saves a snapshot only for `.play` (disarmed / muted / already playing / other zone → none, the trigger is still counted).
+- **Library core** (`Sources/Library/`): `SnapshotRenderer` (VideoToolbox → CGImage, zone polygon + green box + `person 87% · Zone · 14:03:22` label, clean crop box + 25 % ≥ 96 px, JPEG 0.8, no EXIF/GPS), `SnapshotStore` (actor with its own SwiftData context: `Snapshots/<yyyy-MM-dd>/<uuid>.jpg` + `_crop.jpg` + `index.store`; add / all / delete / setNotPerson / prune / reconcile orphans both ways at launch), `RetentionPolicy` + `LibrarySettings` (30 days / 2,000 by default, Q8; each limit can be turned off, never both).
+- **LibraryController** (main actor): renders on a utility task, list newest first, retention at launch + hourly + after a save over the count, delete, Export… (folder panel, readable names `2026-11-29 15.32.40 OutsideShop.jpg` + ` crop.jpg`), Show in Finder, drag a thumbnail to Finder, "Not a person" → `AppSettings.falsePositives` (now with snapshot id, zone, snapshot date) → engine config, Undo, remove one, Clear All.
+- **UI**: Library window (Window menu → Snapshot Library ⌘L, side panel "Snapshots" with the last one + Open Library): grid with pinned day headers (Today / Yesterday / date), zone + date filters (All, Today, 7 days, 30 days, On day…), inspector (crop, time, zone, median + second-look score, box in px, sound, frame size, Not a Person, Open / Export / Show in Finder / Delete), large view sheet (annotated frame + crop + details, ←/→, ⇧⌘N, Delete…, Esc), keyboard (arrows, ⇧-arrows, ⌘A, Return/Space, Delete or ⌘⌫ → confirmation, ⌘E Export), context menu. **Settings → Library**: retention steppers + size, learned "Not a person" boxes (crop thumbnail, zone, when, size, Remove, Clear All). Advanced's Clear also unmarks the snapshots.
+- **Entitlement**: `files.user-selected.read-write` replaces `read-only` (asked the owner: Export… needs to write; read-write includes the sound import's read). Still exactly five; CI check updated.
+- Debug only: ⌥⌘⇧E simulates 100 snapshot events (current frame, random boxes, spread over 40 days); `NOTIFYMOTION_DEBUG_HANGS=1` logs main-thread stalls > 100 ms.
+- Tests: 162 (+16): frame ring/hub nearest, retention (age, count, both, none), library settings (defaults, clamping, Phase 4 file, round trip), renderer (crop rect, pixels of box/zone, JPEG without GPS, NV12 camera frame), store (order, files, delete + empty day folder, reopen, notPerson, prune 40 → 30 → 25 files included, reconcile both ways, 100 × 1080p timings), wiring (snapshot only on `.play`, delete), and end to end with the real model for "Not a person".
+
+Acceptance check:
+- [x] **100 simulated events → library smooth**: live (Debug app on the test server, Library open): ⌥⌘⇧E saved 100 1080p snapshots in 2.2 s on a background task with **0 main-thread stalls** (monitor on); 105 arrow-key steps scrolling through 84 snapshots grouped over 30 days: **0 stalls > 100 ms**, thumbnails filled in as rows appeared (window captures). Library of 117 loads in 48 ms at launch. Unit test, 100 × 1080p: index load 2 ms, thumbnail 4.2 ms each (off the main actor), cached lookups 0.1 ms total, save 10 ms each. The only "stalls" (~250 ms) are opening/closing the large-view sheet: `sample` shows AppKit's sheet animation running a nested run loop that waits (`NSMoveHelper _doAnimation` → `mach_msg`), ≈ 20 ms of real work per toggle.
+- [x] **Retention prunes correctly**: live, the simulated events spread over 40 days → `retention (30 days / 2000 snapshots): deleted 25 snapshots, 81 left` (the ones older than 30 days, files and index); unit tests prune by age (40 → 30), then by count (30 → 25) with exactly 50 JPEGs left, a second run deletes nothing; reconcile removes unindexed files, entries without images and empty day folders.
+- [x] **"Not a person" suppresses a repeated stationary FP**: end to end with the real model (`notAPersonSuppressesARepeatedStationaryFalsePositive`): the people photo stands in for a statue in a zone (cooldown 5 s), 20 s → **4 triggers** with 4 snapshots; Not a Person on the distinct boxes (as the owner would, including the next still box that then fired) → **0 triggers** in the next 20 s, none of the marked boxes ever fires again; Undo and Clear All take the boxes out and unmark the snapshots. Live on the test recording: ⇧⌘N on the OutsideShop doorway snapshot → `config: 2 zones, 0 masks, 1 learned FPs` → 2–4 `learnedFalsePositive` rejections a minute and the doorway trigger at each loop start (median 0.71) is gone; the same woman still fires 1.3 s later once she walks into the zone (box IoU 0.49 with the learned one), i.e. people walking through still count.
+- Also: live trigger → snapshot **9–28 ms after the trigger**, rendered + written in 40–49 ms, 780–940 KB per event (1080p frame ~750–900 KB + crop ~40 KB), sound start unchanged (8–55 ms after the request); Export… wrote both files into a folder picked in the panel (sandbox OK); multi-select + Delete key showed the confirmation (the final Delete click was not done by Claude: macOS gives a destructive button no Return default; `LibraryController.delete` is unit-tested). App CPU (Debug, 5 detect fps, armed, snapshots now and then, `ps` over 90 s): **16.4–18.0 %**; the Phase 4 build measured right after under the same conditions: 15.8 % (with the frame history off: 16.4 %), i.e. within the ±2 noise. 0 unredacted credentials in the last hour of logs (96 `testuser:***@`). Release build: exactly the five entitlements, `runtime` flag, the Debug-only simulate/env strings absent.
+- The owner's Xcode run of the app was quit for the live tests (with permission); settings.json backed up before and restored after.
 
 ### Phase 4 — Sounds & output devices (2026-11-29)
 Done:
@@ -151,6 +169,15 @@ Reference results (Core ML FP16 vs PyTorch FP32, same detections on all 3 images
 | pigeon_only (1280×960) | 1 bird (0.96) | 0.4 px | 0.001 |
 
 ## Decisions made (and why)
+- **`files.user-selected.read-write` replaces `read-only`** (Phase 5, asked the owner): Export… writes into a folder the user picks in a panel; read-write includes the read the sound import needs, so the app still has exactly five entitlements and no prompt.
+- **Export = a folder panel, not one save panel per file** (Phase 5): exports any selection at once (full frame + crop each, readable names, " 2" suffix on clashes).
+- **Snapshot from the main-stream frame nearest in time, from a 0.4 s ring** (Phase 5): the trigger is ready 10–30 ms after the detect frame arrives, so 0.4 s is plenty; each kept frame holds a decoder buffer (~3 MB at 1080p), so the ring is short and only on the main hub. CPU effect within noise.
+- **Render off the main actor, write files before the index** (Phase 5): rendering costs 40–50 ms in Debug; a crash between the two leaves files that `reconcile` deletes at the next launch.
+- **JPEG quality 0.8, no metadata** (Phase 5): 0.7 saved only ~11 % on the owner's noisy camera picture and 0.6 softened it visibly; ≈ 0.8–0.9 MB per event, 2,000 events ≈ 1.7 GB (the size is shown in Settings → Library and the window footer).
+- **Retention: either limit can be off, never both** (Phase 5): unlimited would fill the disk. Runs at launch, hourly and after saves that exceed the count.
+- **"Not a person" is undoable and stored with its snapshot id and zone** (Phase 5) so Settings → Library can show what each learned box was; deleting the snapshot (or retention) keeps the box.
+- **Large view is a sheet** (Phase 5): its ~250 ms open/close animation blocks main-queue work in AppKit's nested run loop (a trigger arriving then would sound up to ~0.25 s later); acceptable for a viewer, could become a separate window if needed.
+- **Main-thread monitor is opt-in** (`NOTIFYMOTION_DEBUG_HANGS=1`, Debug only): the owner runs Debug builds; no extra wakeups by default.
 - **Spoken alerts are rendered on the user's Mac at first use, not shipped** (Phase 4): Apple's system-voice licence doesn't allow redistributing their output, so `tools/make_sounds` makes only the 7 tones; `SpeechRenderer` writes "Person detected" / "Zone one" / "Zone two" into the container the first time a zone uses one (output-only `AVSpeechSynthesizer.write`, no permission). PRD §5.1 updated.
 - **Disarmed = detection keeps running, no sound** (Phase 4, Q11 default): the overlay, zone flashes and trigger log still work, so zones can be tuned while disarmed. Arm state is saved (first launch: disarmed). Re-arming ends any snooze; disarming stops playing sounds.
 - **Mute/snooze is in memory only** (15 min, 1 h, until re-armed); a relaunch un-mutes. Test Sound plays even when disarmed or muted (it's explicit).
@@ -190,20 +217,22 @@ Reference results (Core ML FP16 vs PyTorch FP32, same detections on all 3 images
 - **Fixture images are public CC0 Wikimedia photos, not `samples/`**: the owner's snapshots stay private. The photos were picked to cover people + pigeons, a portrait-aspect letterbox, and a bird-only negative.
 - **Fixture postprocess rule**: best class per anchor (argmax over all 80), keep if ≥ 0.25 and class ∈ {person, bird}, class-wise NMS IoU 0.45. This is YOLO's own `non_max_suppression(classes=…)` behaviour. Phase 2 Swift must do the same.
 - **Hardened runtime on Release only**: Xcode skips the runtime flag for ad-hoc Debug signing. Forcing it made library validation reject the ad-hoc test bundle ("different Team IDs"). The fix would be `cs.disable-library-validation`, which is not allowed without asking, so Debug keeps Xcode's default. Release is checked: `flags=0x10002(adhoc,runtime)`, the 5 entitlements, no `get-task-allow` (`CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO` for Release).
-- **`files.user-selected.read-write` not added yet**: only needed for "Export snapshots…" (Phase 5). Add it then.
 - **`START_HERE.md` git-ignored**: it is a local kickoff note with a local home-folder path, and it is not in the target repo layout.
 - Defaults used for unanswered questions: Q5 (menu bar), Q6 (output device), Q7 (credentials), Q8 (retention), Q11 (arming), Q12 (no Developer ID → ad-hoc signing). They matter in later phases.
 
 ## Known issues / tech debt
+- **The owner's snapshot library holds Claude's Phase 5 test snapshots** (144, 128 MB: the test recording through the test server + simulated ones marked sound "Simulated"); select all (⌘A) and delete them in the Library window, or delete `…/NotifyMotion/Snapshots/` while the app is quit. One test snapshot is marked "Not a person", but the restored settings.json doesn't have that box (Undo clears the mark).
+- **Not clicked by Claude** (keystrokes only, no AX elements): the final Delete in the confirmation, Settings → Library (steppers, Remove, Clear All), zone/date filter pickers, the inspector and context-menu buttons, Show in Finder, dragging a thumbnail out. Their code paths are unit-tested or shared with the keyboard paths that were driven; please click them once.
+- One System Events run sent arrow/Delete/Return keys to the Claude app instead of NotifyMotion (it wasn't frontmost); every later script activated NotifyMotion first.
+- **Sheet animations pause main-queue work ~250 ms** (large view open/close; the login sheet too): a trigger in that window plays up to ~0.25 s later (still < 1 s).
+- **Snapshot size ≈ 0.8–0.9 MB** at 1080p (2,000 ≈ 1.7 GB): lower `SnapshotRenderer.jpegQuality` or the count if disk matters.
+- The confirmation dialog's Delete has no Return default (macOS keeps destructive buttons off Return): mouse or Tab + Space (with Full Keyboard Access).
 - **No real USB/Bluetooth/AirPlay speaker tested yet**: device loss was tested with `tools/fake_speaker` (a public aggregate device) on this Mac. AirPlay outputs show as one CoreAudio "AirPlay" device; picking a specific AirPlay receiver happens in macOS's Sound settings, not in the app.
 - **Test Sound, Import… and the per-zone pickers were not clicked by Claude**: System Events sees no SwiftUI accessibility elements in the window, so only the keyboard shortcuts were driven. They call the same code paths the triggers and unit tests use; please click them once.
 - The app makes an Accessibility TCC preflight (`TCCAccessRequest for kTCCServiceAccessibility`, no prompt) on every launch since Phase 0; it comes from a system framework, not from NotifyMotion code. Watch for it in Phase 6's fresh-account test.
-- Snapshots (Phase 5) should be saved only for triggers whose decision is `play` (`SoundController.trigger` returns it).
 - **One ROI for both zones**: when the two zones are far apart (e.g. courtyard + street), their union covers ~ the whole frame and no crop happens, so far/occluded people get only 640×360 detail. Per-zone crops (one inference per zone) are in the backlog.
 - **People seen through the gate bars** score 0.3–0.7 frame to frame and may not trigger with the default 0.50 / 0.70 unless the ROI crop applies (see the Phase 3 replay table). The owner can lower the street zone's confidence (per-zone override); the per-frame minScore is global.
 - **No real IR sample yet**: `samples/night/` is a low-light *colour* frame (chroma 2.8 → day profile). The night detector was checked on a grayscale copy and unit tests; please add an IR snapshot to tune `night.minHeight`.
-- **Calibrate size from a past snapshot** isn't possible until the snapshot library (Phase 5); live calibration works.
-- **Layer 7 "Not a person"** button comes with the snapshot library (Phase 5); the list, matching and Clear exist.
 - Zone/mask editing was checked by unit tests of `PolygonEditor` and by window captures while someone used it; Claude could not click in the app itself.
 - The app's settings.json now holds two zones drawn for the test recording's camera view (from the live test); the camera framing on 2026-11-29 differs from the 2026-11-10 recordings, so redraw them on the real camera.
 - **Core ML converts the BGRA input to planar float on the CPU** (`vConvert_ARGB8888toPlanarF`, ~2 ms CPU per inference, the largest remaining detection cost) and runs a small part of the graph on CPU (BNNS). Avoiding it needs a re-converted model (e.g. FP16 multi-array input). Not worth it at 5 fps (see backlog).
@@ -213,7 +242,6 @@ Reference results (Core ML FP16 vs PyTorch FP32, same detections on all 3 images
 - A test server left over from an earlier session can still hold port 8554; start a second one with `--port 8574 --control-port 8575`.
 - Debug builds aren't hardened-runtime signed (see Decisions). FFmpeg is now static, so nothing is embedded; Release is checked (5 entitlements, `runtime` flag, only system dylibs).
 - C922 delivers **1920×1080** frames although the session preset is 1280×720 (log `webcam live: 1920x1080`). Harmless for the preview; Phase 2 letterboxing handles any size. If CPU matters, pick the 720p `activeFormat` explicitly.
-- Snapshots must come from the main stream "nearest in time" (PRD §2.1) — `FrameHub` keeps only the latest frame; Phase 5 needs a short main-stream ring buffer.
 - Camera permission (TCC) for ad-hoc builds is tied to the code signature, so a rebuilt app may ask again.
 - Each sub-stream probe opens one extra RTSP session for ≤ 5 s.
 - The model is valid at 640×640 only: anchors/strides are baked in at trace time. A 320 model needs a second conversion (`convert.py --imgsz 320`); benchmarked in Phase 2, not bundled (see Decisions).
@@ -222,6 +250,9 @@ Reference results (Core ML FP16 vs PyTorch FP32, same detections on all 3 images
 - Xcode test runs log harmless `com.apple.linkd.autoShortcut` connection errors (App Intents, not used).
 
 ## Ideas / backlog (not in current scope)
+- Large view as its own window instead of a sheet (no animation pause, can sit beside the main window).
+- Library search by time-of-day, "Not a person" filter, per-zone retention.
+- Snapshot sequence (2–3 frames around the trigger) from the same ring buffer, still no video.
 - Keep a running engine (silence) while armed for Bluetooth speakers that cut the first half-second after sleeping; measure first.
 - Per-zone "Test" from the Alarm menu; a volume preview while dragging the slider.
 - See Phase 7 in docs/PHASES.md.

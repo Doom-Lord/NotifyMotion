@@ -32,7 +32,7 @@ Answer:
 
 **Q8. Snapshot retention?**
 Default: 30 days or 2,000 snapshots, whichever comes first.
-Answer:
+Answer: (unanswered) → default used in Phase 5, both limits adjustable in Settings → Library.
 
 **Q9. About the pigeons: do they land *inside* the areas you want to watch (ground, ledge, railing), or mostly fly through? Roughly how far is the area from the camera, and how big is a person in the picture (e.g. "about 1/4 of the frame height")?**
 Answer: **Will share camera snapshots.** → Put them in `samples/` in this folder (subfolders `samples/pigeons/`, `samples/people/`, `samples/empty/`, `samples/night/`). `samples/` is **git-ignored** — they are pictures of your property and must never go to the public repo. Phase 3 uses them for the replay harness and to tune size/shape defaults.

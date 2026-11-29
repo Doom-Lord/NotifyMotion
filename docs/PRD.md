@@ -47,7 +47,7 @@ Soft chime · Two-tone doorbell · Triple beep · Urgent beep · Siren sweep · 
 
 ## 6. Snapshot library (no video)
 - Each time a zone **plays a sound**, save one JPEG: full frame with the box and zone drawn, plus a clean crop of the person. Metadata: time, zone, confidence, box, sound played.
-- Library window: grid of thumbnails, newest first, grouped by day; filter by zone and date; click to open large; delete; multi-select delete; "Reveal/Export…" via save panel.
+- Library window: grid of thumbnails, newest first, grouped by day; filter by zone and date; click to open large; delete; multi-select delete; "Show in Finder" and "Export…" (copies the selected full frames + crops into a folder picked in a panel).
 - Per snapshot: **"Not a person"** button → marks false positive and feeds the false-positive suppression list (see pigeon doc).
 - Retention: keep last N days (default 30) and/or max N snapshots (default 2,000); oldest deleted automatically.
 

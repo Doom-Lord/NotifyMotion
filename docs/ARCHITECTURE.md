@@ -61,8 +61,12 @@ Layer 7 → `ZoneEngine` (feet / any-overlap, persistence, dwell, stationary, co
 - **SoundController** (main actor): Arm/Disarm, snooze, Test/Stop, device list for the UI. `DetectionController.handle(_:)` calls it first for every `TriggerEvent` (unthrottled).
 
 ### Library
-- `Application Support/NotifyMotion/Snapshots/YYYY-MM-DD/<uuid>.jpg` (+ `_crop.jpg`) and an index (SwiftData model `Snapshot`). Thumbnails generated with `CGImageSourceCreateThumbnailAtIndex`, cached.
-- Retention job runs on launch and hourly.
+- **Frames**: the main-stream `FrameHub` remembers ~0.4 s of frames (`FrameRing`, ≤ 12); when a detect frame produces trigger events, `DetectionPipeline` attaches the main-stream frame **nearest in time** (the detect frame itself when detection runs on the main stream).
+- **When**: `DetectionController.handle(_:)` calls `SoundController.trigger` first; only a `.play` decision calls `LibraryController.capture` (PRD §6: each time a zone *plays a sound*). Disarmed / muted / already playing → no snapshot.
+- **SnapshotStore** (actor conforming to `ModelActor`, own SwiftData context): `Application Support/NotifyMotion/Snapshots/<yyyy-MM-dd>/<uuid>.jpg` (full frame with the zone polygon, the green box and a `person 87% · Zone · 14:03:22` label) + `<uuid>_crop.jpg` (clean crop, box + 25 %, ≥ 96 px), JPEG quality 0.8, no metadata; index `Snapshots/index.store` (`SnapshotRecord`: time, day, zone id/name/colour, median + second-look score, box, sound name, night, size, bytes, "not a person"). `SnapshotStore.prepare` (VideoToolbox → CGImage, Core Graphics/Core Text drawing, ImageIO) runs on a utility task off the actor and the main actor (40–50 ms at 1080p); `add` writes the files, then the index. `reconcile` at launch drops entries without files and deletes unindexed files.
+- **Retention** (`RetentionPolicy`, pure): older than N days and/or beyond the newest N (Settings → Library, default 30 days / 2,000, at least one limit on); runs at launch, hourly and after a save that goes over the count.
+- **LibraryController** (main actor): newest-first `[SnapshotInfo]` for the UI, delete, Export… (folder panel, `files.user-selected.read-write`), Show in Finder, "Not a person" → `AppSettings.falsePositives` (with the snapshot id and zone) → engine config. Thumbnails: `CGImageSourceCreateThumbnailAtIndex` (480 px) off the main actor, `NSCache`.
+- **Library window** (⌘L): `LazyVGrid` with pinned day headers, zone/date filters, inspector, large view (sheet, ←/→), keyboard selection; Settings → Library: retention + the learned boxes list.
 
 ### Settings
 - `AppSettings: Codable` with `schemaVersion`; stored at `Application Support/NotifyMotion/settings.json`; atomic writes; migration function per version. Credentials are **not** a field of this type.
