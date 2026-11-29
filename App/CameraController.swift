@@ -52,6 +52,16 @@ final class CameraController {
     @ObservationIgnored private var statsTask: Task<Void, Never>?
     @ObservationIgnored private var deviceObservers: [NSObjectProtocol] = []
     @ObservationIgnored private let store: SettingsStore
+    @ObservationIgnored private let saveQueue = DispatchQueue(label: "com.doomlord.NotifyMotion.settings", qos: .utility)
+    /// Debug test URL only: the camera as settings.json had it. Saves write this back instead of the
+    /// session's test stream, until the user picks a camera themselves (login sheet, Settings → Camera).
+    @ObservationIgnored private var savedCamera: SavedCamera?
+
+    struct SavedCamera: Equatable {
+        var source: AppSettings.SourceKind
+        var url: String
+        var detectStreamURL: String?
+    }
     @ObservationIgnored private let logins: PasswordStore
 
     init(store: SettingsStore = SettingsStore(), logins: PasswordStore = KeychainPasswordStore.camera) {
@@ -62,6 +72,21 @@ final class CameraController {
 
     // MARK: - Lifecycle
 
+    #if DEBUG
+    /// NOTIFYMOTION_DEBUG_RTSP_URL: this session uses the test stream, settings.json keeps the real camera.
+    @discardableResult
+    func useDebugStream(_ url: String) -> Bool {
+        guard let (clean, embedded) = try? RTSPURL.sanitize(url) else { return false }
+        credentials = embedded
+        lastUsername = embedded?.username ?? ""
+        if savedCamera == nil {
+            savedCamera = SavedCamera(source: settings.source, url: settings.rtsp.url, detectStreamURL: settings.rtsp.detectStreamURL)
+        }
+        updateSettings { $0.source = .rtsp; $0.rtsp.url = clean; $0.rtsp.detectStreamURL = nil }
+        return true
+    }
+    #endif
+
     func startAtLaunch() {
         refreshWebcams()
         observeDevices()
@@ -70,11 +95,7 @@ final class CameraController {
         #if DEBUG
         // Debug builds only (compiled out of Release): connect straight to a test stream, e.g.
         // NOTIFYMOTION_DEBUG_RTSP_URL=rtsp://testuser:testpass@127.0.0.1:8554/Streaming/Channels/101
-        if let url = ProcessInfo.processInfo.environment["NOTIFYMOTION_DEBUG_RTSP_URL"],
-           let (clean, embedded) = try? RTSPURL.sanitize(url) {
-            credentials = embedded
-            lastUsername = embedded?.username ?? ""
-            updateSettings { $0.source = .rtsp; $0.rtsp.url = clean }
+        if let url = ProcessInfo.processInfo.environment["NOTIFYMOTION_DEBUG_RTSP_URL"], useDebugStream(url) {
             startRTSP()
             return
         }
@@ -115,6 +136,7 @@ final class CameraController {
             credentials = user.isEmpty ? embedded : RTSPCredentials(username: user, password: password)
             lastUsername = credentials?.username ?? ""
             let keep = remember && credentials != nil
+            savedCamera = nil   // the user picked this camera: keep it
             updateSettings { $0.source = .rtsp; $0.rtsp.url = clean; $0.rtsp.rememberLogin = keep }
             saveRememberedLogin(keep ? credentials : nil)
             loginError = nil
@@ -151,6 +173,7 @@ final class CameraController {
     func useWebcam() {
         showLogin = false
         loginError = nil
+        savedCamera = nil
         updateSettings { $0.source = .webcam }
         startWebcam()
     }
@@ -193,6 +216,7 @@ final class CameraController {
         let trimmedDetect = detect.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanDetect = trimmedDetect.isEmpty ? nil : try RTSPURL.sanitize(trimmedDetect).url
         if let embedded, credentials == nil { credentials = embedded }
+        savedCamera = nil   // the user picked these URLs: keep them
         updateSettings { $0.rtsp.url = clean; $0.rtsp.detectStreamURL = cleanDetect }
         if settings.source == .rtsp, credentials != nil { startRTSP() }
     }
@@ -345,9 +369,16 @@ final class CameraController {
         guard s != settings else { return }
         settings = s
         let store = self.store
-        let snapshot = s
-        Task.detached(priority: .utility) {
-            do { try store.save(snapshot) } catch {
+        var snapshot = s
+        if let saved = savedCamera {
+            snapshot.source = saved.source
+            snapshot.rtsp.url = saved.url
+            snapshot.rtsp.detectStreamURL = saved.detectStreamURL
+        }
+        // one serial queue: two quick changes must reach the file in order (detached tasks don't keep it)
+        let file = snapshot
+        saveQueue.async {
+            do { try store.save(file) } catch {
                 Log.app.error("saving settings failed: \(error.localizedDescription, privacy: .public)")
             }
         }

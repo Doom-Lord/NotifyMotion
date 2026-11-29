@@ -68,3 +68,38 @@ import Testing
         #expect(!s.rtsp.rememberLogin)
     }
 }
+
+/// NOTIFYMOTION_DEBUG_RTSP_URL must not replace the real camera in settings.json (it did once).
+@MainActor @Suite struct DebugStreamTests {
+    @Test func testURLStaysInMemory() async throws {
+        let file = FileManager.default.temporaryDirectory
+            .appending(path: "debugurl-\(UUID().uuidString)", directoryHint: .isDirectory).appending(path: "settings.json")
+        let real = "rtsp://192.0.2.10:554/Streaming/Channels/101"
+        let first = CameraController(store: SettingsStore(fileURL: file), logins: MemoryPasswordStore())
+        first.updateSettings { $0.source = .rtsp; $0.rtsp.url = real }
+        try await waitForFile(file) { $0.rtsp.url == real }
+
+        let camera = CameraController(store: SettingsStore(fileURL: file), logins: MemoryPasswordStore())
+        #expect(camera.useDebugStream("rtsp://testuser:testpass@127.0.0.1:9/Streaming/Channels/101"))
+        #expect(camera.settings.rtsp.url == "rtsp://127.0.0.1:9/Streaming/Channels/101")
+        // another change in the session saves the file, with the real camera in it
+        camera.updateSettings { $0.detection.fps = 7 }
+        try await waitForFile(file) { $0.detection.fps == 7 }
+        let saved = SettingsStore(fileURL: file).load()
+        #expect(saved.rtsp.url == real)
+        #expect(saved.detection.fps == 7)
+        let json = String(decoding: try Data(contentsOf: file), as: UTF8.self)
+        #expect(!json.contains("127.0.0.1"))
+        #expect(!json.contains("testpass"))
+
+        // picking URLs in Settings → Camera is the user's choice: that one is saved
+        try camera.applyStreamURLs(main: "rtsp://192.0.2.20/Streaming/Channels/101", detect: "")
+        camera.stopSources()   // it reconnects; don't leave a connection thread allocating during other suites
+        try await waitForFile(file) { $0.rtsp.url == "rtsp://192.0.2.20/Streaming/Channels/101" }
+    }
+
+    private func waitForFile(_ file: URL, _ cond: (AppSettings) -> Bool) async throws {
+        for _ in 0..<40 where !cond(SettingsStore(fileURL: file).load()) { try await Task.sleep(for: .milliseconds(25)) }
+        #expect(cond(SettingsStore(fileURL: file).load()))
+    }
+}

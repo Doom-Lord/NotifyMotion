@@ -10,6 +10,11 @@
 
 ## Phase log
 
+### Fix: the Debug test URL no longer replaces the real camera (2026-11-29)
+- `NOTIFYMOTION_DEBUG_RTSP_URL` wrote the test server's address into settings.json, so the next normal launch connected to 127.0.0.1 (happened after the UI-redesign tests; the owner's address was restored from the app log). Now `useDebugStream` keeps the test URL in memory and every save writes the saved camera (source, URL, detect URL) instead, until the user picks a camera (login sheet, Settings → Camera, webcam).
+- Settings saves now go through one serial queue: two quick changes used to be separate detached tasks that could finish out of order (an older snapshot could win). The new `DebugStreamTests` caught it.
+- 199 tests pass (4 runs in a row). Checked: a test-URL session that saved settings left `192.168.31.65` in the file.
+
 ### UI redesign: preview window + Settings sidebar (2026-11-29, owner request)
 - Owner: the side panel was cluttered; wanted a SecuritySpy-like layout (screenshot shared): the opening window just the picture, resizable without black bars (keeps the video's 16:9), settings/zones in a separate window with categories.
 - **Main window** = the preview only. `WindowAspectLock` sets `NSWindow.contentAspectRatio` from the stream size (last shape kept while reconnecting, 16:9 before the first frame). SwiftUI puts the content under the title bar (`.fullSizeContentView`), which left a bar beside the picture; the lock removes that style so the ratio covers the picture alone. Checked: 1357 × 763 content for 1920 × 1080. Full screen still letterboxes if the screen shape differs.

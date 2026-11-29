@@ -37,7 +37,7 @@ tools/convert_model/convert.sh   # only to regenerate the Core ML model + test f
 Vendor/FFmpeg/build.sh           # only to rebuild the static LGPL FFmpeg.xcframework (~1 min)
 # Local RTSP test server (H.264 + sub-stream, test login testuser/testpass); integration tests run while it is up:
 (cd tools/rtsp_test_server && mkdir -p work && swift make_stream.swift h264 1280 720 25 10 work/main.264 && swift make_stream.swift h264 640 360 25 10 work/sub.264 && python3 server.py --sub work/sub.264)
-NOTIFYMOTION_DEBUG_RTSP_URL='rtsp://testuser:testpass@127.0.0.1:8554/Streaming/Channels/101' build/Build/Products/Debug/NotifyMotion.app/Contents/MacOS/NotifyMotion   # Debug only: skip the login sheet
+NOTIFYMOTION_DEBUG_RTSP_URL='rtsp://testuser:testpass@127.0.0.1:8554/Streaming/Channels/101' build/Build/Products/Debug/NotifyMotion.app/Contents/MacOS/NotifyMotion   # Debug only: skip the login sheet; session only, settings.json keeps the real camera
 # Detection test clip (people + pigeons photo, slow pan) for the test server: add `<photo>` as 7th arg
 (cd tools/rtsp_test_server && swift make_stream.swift h264 1920 1080 25 10 work/people_main.264 ../../Tests/Fixtures/images/people_pigeons.jpg && swift make_stream.swift h264 640 360 25 10 work/people_sub.264 ../../Tests/Fixtures/images/people_pigeons.jpg && python3 server.py --main work/people_main.264 --sub work/people_sub.264)
 # Snapshot library (Debug only): ⌥⌘⇧E = "Simulate 100 Snapshot Events" (current frame, spread over 40 days, then retention);
