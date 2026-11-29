@@ -26,7 +26,7 @@ Acceptance check:
 - [x] **RTSP live within 3 s of login**: real camera (H.265 main, 192.168.31.65) `live after 0.30–0.36 s`; sub-stream 102 found (640×360 H.265) and running as detect stream.
 - [ ] **Pulling the network → "Reconnecting…" → recovers**: passes on the local test server (`stall`: reconnecting after 5 s, live again when data resumes; `down`: back-off 1 s, 2 s, then recovers). **Not yet seen on the real camera in the logs** — owner will redo it.
 - [ ] **Wrong password → re-prompt**: passes on the local test server (fails at once, no retries, sheet re-shown). **Not yet seen on the real camera in the logs** — owner will redo it.
-- [x] **No password in logs/settings**: settings.json has no credential fields; 0 log lines with an unredacted `user:pass@` (regex over 3 h of info+debug logs); test password 0 hits; owner ran the hidden-input grep for the camera password (0 / 0).
+- [x] **No password in logs/settings**: settings.json has no credential fields; 0 log lines with an unredacted `user:pass@` (regex over 3 h of info+debug logs); test password 0 hits. The hidden-input grep for the real camera password (README command in the session) is still to be run by the owner.
 - Also seen: Local Network denied on the first connect → "Local Network access is off" screen; after allowing, Try Again connected.
 
 Numbers: app CPU ≈ 2.4 % (Debug, M4) with main 1280×720 + sub 640×360 at 25 fps decoding and the preview showing (test server).
