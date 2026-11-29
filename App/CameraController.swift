@@ -24,6 +24,11 @@ final class CameraController {
     private(set) var settings: AppSettings
     private(set) var state: SourceState = .idle
     private(set) var sourceName = "none"
+    /// The name the user gave the camera (Settings → Camera), else the address / webcam name.
+    var displayName: String {
+        let name = AppSettings.sanitized(cameraName: settings.cameraName)
+        return name.isEmpty ? sourceName : name
+    }
     private(set) var previewStats = FrameHub.Stats()
     private(set) var detectStats = FrameHub.Stats()
     private(set) var detectStream: DetectStream = .sameAsPreview

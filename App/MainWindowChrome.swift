@@ -75,7 +75,7 @@ final class AspectLockView: NSView {
 /// Window title in the style of a camera viewer: "camera (25/5 fps)", or the connection state.
 @MainActor
 func mainWindowTitle(camera: CameraController, detection: DetectionController) -> String {
-    let name = camera.state == .idle ? "NotifyMotion" : camera.sourceName
+    let name = camera.state == .idle ? "NotifyMotion" : camera.displayName
     switch camera.state {
     case .idle:
         return name

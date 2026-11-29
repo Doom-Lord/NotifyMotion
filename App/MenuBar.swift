@@ -62,7 +62,7 @@ struct MenuBarContent: View {
     private var cameraLine: String {
         let c = model.camera
         switch c.state {
-        case .live: return "Camera: live (\(c.sourceName))"
+        case .live: return "Camera: live (\(c.displayName))"
         case .connecting: return "Camera: connecting…"
         case .reconnecting: return "Camera: reconnecting…"
         case .failed: return c.showLogin ? "Camera: waiting for login" : "Camera: not connected"

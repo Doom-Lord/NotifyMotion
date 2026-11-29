@@ -113,6 +113,14 @@ private struct CameraSettingsView: View {
                     Text("Webcam").tag(AppSettings.SourceKind.webcam)
                 }
                 .pickerStyle(.segmented)
+                TextField("Name", text: Binding(
+                    get: { camera.settings.cameraName },
+                    set: { name in camera.updateSettings { $0.cameraName = String(name.prefix(AppSettings.cameraNameMaxLength)) } }
+                ), prompt: Text(camera.sourceName == "none" ? "e.g. Front Gate" : camera.sourceName))
+                .help("Shown in the window title and the menu bar instead of the camera's address")
+            } footer: {
+                Text("The name is shown in the window title and the menu bar. Leave it empty to show the camera's address.")
+                    .foregroundStyle(.secondary)
             }
             if camera.settings.source == .webcam {
                 Section("Webcam") { WebcamSection() }

@@ -103,7 +103,7 @@ private struct StateOverlay: View {
             }
             .foregroundStyle(.secondary)
         case .connecting:
-            banner(ProgressView().controlSize(.small), "Connecting to \(camera.sourceName)…")
+            banner(ProgressView().controlSize(.small), "Connecting to \(camera.displayName)…")
         case .reconnecting(let attempt, let retryIn, let reason):
             banner(ProgressView().controlSize(.small),
                    "Reconnecting… (\(reason). Attempt \(attempt), retrying in \(Int(retryIn)) s)")

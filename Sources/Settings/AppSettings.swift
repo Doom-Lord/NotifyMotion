@@ -11,6 +11,8 @@ struct AppSettings: Codable, Equatable, Sendable {
 
     var schemaVersion = AppSettings.currentSchemaVersion
     var source: SourceKind = .rtsp
+    /// Shown in the window title and menu bar instead of the address / webcam name. Empty = not set.
+    var cameraName = ""
     var rtsp = RTSPSettings()
     var webcam = WebcamSettings()
     var detection = DetectionSettings()
@@ -72,6 +74,7 @@ struct AppSettings: Codable, Equatable, Sendable {
         let d = AppSettings()
         schemaVersion = try c.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 1
         source = (try? c.decodeIfPresent(SourceKind.self, forKey: .source)) ?? d.source
+        cameraName = c.value(.cameraName, d.cameraName)
         rtsp = (try? c.decodeIfPresent(RTSPSettings.self, forKey: .rtsp)) ?? d.rtsp
         webcam = (try? c.decodeIfPresent(WebcamSettings.self, forKey: .webcam)) ?? d.webcam
         detection = (try? c.decodeIfPresent(DetectionSettings.self, forKey: .detection)) ?? d.detection
@@ -92,6 +95,7 @@ struct AppSettings: Codable, Equatable, Sendable {
     func sanitized() -> AppSettings {
         var s = self
         s.schemaVersion = Self.currentSchemaVersion
+        s.cameraName = Self.sanitized(cameraName: s.cameraName)
         s.rtsp.url = (try? RTSPURL.sanitize(s.rtsp.url).url) ?? RTSPURL.defaultMain
         if let detect = s.rtsp.detectStreamURL {
             s.rtsp.detectStreamURL = (try? RTSPURL.sanitize(detect).url)
@@ -109,6 +113,14 @@ struct AppSettings: Codable, Equatable, Sendable {
         s.library = s.library.sanitized()
         s.tapo = s.tapo.sanitized()
         return s
+    }
+
+    static let cameraNameMaxLength = 40
+
+    /// Trimmed, one line, at most 40 characters.
+    static func sanitized(cameraName: String) -> String {
+        let oneLine = cameraName.components(separatedBy: .newlines).joined(separator: " ")
+        return String(oneLine.trimmingCharacters(in: .whitespaces).prefix(cameraNameMaxLength))
     }
 
     private static func sanitized(_ zone: Zone) -> Zone {

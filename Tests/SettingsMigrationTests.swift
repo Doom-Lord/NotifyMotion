@@ -105,6 +105,17 @@ struct SettingsMigrationTests {
         }
     }
 
+    @Test func cameraNameDefaultsEmptyRoundTripsAndIsCleanedUp() throws {
+        #expect(try load(5).cameraName.isEmpty) // older files: no name, the title shows the address
+        var s = AppSettings()
+        s.cameraName = "  Front\nGate  "
+        #expect(s.sanitized().cameraName == "Front Gate")
+        s.cameraName = String(repeating: "x", count: 100)
+        #expect(s.sanitized().cameraName.count == AppSettings.cameraNameMaxLength)
+        s.cameraName = "Shop"
+        #expect(try SettingsStore.decode(SettingsStore.encode(s)).cameraName == "Shop")
+    }
+
     @Test func aFreshInstallShowsTheGuide() throws {
         let dir = FileManager.default.temporaryDirectory.appending(path: "nm-fresh-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }

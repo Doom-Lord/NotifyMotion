@@ -10,6 +10,11 @@
 
 ## Phase log
 
+### Camera name (2026-11-29, owner request)
+- Settings → Camera → **Name** (top section, any source): shown in the window title ("Shop (15/5 fps)"), the menu-bar camera line and the "Connecting to …" banner instead of the IP / webcam name. Empty = the address as before. ⓘ → Source still shows the real address.
+- `AppSettings.cameraName` (top level, default "", tolerant decode so no schema bump); saved trimmed, one line, ≤ 40 characters. New test `cameraNameDefaultsEmptyRoundTripsAndIsCleanedUp`. 200 tests pass.
+- Not checked by eye: the owner's Xcode Debug build was running on the real camera. With the Debug test URL the saved name shows over the test stream (Debug only).
+
 ### Title bar: Snapshot Library button (2026-11-29, owner request)
 - A permanent photo button between Armed and ⓘ opens the Snapshot Library (same window as ⌘L / the menu-bar item). The last-trigger bell badge still opens it too, but only appears after a trigger.
 - 199 tests pass. Not checked by eye: the owner's Xcode Debug build was running on the real camera, so no second copy was started.
