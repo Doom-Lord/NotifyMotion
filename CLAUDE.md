@@ -41,6 +41,11 @@ NOTIFYMOTION_DEBUG_RTSP_URL='rtsp://testuser:testpass@127.0.0.1:8554/Streaming/C
 # Detection test clip (people + pigeons photo, slow pan) for the test server: add `<photo>` as 7th arg
 (cd tools/rtsp_test_server && swift make_stream.swift h264 1920 1080 25 10 work/people_main.264 ../../Tests/Fixtures/images/people_pigeons.jpg && swift make_stream.swift h264 640 360 25 10 work/people_sub.264 ../../Tests/Fixtures/images/people_pigeons.jpg && python3 server.py --main work/people_main.264 --sub work/people_sub.264)
 tools/bench_model/run.sh Resources/Models/yolov9-s.mlpackage --fps 5   # Core ML latency + CPU ms per inference per compute unit
+# Replay the real detection chain (ROI, filters, tracker, zones, second look) over images/clips; per-layer reject counts
+tools/replay/run.sh --settings samples/replay-settings.json samples/pigeons samples/people   # zones file is git-ignored
+tools/replay/run.sh --whole-frame samples/pigeons          # worst case; --set key=value overrides a filter, --verbose, --dump <dir>
+# Real recording through the test server (encode with make_stream's optional video argument; work/ is git-ignored)
+(cd tools/rtsp_test_server && swift make_stream.swift h264 1920 1080 25 68 work/clip_main.264 ../../samples/people/<clip>.m4v && swift make_stream.swift h264 640 360 25 68 work/clip_sub.264 ../../samples/people/<clip>.m4v && python3 server.py --port 8574 --control-port 8575 --main work/clip_main.264 --sub work/clip_sub.264)
 ```
 Release builds (`-configuration Release`) get hardened runtime; ad-hoc Debug builds don't (Xcode default, needed so the test bundle can be injected).
 CPU numbers: Debug is -Onone, so keep per-pixel/per-anchor loops in vImage/vDSP (fast in both configs). To measure optimised code with the Debug-only test URL, build into a scratch derived-data folder with `SWIFT_OPTIMIZATION_LEVEL=-O`. Measure app CPU with `ps -o time=` deltas over ≥ 60 s; this Mac runs other camera software, so expect ±2 points of noise.

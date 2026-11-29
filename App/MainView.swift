@@ -415,6 +415,7 @@ private struct ZoneRow: View {
                 .help("Colour")
                 TextField("Name", text: Binding(get: { zone.name }, set: { name in detection.updateZone(zone.id) { $0.name = name } }))
                     .textFieldStyle(.plain)
+                    .labelsHidden()
                     .font(.body.weight(.medium))
                 Toggle("On", isOn: Binding(get: { zone.enabled }, set: { on in detection.updateZone(zone.id) { $0.enabled = on } }))
                     .toggleStyle(.switch).controlSize(.mini).labelsHidden()
@@ -537,6 +538,7 @@ private struct MasksSection: View {
                         detection.updateMasks { ms in if let i = ms.firstIndex(where: { $0.id == mask.id }) { ms[i].name = name } }
                     }))
                     .textFieldStyle(.plain)
+                    .labelsHidden()
                     Button("Edit") { editor.begin(.mask(mask.id), points: mask.points) }
                         .disabled(editor.isEditing || !camera.state.isLive)
                     Button("Delete", role: .destructive) { detection.updateMasks { $0.removeAll { $0.id == mask.id } } }

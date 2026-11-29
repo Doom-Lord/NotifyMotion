@@ -7,6 +7,9 @@
 // usage: swift make_stream.swift <h264|hevc> <width> <height> <fps> <seconds> <out.264|out.265> [photo.jpg]
 // With a photo (e.g. Tests/Fixtures/images/people_pigeons.jpg) the clip shows it slowly panning
 // instead of the plain background, so the person detector has something to find.
+// With a video (.mp4/.m4v/.mov, e.g. a camera recording in samples/) the clip is that video scaled
+// to <width>x<height>, looped to fill <seconds>, without the text label.
+import AVFoundation
 import AppKit
 import CoreMedia
 import VideoToolbox
@@ -16,10 +19,39 @@ guard args.count == 7 || args.count == 8, let w = Int(args[2]), let h = Int(args
     print("usage: swift make_stream.swift <h264|hevc> <width> <height> <fps> <seconds> <out> [photo.jpg]")
     exit(2)
 }
-let photo: CGImage? = args.count == 8
+let videoURL: URL? = args.count == 8 && ["mp4", "m4v", "mov"].contains(URL(fileURLWithPath: args[7]).pathExtension.lowercased())
+    ? URL(fileURLWithPath: args[7]) : nil
+let photo: CGImage? = args.count == 8 && videoURL == nil
     ? NSImage(contentsOfFile: args[7]).flatMap { $0.cgImage(forProposedRect: nil, context: nil, hints: nil) }
     : nil
-if args.count == 8, photo == nil { fatalError("can't read \(args[7])") }
+if args.count == 8, photo == nil, videoURL == nil { fatalError("can't read \(args[7])") }
+
+/// Source video frames (BGRA), looping at the end.
+final class VideoFrames {
+    let url: URL
+    var output: AVAssetReaderTrackOutput?
+    var reader: AVAssetReader?
+    init(_ url: URL) { self.url = url }
+    func next() -> CVPixelBuffer? {
+        for _ in 0..<2 {
+            if reader == nil {
+                let asset = AVURLAsset(url: url)
+                guard let track = asset.tracks(withMediaType: .video).first, let r = try? AVAssetReader(asset: asset) else { return nil }
+                let o = AVAssetReaderTrackOutput(track: track, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
+                r.add(o)
+                r.startReading()
+                reader = r
+                output = o
+            }
+            if let s = output?.copyNextSampleBuffer(), let pb = CMSampleBufferGetImageBuffer(s) { return pb }
+            reader = nil // end: loop
+        }
+        return nil
+    }
+}
+let video = videoURL.map(VideoFrames.init)
+var transfer: VTPixelTransferSession?
+VTPixelTransferSessionCreate(allocator: nil, pixelTransferSessionOut: &transfer)
 let hevc = args[1] == "hevc"
 let outURL = URL(fileURLWithPath: args[6])
 var output = Data()
@@ -83,7 +115,9 @@ for frame in 0..<total {
                         bytesPerRow: CVPixelBufferGetBytesPerRow(pb), space: CGColorSpaceCreateDeviceRGB(),
                         bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
     let t = Double(frame) / Double(total)
-    if let photo {
+    if let video {
+        guard let src = video.next(), VTPixelTransferSessionTransferImage(transfer!, from: src, to: pb) == noErr else { fatalError("video frame") }
+    } else if let photo {
         // aspect-fill, 10 % larger than the frame, panning left → right and back over the clip
         let s = max(CGFloat(w) / CGFloat(photo.width), CGFloat(h) / CGFloat(photo.height)) * 1.1
         let pw = CGFloat(photo.width) * s, ph = CGFloat(photo.height) * s
@@ -96,10 +130,12 @@ for frame in 0..<total {
         ctx.setFillColor(CGColor(red: 1, green: 0.8, blue: 0.1, alpha: 1))
         ctx.fill(CGRect(x: (CGFloat(w) - box) * CGFloat(t), y: CGFloat(h) / 2 - box / 2, width: box, height: box))
     }
+    if video == nil {
     let label = "NotifyMotion test \(w)x\(h) \(hevc ? "H.265" : "H.264") frame \(frame)" as NSString
     NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
     label.draw(at: NSPoint(x: 20, y: 20), withAttributes: [.font: NSFont.monospacedSystemFont(ofSize: CGFloat(h) / 18, weight: .bold), .foregroundColor: NSColor.white])
     NSGraphicsContext.current = nil
+    }
     CVPixelBufferUnlockBaseAddress(pb, [])
 
     status = VTCompressionSessionEncodeFrame(session, imageBuffer: pb, presentationTimeStamp: CMTime(value: CMTimeValue(frame), timescale: CMTimeScale(fps)),
