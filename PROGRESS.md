@@ -3,11 +3,33 @@
 > Claude updates this file at the end of every session. Newest entry on top.
 
 ## Current status
-- Phase: **0 — done** (2026-11-29). Next: **Phase 1 — Video sources & live preview**
+- Phase: **1 — code complete, 2 acceptance checks pending on the real camera** (2026-11-29): network-pull recovery and wrong-password re-prompt against 192.168.31.65 (both verified on the local test server, not yet on the camera). Next after that: **Phase 2 — Person detection & overlay**
 - GitHub repo: https://github.com/Doom-Lord/NotifyMotion (public, GPL-3.0-or-later)
-- Last working build: Phase 0 on `main`, Xcode 27.2 / macOS 27.2 (Mac mini M4), CI green on `macos-latest` (Xcode 26.6 / macOS 26.7: 7/7 tests, the runner has no ANE so the log shows devices=GPU,CPU)
+- Last working build: Phase 1 on `main`, CI green (47 tests locally; RTSP integration + C922 hardware tests skip in CI). Before: Phase 0 on `main`, Xcode 27.2 / macOS 27.2 (Mac mini M4), CI green on `macos-latest` (Xcode 26.6 / macOS 26.7: 7/7 tests, the runner has no ANE so the log shows devices=GPU,CPU)
 
 ## Phase log
+
+### Phase 1 — Video sources & live preview (2026-11-29) — code complete, 2 checks pending
+Done:
+- **FFmpeg 9.1**, minimal LGPL (`Vendor/FFmpeg/build.sh`, SHA-256 pinned, fails unless configure says LGPL): rtsp/rtp/sdp demuxers, tcp/udp/rtp protocols, h264/hevc parsers, nothing else. Packaged as one **static** universal `FFmpeg.xcframework` (7 MB in git; adds ~0.3 MB to the app after dead-stripping). Added to THIRD_PARTY_NOTICES.md + About (test checks both). Version logged at launch.
+- **Capture core** (`Sources/Capture/`): `Frame`, `VideoSource` (sink-based: sources publish into a `FrameHub`), `FrameHub` (latest-frame, observers + 1-frame `AsyncStream` = drop when busy, FPS meter), Annex-B → AVCC + VPS/SPS/PPS tracking, `RTSPCredentials` (memory-only, every description redacted), credential injection with percent-encoding, `user:***@` redaction, sub-stream URL guess, back-off 1/2/5/10/30 s.
+- **WebcamSource**: AVCaptureSession video only, 420v, lazy camera permission, unplug/replug + runtime-error restart. **UVCControl** (IOKit): uniqueID → IOUSBHostDevice (location+VID/PID), parses the config descriptor for VC interface + Processing Unit, SET_CUR/GET_CUR power-line frequency on endpoint 0 **without opening the device**; applied on every connect and re-checked 1.5 s after stream start.
+- **RTSPSource**: own thread, TCP interleaved, video track only, VideoToolbox H.264/H.265 (SDP or in-band parameter sets, rebuilt on change), interrupt-callback deadlines (5 s open / 5 s silence), back-off, auth handling, Local Network denial via `NWPath.unsatisfiedReason`, FFmpeg logs → os.Logger redacted. One-shot `probe` for the sub-stream.
+- **UI**: login sheet each launch (URL prefilled, "Use webcam instead"), `AVSampleBufferDisplayLayer` preview (aspect-fit, ≤ 30 fps, drops), banners for connecting/reconnecting/failed with System Settings buttons, side panel (source picker, webcam picker, anti-flicker 50/60/Off + read-back, sub-stream toggle + status), status bar (source, state, res, fps, detect stream res/fps), Settings → Camera (main/detect URLs, logins stripped before saving).
+- **Dual stream**: after the main stream is live, probe `…/102` (5 s). If found and "Use sub-stream for detection" is on (default), a second RTSPSource feeds `CameraController.detectHub`; otherwise detection uses the preview hub.
+- **AppSettings** v1 (JSON, atomic, tolerant decoding, sanitised: no credential fields, URLs stripped of userinfo).
+- **Test tooling**: `tools/rtsp_test_server/` (VideoToolbox clip generator + stdlib Python RTSP server: Digest auth with test login, H.264/H.265, 101/102, stall/down/drop control port). `Tests/RTSPIntegrationTests.swift` runs when it's up. Debug-only `NOTIFYMOTION_DEBUG_RTSP_URL` skips the login sheet (compiled out of Release; checked with `strings`).
+- Tests: 47 (Swift Testing): FrameHub/RateMeter, URLs/redaction/credentials, Annex-B, settings, UVC parser on the real C922 descriptor, C922 hardware set/read-back (skips without the camera), 8 RTSP integration tests.
+
+Acceptance check:
+- [x] **C922 50 Hz**: log `uvc: anti-flicker SET_CUR 50 Hz → GET_CUR 50 Hz (connect)` and `still 50 Hz (after stream start)`; owner confirmed no flicker under room lights, 60 Hz shows bands.
+- [x] **RTSP live within 3 s of login**: real camera (H.265 main, 192.168.31.65) `live after 0.30–0.36 s`; sub-stream 102 found (640×360 H.265) and running as detect stream.
+- [ ] **Pulling the network → "Reconnecting…" → recovers**: passes on the local test server (`stall`: reconnecting after 5 s, live again when data resumes; `down`: back-off 1 s, 2 s, then recovers). **Not yet seen on the real camera in the logs** — owner will redo it.
+- [ ] **Wrong password → re-prompt**: passes on the local test server (fails at once, no retries, sheet re-shown). **Not yet seen on the real camera in the logs** — owner will redo it.
+- [x] **No password in logs/settings**: settings.json has no credential fields; 0 log lines with an unredacted `user:pass@` (regex over 3 h of info+debug logs); test password 0 hits; owner ran the hidden-input grep for the camera password (0 / 0).
+- Also seen: Local Network denied on the first connect → "Local Network access is off" screen; after allowing, Try Again connected.
+
+Numbers: app CPU ≈ 2.4 % (Debug, M4) with main 1280×720 + sub 640×360 at 25 fps decoding and the preview showing (test server).
 
 ### Phase 0 — Foundation, repo, licence, bundled model (2026-11-29)
 Done:
@@ -35,6 +57,14 @@ Reference results (Core ML FP16 vs PyTorch FP32, same detections on all 3 images
 | pigeon_only (1280×960) | 1 bird (0.96) | 0.4 px | 0.001 |
 
 ## Decisions made (and why)
+- **FFmpeg statically linked** (2026-11-29, asked the owner): the hardened ad-hoc Release build refused the embedded FFmpeg dylibs ("mapping process and mapped file (non-platform) have different Team IDs"; this Mac has no signing identity). Alternatives were `cs.disable-library-validation` or no hardened runtime. Static keeps library validation; LGPL §6 relinking is covered by the public GPL source + `build.sh` (Vendor/FFmpeg/README.md). LICENSING.md updated.
+- **RTSP over TCP only, UDP option dropped**: in the sandbox FFmpeg's RTP `bind()` fails ("Operation not permitted") without `network.server`, which PERMISSIONS_AND_PRIVACY.md excludes. TCP is the PRD default anyway. PRD/ARCHITECTURE note it.
+- **Wrong password → login sheet at once** when the credentials never worked in this session (instead of 3 retries): Hikvision cameras lock accounts after a few bad logins. A session that was already working gets the PRD's 3 tries (camera rebooting).
+- **`VideoSource` is sink-based** (publishes into a `FrameHub` + state callback) instead of exposing its own `AsyncStream`, so preview and detection share one decode. ARCHITECTURE.md updated.
+- **Frames are NV12 (420v)** from both sources (cheapest for VideoToolbox/AVFoundation and the display layer). Phase 2 converts during letterboxing.
+- **UVC requests without opening the device**: `DeviceRequestTO` on the IOUSBDeviceInterface650 works on macOS 27 inside the sandbox with only `device.usb`, and doesn't disturb the system UVC driver.
+- **No `.textContentType(.username/.password)`** on the login fields, so macOS AutoFill doesn't offer to save the camera password.
+- **Test credentials** for the local server are `testuser`/`testpass` (in `tools/rtsp_test_server/server.py` and the tests); they are not a camera login.
 - **GitHub owner `Doom-Lord`, not `doomlord`** (2026-11-29, asked the owner): the `doomlord` login belongs to a different GitHub user (`DooMLoRD`); `gh` is logged in as `Doom-Lord`. Bundle id stays `com.doomlord.NotifyMotion`.
 - **Custom trace + `coremltools.convert` instead of the repo's `export.py --include coreml`**: export.py only writes a legacy NeuralNetwork `.mlmodel` using the old quantization API. We need an FP16 ML Program `.mlpackage`. This is the fallback PHASES.md allows.
 - **Model scales pixels by 1/255 internally** (ImageType scale), so Swift passes a 640×640 RGB `CVPixelBuffer` directly with no float conversion.
@@ -48,7 +78,11 @@ Reference results (Core ML FP16 vs PyTorch FP32, same detections on all 3 images
 - Defaults used for unanswered questions: Q5 (menu bar), Q6 (output device), Q7 (credentials), Q8 (retention), Q11 (arming), Q12 (no Developer ID → ad-hoc signing). They matter in later phases.
 
 ## Known issues / tech debt
-- Debug builds aren't hardened-runtime signed (see Decisions). Phase 1: test FFmpeg dylib loading in a **Release** build too.
+- Debug builds aren't hardened-runtime signed (see Decisions). FFmpeg is now static, so nothing is embedded; Release is checked (5 entitlements, `runtime` flag, only system dylibs).
+- C922 delivers **1920×1080** frames although the session preset is 1280×720 (log `webcam live: 1920x1080`). Harmless for the preview; Phase 2 letterboxing handles any size. If CPU matters, pick the 720p `activeFormat` explicitly.
+- Snapshots must come from the main stream "nearest in time" (PRD §2.1) — `FrameHub` keeps only the latest frame; Phase 5 needs a short main-stream ring buffer.
+- Camera permission (TCC) for ad-hoc builds is tied to the code signature, so a rebuilt app may ask again.
+- Each sub-stream probe opens one extra RTSP session for ≤ 5 s.
 - The model is valid at 640×640 only: anchors/strides are baked in at trace time. The 320 option in Phase 2 needs a second conversion (`convert.py --imgsz 320`) and a second bundled model.
 - `people_pigeons` has one low-score box that moves 7.8 px between FP32 and FP16. Phase 2 Swift tests should compare against `expected_coreml`, not `expected_torch`, and allow for JPEG-decoder and resize differences (vImage vs OpenCV).
 - `TabView` uses the macOS 15 `Tab` API, so the deployment target can't go below 15 without changes (fine, it's 15).
@@ -56,3 +90,5 @@ Reference results (Core ML FP16 vs PyTorch FP32, same detections on all 3 images
 
 ## Ideas / backlog (not in current scope)
 - See Phase 7 in docs/PHASES.md.
+- Optional "remember username" (QUESTIONS.md Q7) — not done, default is nothing saved.
+- RTSP over UDP / multicast would need `network.server`; only if a camera can't do TCP (ask first).
