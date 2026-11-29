@@ -103,6 +103,10 @@ targets:
       - path: Sources/Capture/VideoSource.swift
       - path: Sources/Capture/FrameHub.swift
       - path: Sources/Capture/RTSPURL.swift
+      # AppSettings decodes these (retention, Tapo hub host/volume clamping)
+      - path: Sources/Library/Retention.swift
+      - path: Sources/Audio/TapoProtocol.swift
+      - path: Sources/Audio/TapoHubClient.swift
     dependencies:
       - sdk: VideoToolbox.framework
     settings:
