@@ -53,7 +53,8 @@ targets:
         com.apple.security.network.client: true
         com.apple.security.device.camera: true
         com.apple.security.device.usb: true
-        com.apple.security.files.user-selected.read-only: true
+        # read-write (not read-only): Export… writes to a folder the user picks in the panel (Phase 5, asked the owner)
+        com.apple.security.files.user-selected.read-write: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.doomlord.NotifyMotion

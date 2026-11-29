@@ -36,7 +36,8 @@ final class CameraController {
     /// Username of the current session, to prefill the sheet after a failure. Memory only.
     private(set) var lastUsername = ""
 
-    let previewHub = FrameHub(name: "preview")
+    /// Main stream; remembers ~0.4 s of frames for snapshots (nearest in time to the detect frame).
+    let previewHub = FrameHub(name: "preview", history: .snapshots)
     private let subHub = FrameHub(name: "detect")
     /// Frames for detection: the sub-stream when it runs, otherwise the preview stream.
     var detectHub: FrameHub { detectSource != nil ? subHub : previewHub }

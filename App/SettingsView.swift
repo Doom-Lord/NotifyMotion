@@ -10,6 +10,9 @@ struct SettingsView: View {
             Tab("Sounds", systemImage: "speaker.wave.2") {
                 SoundSettingsView()
             }
+            Tab("Library", systemImage: "photo.on.rectangle") {
+                LibrarySettingsView()
+            }
             Tab("Advanced", systemImage: "slider.horizontal.3") {
                 FilterSettingsView()
             }

@@ -17,6 +17,7 @@ struct NotifyMotionApp: App {
                 AboutMenuItem()
             }
             AlarmCommands(sound: model.sound)
+            LibraryCommands(library: model.library)
         }
 
         // menu-bar Stop while a sound plays (PRD §5)
@@ -24,6 +25,12 @@ struct NotifyMotionApp: App {
                      isInserted: Binding(get: { model.sound.isPlaying }, set: { _ in })) {
             SoundMenuBarContent().environment(model.sound)
         }
+
+        Window("Snapshot Library", id: WindowID.library) {
+            LibraryView()
+                .environment(model)
+        }
+        .defaultSize(width: 1100, height: 720)
 
         Window("About NotifyMotion", id: WindowID.about) {
             AboutView()
@@ -41,6 +48,32 @@ struct NotifyMotionApp: App {
 enum WindowID {
     static let main = "main"
     static let about = "about"
+    static let library = "library"
+}
+
+/// Window → Snapshot Library ⌘L (+ Debug-only simulated events for testing).
+struct LibraryCommands: Commands {
+    let library: LibraryController
+
+    var body: some Commands {
+        CommandGroup(before: .windowList) {
+            OpenLibraryButton()
+            #if DEBUG
+            Button("Simulate 100 Snapshot Events (Debug)") { library.simulate() }
+                .keyboardShortcut("e", modifiers: [.command, .option, .shift])
+            #endif
+            Divider()
+        }
+    }
+}
+
+struct OpenLibraryButton: View {
+    @Environment(\.openWindow) private var openWindow
+    var title = "Snapshot Library"
+    var body: some View {
+        Button(title) { openWindow(id: WindowID.library) }
+            .keyboardShortcut("l", modifiers: .command)
+    }
 }
 
 private struct AboutMenuItem: View {

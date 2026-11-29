@@ -56,11 +56,11 @@ struct FilterSettingsView: View {
                 LabeledContent("Learned boxes") {
                     HStack {
                         Text("\(model.camera.settings.falsePositives.count)").monospacedDigit()
-                        Button("Clear") { d.clearFalsePositives() }
+                        Button("Clear") { model.library.clearFalsePositives() }
                             .disabled(model.camera.settings.falsePositives.isEmpty)
                     }
                 }
-                .help("“Not a person” on a snapshot adds a box here (snapshot library, Phase 5).")
+                .help("“Not a person” on a snapshot adds a box here; Settings → Library lists them.")
             }
             Section("Cooldown (Layer 8)") {
                 row("Cooldown after a trigger", f.cooldownSeconds, \.cooldownSeconds, 0...600, 5, { "\(Int($0)) s" })

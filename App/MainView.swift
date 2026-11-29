@@ -170,6 +170,7 @@ private struct SidePanel: View {
     var body: some View {
         Form {
             SoundSection()
+            SnapshotsSection()
             Section("Camera") {
                 Picker("Source", selection: Binding(
                     get: { camera.settings.source },
@@ -190,6 +191,33 @@ private struct SidePanel: View {
             MasksSection()
         }
         .formStyle(.grouped)
+    }
+}
+
+/// Latest snapshot + count, opens the Library window (⌘L).
+private struct SnapshotsSection: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let lib = model.library
+        Section("Snapshots") {
+            if let s = lib.snapshots.first {
+                HStack(spacing: 8) {
+                    FileImage(url: lib.cropURL(s), maxPixels: 160)
+                        .frame(width: 40, height: 40)
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Last: \(s.zoneName)").font(.callout)
+                        Text(s.date.formatted(date: .abbreviated, time: .standard)).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            HStack {
+                Text(lib.isLoaded ? "\(lib.snapshots.count) saved" : "Loading…").foregroundStyle(.secondary)
+                Spacer()
+                OpenLibraryButton(title: "Open Library")
+            }
+        }
     }
 }
 

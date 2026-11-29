@@ -79,7 +79,9 @@ final class DetectionController {
     @ObservationIgnored private var calibrationTask: Task<Void, Never>?
     @ObservationIgnored private var pushedConfig: EngineConfig?
     /// Plays the zone's sound (`SoundController.trigger`), called at once for every event.
-    @ObservationIgnored var onTrigger: ((TriggerEvent) -> Void)?
+    @ObservationIgnored var onTrigger: ((TriggerEvent) -> AlarmPolicy.Decision)?
+    /// Saves the snapshot (`LibraryController.capture`): only for events whose sound plays (PRD §6).
+    @ObservationIgnored var onSnapshot: ((TriggerEvent, Frame) -> Void)?
 
     init(camera: CameraController, runner: ModelRunner) {
         self.camera = camera
@@ -98,7 +100,8 @@ final class DetectionController {
         pushedConfig = config
         let pipeline = DetectionPipeline(runner: runner, targetFPS: Double(settings.fps), config: config) { [weak self] out, stats in
             let frame = OverlayFrame(result: out.result, output: out.engine)
-            Task { @MainActor in self?.receive(frame, stats) }
+            let snapshot = out.snapshotFrame
+            Task { @MainActor in self?.receive(frame, stats, snapshot: snapshot) }
         }
         self.pipeline = pipeline
         isRunning = true
@@ -145,6 +148,17 @@ final class DetectionController {
 
     func clearFalsePositives() {
         camera.updateSettings { $0.falsePositives = [] }
+        pushConfig()
+    }
+
+    /// "Not a person" on a snapshot (Layer 7).
+    func addFalsePositive(_ fp: LearnedFalsePositive) {
+        camera.updateSettings { $0.falsePositives.append(fp) }
+        pushConfig()
+    }
+
+    func removeFalsePositives(where match: (LearnedFalsePositive) -> Bool) {
+        camera.updateSettings { $0.falsePositives.removeAll(where: match) }
         pushConfig()
     }
 
@@ -229,8 +243,8 @@ final class DetectionController {
         Task { await pipeline?.run(on: hub, fullRes: preview) }
     }
 
-    private func receive(_ frame: OverlayFrame, _ stats: DetectionPipeline.Stats) {
-        for e in frame.output.events { handle(e) }
+    private func receive(_ frame: OverlayFrame, _ stats: DetectionPipeline.Stats, snapshot: Frame?) {
+        for e in frame.output.events { handle(e, snapshot: snapshot) }
         if frame.output.isNight != isNight { isNight = frame.output.isNight }
         collectCalibration(frame)
         pending = (frame, stats)
@@ -246,8 +260,10 @@ final class DetectionController {
         flush()
     }
 
-    private func handle(_ e: TriggerEvent) {
-        onTrigger?(e) // sound first: nothing else on this path may delay it
+    /// Internal (not private) so tests can check the "snapshot only when the sound plays" rule.
+    func handle(_ e: TriggerEvent, snapshot: Frame?) {
+        let decision = onTrigger?(e) // sound first: nothing else on this path may delay it
+        if decision?.plays == true, let snapshot { onSnapshot?(e, snapshot) }
         var a = activity[e.zoneID] ?? ZoneActivity()
         a.lastEvent = e.date
         a.count += 1
