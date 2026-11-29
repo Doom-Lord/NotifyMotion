@@ -44,7 +44,9 @@ final class PreviewNSView: NSView {
 final class PreviewRenderer: @unchecked Sendable {
     static let maxFPS = 30.0
 
-    private let layer: AVSampleBufferDisplayLayer
+    /// Fetched once on the main actor (the SDK isolates the layer property); the renderer itself
+    /// is made to be fed from any queue.
+    private nonisolated(unsafe) let videoRenderer: AVSampleBufferVideoRenderer
     private let queue = DispatchQueue(label: "com.doomlord.NotifyMotion.preview", qos: .userInteractive)
     private let busy = Atomic<Bool>(false)
     private let attached = Mutex<(hub: FrameHub, id: FrameHub.ObserverID)?>(nil)
@@ -54,8 +56,9 @@ final class PreviewRenderer: @unchecked Sendable {
     private var formatKey: (width: Int, height: Int, pixelFormat: OSType)?
     private var framesSinceFullCheck = 0
 
+    @MainActor
     init(layer: AVSampleBufferDisplayLayer) {
-        self.layer = layer
+        videoRenderer = layer.sampleBufferRenderer
     }
 
     func attach(to hub: FrameHub) {
@@ -70,7 +73,7 @@ final class PreviewRenderer: @unchecked Sendable {
         if let current = attached.withLock({ a -> (hub: FrameHub, id: FrameHub.ObserverID)? in defer { a = nil }; return a }) {
             current.hub.removeObserver(current.id)
         }
-        queue.async { [layer] in layer.sampleBufferRenderer.flush(removingDisplayedImage: true, completionHandler: nil) }
+        queue.async { [self] in videoRenderer.flush(removingDisplayedImage: true, completionHandler: nil) }
     }
 
     private func submit(_ frame: Frame) {
@@ -80,7 +83,7 @@ final class PreviewRenderer: @unchecked Sendable {
             let now = ContinuousClock.now
             if let last = lastEnqueue, (now - last).seconds < 1 / Self.maxFPS - 0.004 { return }
             guard let sample = makeSampleBuffer(frame.pixelBuffer) else { return }
-            let renderer = layer.sampleBufferRenderer
+            let renderer = videoRenderer
             if renderer.status == .failed {
                 Log.capture.error("preview renderer failed: \(renderer.error?.localizedDescription ?? "?", privacy: .public); flushing")
                 renderer.flush()

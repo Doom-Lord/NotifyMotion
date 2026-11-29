@@ -1,58 +1,138 @@
 # NotifyMotion
 
-A small, private macOS app that watches **one camera** (an RTSP IP camera, or a USB
-webcam for testing), runs a bundled **YOLOv9** person detector fully on-device, and plays
-a sound you choose, on the speaker you choose, when a **person** (not a pigeon) walks
-into one of two zones you draw. It keeps still JPEG snapshots of the events that played a
-sound. It does no video recording, uses no cloud and needs no account.
+A small, private macOS app that watches **one camera** (an RTSP IP camera, or a USB webcam),
+runs a bundled **YOLOv9** person detector fully on your Mac, and plays a sound you choose, on the
+speaker you choose, when a **person** (not a pigeon) walks into one of two zones you draw. It keeps
+still JPEG snapshots of the events that played a sound.
 
-> **Status:** early development, Phase 2 (live person detection + overlay; zones and sounds come next). See [PROGRESS.md](PROGRESS.md).
+No video recording. No cloud. No account. No telemetry. It works with the internet unplugged.
+
+![Main window: live camera, two zones, a person boxed in a zone](docs/images/main.png)
+
+- **Person detection on the Neural Engine**: YOLOv9-s, 5 checks per second, around 12–16 % of one CPU core.
+- **Two zones** drawn on the picture; a person counts when their feet are inside. Up to four ignore masks.
+- **Pigeon defence**: size, shape, score, persistence, bird veto, a second look at full resolution,
+  and "Not a person" to teach it about a statue or a coat on a hook ([how it works](docs/DETECTION_AND_PIGEONS.md)).
+- **Per-zone sound**: 7 built-in tones, 3 spoken alerts, or your own file; play once, repeat, or loop
+  until Stop; on any output (Mac speakers, USB, HDMI, AirPlay), with fallback when a speaker disappears.
+- **Snapshot library** of every event that played a sound, kept 30 days / 2,000 snapshots by default.
+- **Menu-bar shield** shows whether it's armed; closing the window keeps it watching.
 
 ## Requirements
-- Apple silicon Mac, macOS 15 or later
-- To build: Xcode 16+ (developed with Xcode 27.2) and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`)
+- A Mac with Apple silicon (M1 or later), macOS 15 Sequoia or later.
+- An IP camera that streams RTSP over TCP (H.264 or H.265), e.g. Hikvision-style
+  `rtsp://<camera>:554/Streaming/Channels/101`, or any USB webcam.
 
-## Build & run
+## Install
+1. Download `NotifyMotion-1.0.0.dmg` from the [latest release](https://github.com/Doom-Lord/NotifyMotion/releases/latest),
+   open it and drag **NotifyMotion** to **Applications**.
+2. The app is **ad-hoc signed, not notarised** (this is a free hobby project without a paid Apple
+   developer account), so the first time macOS refuses to open it:
+   - Open NotifyMotion once and click **Done** in the warning.
+   - Open **System Settings → Privacy & Security**, scroll down to *"NotifyMotion" was blocked…*,
+     click **Open Anyway** and confirm with your password.
+   - Or, in Terminal: `xattr -dr com.apple.quarantine /Applications/NotifyMotion.app`
+3. Optional: check the download against `SHA256SUMS.txt` from the release: `shasum -a 256 NotifyMotion-1.0.0.dmg`.
+
+You can also build it yourself from source (below); then there is no Gatekeeper step.
+
+## Setup guide
+The first time you open NotifyMotion, a **Getting started** guide at the top of the side panel walks
+you through three steps. Each step ticks itself off when it's done; you can skip it and bring it back
+later in **Settings → General**.
+
+1. **Choose your camera.**
+   - **IP camera**: enter the stream URL, username and password. NotifyMotion asks for the login at
+     every launch and keeps it in memory only; it is never saved. macOS asks once for
+     **Local Network** access: click **Allow** (if you clicked "Don't Allow", turn NotifyMotion on in
+     System Settings → Privacy & Security → Local Network). If the camera has a sub-stream (`…/102`),
+     NotifyMotion finds it and uses it for detection, which saves CPU.
+   - **Webcam**: macOS asks for **Camera** access the first time (only then). UVC webcams such as the
+     Logitech C922 get anti-flicker set to 50 Hz automatically (50 / 60 Hz / Off in the side panel).
+2. **Draw a zone.** Click points on the ground where people walk and click the first point again
+   (or press Return). Dragging on an empty picture draws a rectangle. Drag points to adjust, click
+   an edge to add a point, Delete removes one, Esc cancels. A second zone, ignore masks (areas that
+   never count, e.g. a TV or a poster) and per-zone rules are in the side panel.
+3. **Pick a sound and arm.** Each zone has its own sound (Test plays it). **Arm** turns sounds on;
+   disarmed, detection keeps running and the zone still flashes, so you can tune without noise.
+
+![Getting started guide](docs/images/onboarding.png)
+
+### Everyday use
+- **Arm / Disarm**: side panel, Alarm menu, menu-bar shield, or ⌘⇧A. **Stop a sound**: the red
+  Stop button over the picture, the menu-bar bell, or ⌘. (any open NotifyMotion window).
+  **Mute** for 15 minutes, 1 hour or until re-armed.
+- While armed, the Mac doesn't go to sleep on its own (the display still can).
+- **Closing the window keeps NotifyMotion running.** Quit from the menu-bar shield or ⌘Q.
+  **Start at login**: Settings → General (macOS shows a notice in Login Items; the camera login
+  is still asked for after each login, because it is never saved).
+- **Snapshot Library** (⌘L): every event that played a sound, grouped by day, filter by zone and
+  date. Select one and press **⇧⌘N** ("Not a person") to stop a still object from triggering again.
+  Export… copies the pictures to a folder you pick.
+- **Settings → Advanced** lists every detection filter with its default; **Debug overlay** in the
+  side panel shows why each box was or wasn't counted.
+
+![Snapshot library](docs/images/library.png)
+
+## Privacy
+NotifyMotion is built to know as little as possible and to keep all of it on your Mac.
+- **Nothing leaves your Mac.** No telemetry, analytics, crash uploads or update checks. The only
+  network connection is to the camera address you enter (RTSP over TCP on your local network).
+- **The camera password is never stored**: memory only, gone when you quit; never in a file or a log
+  (logs show `user:***@`).
+- **No recording.** Only still JPEG snapshots of events that played a sound, with no location or
+  other metadata. They stay in the app's own folder until retention deletes them, you delete them,
+  or you export them.
+- **Least permissions.** App Sandbox and Hardened Runtime with five entitlements (network client,
+  camera, USB, files you pick in a panel). The prompts you can see are **Local Network** (IP camera)
+  and **Camera** (only if you use a webcam). The microphone is never used.
+  Details: [docs/PERMISSIONS_AND_PRIVACY.md](docs/PERMISSIONS_AND_PRIVACY.md).
+- **Help → Export Diagnostics…** writes a text file with your settings and this run's log, for a bug
+  report. It contains your camera's address and zones, never the password. It is only written
+  where you save it.
+
+## Where your data lives
+Everything is inside the app's sandbox container:
+```
+~/Library/Containers/com.doomlord.NotifyMotion/Data/Library/Application Support/NotifyMotion/
+  settings.json           zones, sounds, filters, retention, arm state (no passwords)
+  Snapshots/<yyyy-MM-dd>/ <id>.jpg (annotated frame) + <id>_crop.jpg (the person)
+  Snapshots/index.store   snapshot index (SwiftData)
+  Sounds/                 sounds you imported, and the spoken alerts rendered on first use
+```
+Snapshots are about 0.8–0.9 MB each at 1080p (2,000 ≈ 1.7 GB); Settings → Library shows the size and
+the retention limits.
+
+## Uninstall
+1. If you turned on **Start at login**, turn it off in Settings → General.
+2. Quit NotifyMotion (menu-bar shield → Quit).
+3. Delete `/Applications/NotifyMotion.app`.
+4. Delete its data (settings, snapshots, imported sounds):
+   `rm -rf ~/Library/Containers/com.doomlord.NotifyMotion`
+5. Optional, forget its permissions: `tccutil reset All com.doomlord.NotifyMotion`
+   (Local Network is listed in System Settings → Privacy & Security → Local Network).
+
+## Build from source
+Requirements: Xcode 16 or later (developed with Xcode 27.2 on macOS 27.2) and
+[XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
 ```sh
 xcodegen generate
 xcodebuild -project NotifyMotion.xcodeproj -scheme NotifyMotion -configuration Debug -derivedDataPath build build
 xcodebuild -project NotifyMotion.xcodeproj -scheme NotifyMotion -derivedDataPath build test
 open build/Build/Products/Debug/NotifyMotion.app
 ```
-The Core ML model is committed in `Resources/Models/`, so building needs no Python.
-To regenerate it, see [tools/convert_model/README.md](tools/convert_model/README.md).
-FFmpeg (minimal LGPL build, RTSP demux only) is committed as `Vendor/FFmpeg/FFmpeg.xcframework`;
-to rebuild it run `Vendor/FFmpeg/build.sh` (see [Vendor/FFmpeg/README.md](Vendor/FFmpeg/README.md)).
+Release DMG (ad-hoc signed, hardened runtime): `tools/release/make_release.sh` (see [tools/release/](tools/release/README.md)).
 
-## Cameras
-- **IP camera (RTSP):** at every launch NotifyMotion asks for the camera's username and password
-  (default URL `rtsp://192.168.31.65:554/Streaming/Channels/101`). The login stays in memory until you quit.
-  The stream runs over TCP. If the camera has a sub-stream (`…/102`), NotifyMotion finds it and
-  uses it for detection while the preview shows the main stream. The first connection makes macOS
-  ask for **Local Network** access; if you click "Don't Allow", turn NotifyMotion on later in
-  System Settings → Privacy & Security → Local Network.
-- **Webcam:** pick any camera in the side panel. macOS asks for **Camera** access the first time
-  (only then). For UVC webcams such as the Logitech C922, NotifyMotion sets anti-flicker to 50 Hz
-  (changeable: 50 / 60 Hz / Off) every time the camera connects and shows the value the camera reports.
-  The microphone is never used.
-- Testing without a camera: [tools/rtsp_test_server/](tools/rtsp_test_server/README.md).
-
-## Detection
-- YOLOv9-s runs on the Neural Engine at 5 frames per second by default (2–15, side panel →
-  Detection). It uses the camera's sub-stream when there is one. Each person gets a box labelled
-  like `person 87%` on the preview.
-- **Debug overlay** (side panel) also shows birds, low-score boxes and the detector's speed.
-- Benchmark the model on your Mac: `tools/bench_model/run.sh Resources/Models/yolov9-s.mlpackage --fps 5`.
-
-## Privacy & permissions
-- Runs in the App Sandbox with Hardened Runtime and only the entitlements listed in
-  [docs/PERMISSIONS_AND_PRIVACY.md](docs/PERMISSIONS_AND_PRIVACY.md).
-- The app sends no telemetry and makes no network calls except to your camera.
-  Camera credentials are kept in memory only and are never written to disk.
-- Data lives in `~/Library/Containers/com.doomlord.NotifyMotion/Data/Library/Application Support/NotifyMotion/`.
-  To wipe everything, quit the app and delete `~/Library/Containers/com.doomlord.NotifyMotion`.
+The Core ML model is committed in `Resources/Models/`, so building needs no Python; to regenerate it see
+[tools/convert_model/](tools/convert_model/README.md). FFmpeg (minimal LGPL build, RTSP demux only) is
+committed as a static `Vendor/FFmpeg/FFmpeg.xcframework`; to rebuild or relink it run `Vendor/FFmpeg/build.sh`
+(see [Vendor/FFmpeg/README.md](Vendor/FFmpeg/README.md)). Other tools: a local RTSP test server
+([tools/rtsp_test_server/](tools/rtsp_test_server/README.md)), a replay harness for tuning the filters
+on your own pictures (`tools/replay`), a model benchmark (`tools/bench_model`), and generators for the
+alert tones and the icon. Design and progress notes: [docs/](docs/), [PROGRESS.md](PROGRESS.md).
 
 ## Licence
 NotifyMotion is licensed under **GPL-3.0-or-later** (see [LICENSE](LICENSE)), because it
 bundles a model derived from the GPL-3.0 [YOLOv9](https://github.com/WongKinYiu/yolov9)
-weights. Third-party components are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+weights. Third-party components (YOLOv9, COCO labels, FFmpeg under LGPL-2.1+) are listed in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and in the app's About window.

@@ -74,7 +74,10 @@ final class VideoDecoder {
     func decode(avcc: [UInt8], pts: CMTime, onFrame: @escaping (CVPixelBuffer, CMTime) -> Void) throws(DecoderError) {
         guard let session, let formatDescription, !avcc.isEmpty else { return }
         let sample = try Self.makeSampleBuffer(avcc, pts: pts, format: formatDescription)
-        var decodeError: OSStatus = noErr
+        // flags [] = synchronous: the handler runs on this thread before DecodeFrame returns,
+        // so these captures are never touched concurrently.
+        nonisolated(unsafe) var decodeError: OSStatus = noErr
+        nonisolated(unsafe) let onFrame = onFrame
         let status = VTDecompressionSessionDecodeFrame(session, sampleBuffer: sample, flags: [], infoFlagsOut: nil) { status, _, image, outPTS, _ in
             guard status == noErr, let image else {
                 decodeError = status
