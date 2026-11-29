@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Encodes a synthetic test clip (moving box + frame counter) with VideoToolbox and writes it as an
+// Annex-B elementary stream with an access-unit delimiter before every frame and SPS/PPS(/VPS)
+// before every keyframe (like Hikvision cameras send them in-band).
+//
+// usage: swift make_stream.swift <h264|hevc> <width> <height> <fps> <seconds> <out.264|out.265>
+import AppKit
+import CoreMedia
+import VideoToolbox
+
+let args = CommandLine.arguments
+guard args.count == 7, let w = Int(args[2]), let h = Int(args[3]), let fps = Int(args[4]), let secs = Int(args[5]) else {
+    print("usage: swift make_stream.swift <h264|hevc> <width> <height> <fps> <seconds> <out>")
+    exit(2)
+}
+let hevc = args[1] == "hevc"
+let outURL = URL(fileURLWithPath: args[6])
+var output = Data()
+let aud: [UInt8] = hevc ? [0, 0, 0, 1, 0x46, 0x01, 0x50] : [0, 0, 0, 1, 0x09, 0xF0]
+
+var session: VTCompressionSession?
+var status = VTCompressionSessionCreate(
+    allocator: nil, width: Int32(w), height: Int32(h),
+    codecType: hevc ? kCMVideoCodecType_HEVC : kCMVideoCodecType_H264,
+    encoderSpecification: nil, imageBufferAttributes: nil, compressedDataAllocator: nil,
+    outputCallback: nil, refcon: nil, compressionSessionOut: &session)
+guard status == noErr, let session else { fatalError("VTCompressionSessionCreate \(status)") }
+VTSessionSetProperty(session, key: kVTCompressionPropertyKey_RealTime, value: kCFBooleanFalse)
+VTSessionSetProperty(session, key: kVTCompressionPropertyKey_AllowFrameReordering, value: kCFBooleanFalse)
+VTSessionSetProperty(session, key: kVTCompressionPropertyKey_MaxKeyFrameInterval, value: (fps * 2) as CFNumber)
+VTSessionSetProperty(session, key: kVTCompressionPropertyKey_AverageBitRate, value: (w * h * 2) as CFNumber)
+VTSessionSetProperty(session, key: kVTCompressionPropertyKey_ProfileLevel,
+                     value: hevc ? kVTProfileLevel_HEVC_Main_AutoLevel : kVTProfileLevel_H264_Main_AutoLevel)
+
+@Sendable func parameterSets(_ fd: CMFormatDescription) -> [[UInt8]] {
+    var count = 0
+    if hevc { CMVideoFormatDescriptionGetHEVCParameterSetAtIndex(fd, parameterSetIndex: 0, parameterSetPointerOut: nil, parameterSetSizeOut: nil, parameterSetCountOut: &count, nalUnitHeaderLengthOut: nil) }
+    else { CMVideoFormatDescriptionGetH264ParameterSetAtIndex(fd, parameterSetIndex: 0, parameterSetPointerOut: nil, parameterSetSizeOut: nil, parameterSetCountOut: &count, nalUnitHeaderLengthOut: nil) }
+    return (0..<count).map { i in
+        var ptr: UnsafePointer<UInt8>?
+        var size = 0
+        if hevc { CMVideoFormatDescriptionGetHEVCParameterSetAtIndex(fd, parameterSetIndex: i, parameterSetPointerOut: &ptr, parameterSetSizeOut: &size, parameterSetCountOut: nil, nalUnitHeaderLengthOut: nil) }
+        else { CMVideoFormatDescriptionGetH264ParameterSetAtIndex(fd, parameterSetIndex: i, parameterSetPointerOut: &ptr, parameterSetSizeOut: &size, parameterSetCountOut: nil, nalUnitHeaderLengthOut: nil) }
+        return Array(UnsafeBufferPointer(start: ptr, count: size))
+    }
+}
+
+func write(_ sample: CMSampleBuffer) {
+    let attachments = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false) as? [[CFString: Any]]
+    let keyframe = !(attachments?.first?[kCMSampleAttachmentKey_NotSync] as? Bool ?? false)
+    output.append(contentsOf: aud)
+    if keyframe, let fd = CMSampleBufferGetFormatDescription(sample) {
+        for ps in parameterSets(fd) { output.append(contentsOf: [0, 0, 0, 1] + ps) }
+    }
+    guard let block = CMSampleBufferGetDataBuffer(sample) else { return }
+    var length = 0
+    var pointer: UnsafeMutablePointer<CChar>?
+    CMBlockBufferGetDataPointer(block, atOffset: 0, lengthAtOffsetOut: nil, totalLengthOut: &length, dataPointerOut: &pointer)
+    let bytes = UnsafeRawBufferPointer(start: pointer, count: length)
+    var i = 0
+    while i + 4 <= length {
+        let n = Int(bytes[i]) << 24 | Int(bytes[i + 1]) << 16 | Int(bytes[i + 2]) << 8 | Int(bytes[i + 3])
+        output.append(contentsOf: [0, 0, 0, 1])
+        output.append(contentsOf: bytes[(i + 4)..<(i + 4 + n)])
+        i += 4 + n
+    }
+}
+
+let total = fps * secs
+for frame in 0..<total {
+    var pb: CVPixelBuffer?
+    CVPixelBufferCreate(nil, w, h, kCVPixelFormatType_32BGRA, [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &pb)
+    guard let pb else { fatalError("pixel buffer") }
+    CVPixelBufferLockBaseAddress(pb, [])
+    let ctx = CGContext(data: CVPixelBufferGetBaseAddress(pb), width: w, height: h, bitsPerComponent: 8,
+                        bytesPerRow: CVPixelBufferGetBytesPerRow(pb), space: CGColorSpaceCreateDeviceRGB(),
+                        bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
+    let t = Double(frame) / Double(total)
+    ctx.setFillColor(CGColor(red: 0.15, green: 0.2 + 0.3 * t, blue: 0.35, alpha: 1))
+    ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+    let box = CGFloat(h) / 4
+    ctx.setFillColor(CGColor(red: 1, green: 0.8, blue: 0.1, alpha: 1))
+    ctx.fill(CGRect(x: (CGFloat(w) - box) * CGFloat(t), y: CGFloat(h) / 2 - box / 2, width: box, height: box))
+    let label = "NotifyMotion test \(w)x\(h) \(hevc ? "H.265" : "H.264") frame \(frame)" as NSString
+    NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
+    label.draw(at: NSPoint(x: 20, y: 20), withAttributes: [.font: NSFont.monospacedSystemFont(ofSize: CGFloat(h) / 18, weight: .bold), .foregroundColor: NSColor.white])
+    NSGraphicsContext.current = nil
+    CVPixelBufferUnlockBaseAddress(pb, [])
+
+    status = VTCompressionSessionEncodeFrame(session, imageBuffer: pb, presentationTimeStamp: CMTime(value: CMTimeValue(frame), timescale: CMTimeScale(fps)),
+                                             duration: CMTime(value: 1, timescale: CMTimeScale(fps)), frameProperties: nil, infoFlagsOut: nil) { status, _, sample in
+        if status == noErr, let sample { write(sample) }
+    }
+    guard status == noErr else { fatalError("encode \(status)") }
+}
+VTCompressionSessionCompleteFrames(session, untilPresentationTimeStamp: .invalid)
+try output.write(to: outURL)
+print("wrote \(outURL.path) (\(output.count) bytes, \(total) frames)")

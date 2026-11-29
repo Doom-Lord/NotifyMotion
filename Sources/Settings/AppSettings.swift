@@ -16,15 +16,12 @@ struct AppSettings: Codable, Equatable, Sendable {
         case webcam
     }
 
-    enum Transport: String, Codable, Sendable, CaseIterable {
-        case tcp
-        case udp
-    }
-
     struct RTSPSettings: Codable, Equatable, Sendable {
         /// Main stream (preview, snapshots).
         var url = RTSPURL.defaultMain
-        var transport: Transport = .tcp
+        // No transport setting: RTP over the RTSP TCP connection only. UDP would need the
+        // app to bind receive ports, which the sandbox allows only with network.server
+        // (not used, docs/PERMISSIONS_AND_PRIVACY.md). TCP is also more reliable over Wi-Fi.
         /// When the sub-stream probe finds 102, run detection on it (PRD §2.1, default ON).
         var useSubStreamForDetection = true
         /// Manual detect-stream URL; overrides the automatic `…/102` guess. Nil = automatic.
@@ -66,7 +63,6 @@ extension AppSettings.RTSPSettings {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = Self()
         url = (try? c.decodeIfPresent(String.self, forKey: .url)) ?? d.url
-        transport = (try? c.decodeIfPresent(AppSettings.Transport.self, forKey: .transport)) ?? d.transport
         useSubStreamForDetection = (try? c.decodeIfPresent(Bool.self, forKey: .useSubStreamForDetection)) ?? d.useSubStreamForDetection
         detectStreamURL = try? c.decodeIfPresent(String.self, forKey: .detectStreamURL)
     }

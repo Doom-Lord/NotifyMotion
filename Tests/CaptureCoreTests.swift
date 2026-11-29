@@ -216,7 +216,6 @@ struct SettingsTests {
         let s = AppSettings()
         #expect(s.source == .rtsp)
         #expect(s.rtsp.url == "rtsp://192.168.31.65:554/Streaming/Channels/101")
-        #expect(s.rtsp.transport == .tcp)
         #expect(s.rtsp.useSubStreamForDetection)
         #expect(s.webcam.powerLineFrequency == .hz50)
     }
@@ -240,10 +239,10 @@ struct SettingsTests {
     }
 
     @Test func missingAndUnknownKeysUseDefaults() throws {
-        let json = #"{"schemaVersion":1,"source":"webcam","rtsp":{"transport":"udp"},"futureThing":42,"webcam":{"powerLineFrequency":"bogus"}}"#
+        let json = #"{"schemaVersion":1,"source":"webcam","rtsp":{"transport":"udp","useSubStreamForDetection":false},"futureThing":42,"webcam":{"powerLineFrequency":"bogus"}}"#
         let s = try SettingsStore.decode(Data(json.utf8))
         #expect(s.source == .webcam)
-        #expect(s.rtsp.transport == .udp)
+        #expect(!s.rtsp.useSubStreamForDetection)
         #expect(s.rtsp.url == RTSPURL.defaultMain)
         #expect(s.webcam.powerLineFrequency == .hz50)
     }
@@ -254,9 +253,9 @@ struct SettingsTests {
         let store = SettingsStore(fileURL: dir.appending(path: "settings.json"))
         #expect(store.load() == AppSettings()) // missing file → defaults
         var s = AppSettings()
-        s.rtsp.transport = .udp
+        s.rtsp.useSubStreamForDetection = false
         try store.save(s)
-        #expect(store.load().rtsp.transport == .udp)
+        #expect(store.load().rtsp.useSubStreamForDetection == false)
     }
 
     @Test func powerLineValues() {

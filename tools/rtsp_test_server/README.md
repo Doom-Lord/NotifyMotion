@@ -1,0 +1,21 @@
+# Local RTSP test server
+
+A stdlib-only Python RTSP server plus a VideoToolbox clip generator, for testing `RTSPSource`
+without a real camera. Nothing here ships in the app.
+
+```
+cd tools/rtsp_test_server
+mkdir -p work
+swift make_stream.swift h264 1280 720 25 10 work/main.264
+swift make_stream.swift h264  640 360 25 10 work/sub.264
+swift make_stream.swift hevc 1280 720 25 10 work/main.265
+python3 server.py --sub work/sub.264                                    # :8554, H.264 101 + 102
+python3 server.py --port 8564 --control-port 8565 --main work/main.265 --no-sprop   # H.265, in-band SPS only
+```
+
+- URLs: `rtsp://127.0.0.1:8554/Streaming/Channels/101` (and `/102` with `--sub`).
+- Login: Digest, throwaway **test** credentials `testuser` / `testpass` (change with `--user/--password`).
+- Simulate failures through the control port: `echo "stall 8" | nc 127.0.0.1 8555` (socket open,
+  no data, like a pulled cable), `echo "down 6" | nc …` (camera off), `echo drop | nc …` (reboot).
+- `Tests/RTSPIntegrationTests.swift` runs automatically when the server is up (it's skipped in CI).
+- `work/` is git-ignored.
