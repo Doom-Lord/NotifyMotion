@@ -22,6 +22,8 @@ struct Zone: Codable, Equatable, Sendable, Identifiable {
     var persistenceFrames: Int?
     var minDwellSeconds: Double?
     var cooldownSeconds: Double?
+    /// Sound, volume, playback mode and optional own output device (PRD §5).
+    var sound = ZoneSound()
 
     var hasOverrides: Bool {
         threshold != nil || minHeight != nil || persistenceFrames != nil || minDwellSeconds != nil || cooldownSeconds != nil
@@ -97,6 +99,7 @@ extension Zone {
         persistenceFrames = c.optional(.persistenceFrames)
         minDwellSeconds = c.optional(.minDwellSeconds)
         cooldownSeconds = c.optional(.cooldownSeconds)
+        sound = c.value(.sound, ZoneSound())
     }
 }
 

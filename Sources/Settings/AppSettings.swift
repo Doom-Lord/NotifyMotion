@@ -18,6 +18,8 @@ struct AppSettings: Codable, Equatable, Sendable {
     var filters = FilterSettings()
     /// Layer 7 "Not a person" boxes.
     var falsePositives: [LearnedFalsePositive] = []
+    /// Arm state, output device, imported sounds (PRD §5, §7). Per-zone sound is on `Zone`.
+    var sound = SoundSettings()
 
     enum SourceKind: String, Codable, Sendable, CaseIterable {
         case rtsp
@@ -65,6 +67,7 @@ struct AppSettings: Codable, Equatable, Sendable {
         masks = c.value(.masks, d.masks)
         filters = c.value(.filters, d.filters)
         falsePositives = c.value(.falsePositives, d.falsePositives)
+        sound = c.value(.sound, d.sound)
     }
 
     /// Makes sure nothing secret or invalid is ever persisted.
@@ -84,6 +87,7 @@ struct AppSettings: Codable, Equatable, Sendable {
             return m
         }.filter(\.isValid).prefix(IgnoreMask.maxCount))
         s.falsePositives = Array(s.falsePositives.suffix(200))
+        s.sound = s.sound.sanitized()
         return s
     }
 
@@ -95,6 +99,7 @@ struct AppSettings: Codable, Equatable, Sendable {
         z.persistenceFrames = z.persistenceFrames.map { min(max($0, 1), 30) }
         z.minDwellSeconds = z.minDwellSeconds.map { min(max($0, 0), 600) }
         z.cooldownSeconds = z.cooldownSeconds.map { min(max($0, 0), 3600) }
+        z.sound = z.sound.sanitized()
         return z
     }
 }
