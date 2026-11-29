@@ -49,6 +49,7 @@ Per zone (default 30 s) after a sound plays. Re-arms only after the zone has bee
 
 ## Night / IR
 Hikvision IR at night produces grayscale, noisier images; insects and moths near the IR LEDs look like birds/flecks. **Night profile (Phase 3, required)**: separate `threshold` (+0.05), `minHeight` and persistence (+1 frame) that apply when the frame is near-grayscale (auto-detected via chroma variance with hysteresis). Pigeons roost at night, so the main night risk is insects/spider webs near the lens — persistence + second-look handle those.
+- Implemented (Phase 3): once a second the detect frame's CbCr plane is sampled (~2,000 points, top 10 % skipped for the clock overlay) → RMS distance from neutral chroma. Night when it stays **< 1.5 for 10 s**, day again when it stays **> 2.5 for 10 s**; the first reading decides at once. The owner's colour samples measure 2.8–6.0 (the dawn "night" sample is low-light *colour*, 2.8), a grayscale copy 0.0. Mode: Automatic / Never / Always (Settings → Advanced).
 
 ## Defaults summary (table goes in Settings → Advanced)
 | Setting | Default |
@@ -68,3 +69,5 @@ Hikvision IR at night produces grayscale, noisier images; insects and moths near
 1. Unit tests per layer with synthetic detections.
 2. A `tools/replay` mode: run the pipeline over a folder of JPEGs/short clips the user saves (snapshots of pigeons + of people) and print per-layer reject counts. Tune defaults until pigeons → 0 alarms, people → 100 %.
 3. Live: debug overlay on for a day; count "Not a person" presses.
+
+Phase 3 results are in PROGRESS.md (replay table). Layer 7's "Not a person" button arrives with the snapshot library (Phase 5); the suppression logic and the list (Settings → Advanced, Clear) exist already.

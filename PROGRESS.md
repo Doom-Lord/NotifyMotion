@@ -3,11 +3,40 @@
 > Claude updates this file at the end of every session. Newest entry on top.
 
 ## Current status
-- Phase: **2 — done** (2026-11-29). Next: **Phase 3 — Zones, tracker, pigeon defence**
+- Phase: **3 — done** (2026-11-29). Next: **Phase 4 — Sounds & output devices**
 - GitHub repo: https://github.com/Doom-Lord/NotifyMotion (public, GPL-3.0-or-later)
-- Last working build: Phase 2 on `main` (70 tests locally; RTSP integration + C922 hardware tests skip in CI). Phase 1: CI green. Phase 0: Xcode 27.2 / macOS 27.2 (Mac mini M4), CI on `macos-latest` (Xcode 26.6 / macOS 26.7, no ANE on the runner so it logs devices=GPU,CPU)
+- Last working build: Phase 3 on `main` (117 tests locally, Release build OK). Phase 2: 70 tests; RTSP integration + C922 hardware tests skip in CI). Phase 1: CI green. Phase 0: Xcode 27.2 / macOS 27.2 (Mac mini M4), CI on `macos-latest` (Xcode 26.6 / macOS 26.7, no ANE on the runner so it logs devices=GPU,CPU)
 
 ## Phase log
+
+### Phase 3 — Zones, tracker, pigeon defence (2026-11-29)
+Done:
+- **Model** (`Sources/Zones/`, `Sources/Settings/FilterSettings.swift`): `Zone` (max 2: name, colour, enabled, ≤ 12 normalised points, feet / any-overlap rule, optional overrides for confidence, min height, persistence, dwell, cooldown), `IgnoreMask` (max 4), `LearnedFalsePositive`, `FilterSettings` with every default from DETECTION_AND_PIGEONS.md + night profile + ROI. In `AppSettings` with tolerant per-field decoding and clamping (Phase 2 files load unchanged). Polygon geometry (even-odd, any-overlap, simplicity, IoU).
+- **Engine** (pure value types, time from frames): `PersonFilter` (L3 minScore, L1 masks by feet point, L2 area/height/aspect in pixels, L5 bird veto) → `Tracker` (greedy IoU ≥ 0.3, dies after 1.5 s, median of last 5, stationary anchor) → L7 learned FPs (IoU ≥ 0.6 and not moved) → `ZoneEngine` (consecutive frames in zone, dwell, stationary ≥ 5 min stops re-triggers, cooldown 30 s / re-arm after 5 s empty, zones independent) → `DetectionEngine.evaluate` (second-look requests, one per track; failed → retry after 3 s) → `TriggerEvent`. A zone without an override still applies the global min height when another zone lowers it.
+- **Pipeline**: `FrameProcessor` (live + replay): chroma night check 1 Hz, ROI crop around the zones from the **main-stream frame** when detecting on the sub-stream, model, engine, second look on a full-resolution crop, `TRIGGER` log lines + a per-minute reject-count line. No sound yet: the zone flashes 3 s, side panel shows last trigger + count, status bar shows the last trigger.
+- **UI**: zone/mask editor on the preview (`ZonesNSView` + pure `PolygonEditor`: click points, click the first point / Return to close, drag on an empty canvas = rectangle, drag points, click an edge to insert, Delete removes, Esc cancels; banner with Done/Cancel). Side panel: zones (name, colour, on/off, edit, delete, Rules with per-zone overrides + **Calibrate size**: 5 s of measurements → median height → suggests ½), ignore masks. Overlay: green = counts in a zone, grey = ignored; debug shows the reason (e.g. `too short-lived (1/3 frames)`, `median 0.62 < 0.70`, `cooldown`), birds, the detect region, and HUD lines for second looks / triggers / day-night + chroma. **Settings → Advanced** lists and edits every filter default (+ Restore Defaults, learned-FP count + Clear, night mode). Status bar: **Night mode**.
+- **Night/IR**: chroma RMS from the CbCr plane, night < 1.5 for 10 s, day > 2.5 for 10 s, first reading decides; night adds +0.05 threshold, +1 persistence frame, own min height.
+- **tools/replay** (own scheme, not sandboxed, not shipped): runs `FrameProcessor` over stills and clips, emulating the 640×360 sub-stream with main-frame crops; per-file and per-folder reject counts, second looks, night frames, triggers; `--settings`, `--whole-frame`, `--set`, `--verbose`, `--dump`. `make_stream.swift` takes a video file so the app can watch a real recording over RTSP.
+- Tests: 117 (+47): geometry, every filter layer, tracker, zone engine (persistence, flicker, median, overrides, dwell, both re-arm paths, stationary, second look pass/fail/retry/off, L7, bird veto, night profile, disabled zones/masks, pigeon-shaped boxes), ROI/second-look crops, night hysteresis, chroma on colour vs grayscale photos, settings round-trip/tolerance, polygon editor, overlay styles, and end to end with the real model (people in a zone → 1 trigger on frame 3 after a passing second look with an ROI crop; pigeon photo → 0; zone elsewhere → 0).
+
+Replay on the owner's samples (`tools/replay/run.sh`, defaults, 5 fps, 640×360 detect + 1080p crops). Zones for the clip view (git-ignored `samples/replay-settings.json`): Courtyard floor + Street beyond the gate.
+| Input | Zones | Frames | Person boxes | Counted | Rejected (layer · reason · count) | 2nd look pass/fail | Triggers |
+|---|---|---|---|---|---|---|---|
+| pigeons clip (28 s, pigeons flying at the lens) | whole frame | 140 | 4 (max 0.47) | 0 | L3 lowScore 4 | 0/0 | **0** |
+| same, L3 opened (minScore = threshold = 0.25) | whole frame | 140 | 4 | 0 | L2 wrongShape 4 | 0/0 | **0** |
+| same, L3 + L2 opened | whole frame | 140 | 4 | 0 | L4 notPersistent 4 | 0/0 | **0** |
+| people clip (68 s) | whole frame | 340 | 162 (max 0.94) | 101 | L3 lowScore 41, L3 notConfirmed 13, L4 notPersistent 7 | 2/0 | 2 |
+| people clip | Courtyard + Street | 340 | 162 | 79 | L3 lowScore 41, L1 outsideZones 26, L3 notConfirmed 9, L4 notPersistent 8 | 2/0 | 2 (Courtyard 4.8 s, 19.4 s) |
+| people clip | Street only (ROI crop used) | 340 | 37 | 2 | L3 lowScore 8, L1 outsideZones 15, L3 notConfirmed 10, L4 notPersistent 2 | 2/0 | 2 (Street 30.2 s, 53.6 s) |
+| empty / night stills | whole frame | 5 / 5 | 0 / 0 | 0 | none | 0/0 | 0 / 0 |
+| night still, grayscale copy (IR stand-in) | whole frame | 5 | 5 (low) | 0 | L3 lowScore 5 | 0/0 | 0 (night profile 5/5 frames) |
+Tuning outcome: **the documented defaults stay** — they give 0 pigeon triggers with two layers to spare and catch every person who walks into the courtyard (both triggers checked on `--dump` frames). The man outside the gate is seen through the bars (scores 0.27–0.73 flickering): with both zones the ROI covers the whole frame and he never gets 3 steady frames; with the street zone alone the 1080p ROI crop catches him, and `--set minScore=0.4 --set threshold=0.6` catches him too while pigeons stay at 0 (L2 takes over). Chroma: colour samples 2.8–6.0, grayscale 0.0.
+
+Acceptance check:
+- [x] **Walking into zone 1 fires zone-1 events only, both zones independent**: live over RTSP (people recording looped through the test server, Debug app, Courtyard + Street zones): `TRIGGER Courtyard` when the woman enters the courtyard (second look 0.90–0.93 on 210–223 × 461–513 crops of 1920×1080), never Street for her; Street fired on its own while Courtyard was in cooldown. Window capture shows green `person 86% · cooldown` in Courtyard and grey `person 89% · too short-lived (1/3 frames)` at the gate. Unit tests `zonesAreIndependent`, `personInBothZonesFiresBoth`, `firesAfterPersistenceFramesInTheRightZoneOnly`. Note: during the live run someone redrew both zones in the editor and set Courtyard's confidence to 55 %, so the editor was used for real; those settings were left as they were.
+- [x] **Pigeon test set → 0 triggers**: the owner's pigeon clip, whole-frame zone, 0 triggers (also with L3, then L2+L3 opened), pigeon fixture photo end to end 0, synthetic pigeon-shaped boxes 0.
+- [x] **All filter defaults visible in Settings → Advanced**: every `FilterSettings` field (L2–L8, tracker, ROI, night) is a row there, with Restore Defaults.
+- Also: app CPU 12.1 % (Debug, 5 detect fps, zones + second looks, test server 1080p + 640×360); 0 unredacted credentials in 2 h of logs; Release build OK; entitlements unchanged.
 
 ### Phase 2 — Person detection & overlay (2026-11-29)
 Done:
@@ -105,6 +134,15 @@ Reference results (Core ML FP16 vs PyTorch FP32, same detections on all 3 images
 | pigeon_only (1280×960) | 1 bird (0.96) | 0.4 px | 0.001 |
 
 ## Decisions made (and why)
+- **ROI and second look use the main-stream frame** (Phase 3): the 640×360 sub-stream has no detail to gain from a crop; the 1080p main stream is decoded for the preview anyway, so the newest main frame (≤ 0.5 s apart) is cropped and the sub-stream only sets the cadence. Measured: with the street zone alone the crop turns a flickering 0.3–0.7 person behind the gate into two triggers.
+- **ROI headroom 35 % of the frame height above the zones**: zones are drawn on the ground; without headroom a person at the far edge of a zone would be cut off at the crop and fail the height/shape checks.
+- **Rejected boxes don't enter the tracker** (except Layer 7, which needs the track's stillness): a missed frame resets persistence, so a box that only passes now and then never fires. Persistence = consecutive frames, strictly.
+- **Re-arm = empty for `rearmAfter` OR cooldown expired** exactly as written; the stationary rule (5 min) stops a person standing still from re-firing every 30 s.
+- **Second look once per track**: pass is remembered for the track; a fail blocks it and retries after 3 s (a pigeon track can't cost an inference per frame).
+- **Zone overrides are optional fields** (nil = Settings → Advanced value), so changing a default affects every zone that hasn't been customised; "Use Defaults" clears them. A zone may *lower* the min height: the per-frame filter uses the smallest, each zone checks its own.
+- **Night = chroma RMS from neutral, not variance**: IR frames sit at Cb = Cr = 128; colour scenes with a white-balance tint have an offset as well as spread. Thresholds 1.5 / 2.5 with a 10 s hold.
+- **Grey boxes always shown, reasons only in debug** (PRD §3); low-score boxes only in debug. Without zones every person is grey.
+- **tools/replay is a separate unsandboxed CLI target** (the sandboxed app can't read `samples/`); it compiles the `.mlpackage` at runtime and shares `FrameProcessor` with the app.
 - **Model input 640 with `.all` (Neural Engine); 320 not bundled; yolov9-t not needed** (Phase 2 benchmark): 640 costs 4.7 ms CPU per inference (≈ 2.4 % of a core at 5 fps). 320 would save ~3 ms CPU per inference but halves the pixels on small, far people, which is exactly what person-vs-pigeon separation needs, and would add 14 MB. The 320 conversion works (`convert.py --imgsz 320`, output `[1,84,2100]`) if a slower Mac ever needs it.
 - **Overlay drawn with Core Animation layers fed directly, not SwiftUI state**: profiling showed each result invalidating SwiftUI views made AppKit re-layout the window (side-panel Form included), ~10 ms main-thread CPU per update, more than the inference. Now SwiftUI only sees counts (on change) and stats (1 Hz).
 - **Postprocess in vImage/vDSP, not hand-written SIMD**: a `SIMD16<Float16>` max loop was 0.1 ms with -O but ~20 ms per frame in -Onone Debug builds, which the owner runs. Library code is fast in both (Debug 1.3 ms, -O 0.8 ms). Same reason for a `while` loop instead of `for a in 0..<n` (Range iteration is generic calls at -Onone).
@@ -132,6 +170,13 @@ Reference results (Core ML FP16 vs PyTorch FP32, same detections on all 3 images
 - Defaults used for unanswered questions: Q5 (menu bar), Q6 (output device), Q7 (credentials), Q8 (retention), Q11 (arming), Q12 (no Developer ID → ad-hoc signing). They matter in later phases.
 
 ## Known issues / tech debt
+- **One ROI for both zones**: when the two zones are far apart (e.g. courtyard + street), their union covers ~ the whole frame and no crop happens, so far/occluded people get only 640×360 detail. Per-zone crops (one inference per zone) are in the backlog.
+- **People seen through the gate bars** score 0.3–0.7 frame to frame and may not trigger with the default 0.50 / 0.70 unless the ROI crop applies (see the Phase 3 replay table). The owner can lower the street zone's confidence (per-zone override); the per-frame minScore is global.
+- **No real IR sample yet**: `samples/night/` is a low-light *colour* frame (chroma 2.8 → day profile). The night detector was checked on a grayscale copy and unit tests; please add an IR snapshot to tune `night.minHeight`.
+- **Calibrate size from a past snapshot** isn't possible until the snapshot library (Phase 5); live calibration works.
+- **Layer 7 "Not a person"** button comes with the snapshot library (Phase 5); the list, matching and Clear exist.
+- Zone/mask editing was checked by unit tests of `PolygonEditor` and by window captures while someone used it; Claude could not click in the app itself.
+- The app's settings.json now holds two zones drawn for the test recording's camera view (from the live test); the camera framing on 2026-11-29 differs from the 2026-11-10 recordings, so redraw them on the real camera.
 - **Core ML converts the BGRA input to planar float on the CPU** (`vConvert_ARGB8888toPlanarF`, ~2 ms CPU per inference, the largest remaining detection cost) and runs a small part of the graph on CPU (BNNS). Avoiding it needs a re-converted model (e.g. FP16 multi-array input). Not worth it at 5 fps (see backlog).
 - **ROI crop vs the sub-stream**: detection runs on the 640×360 sub-stream when it exists, so a zone crop (min 640 px) gains nothing there. For small far people Phase 3's ROI crop / second look needs main-stream (1920×1080) frames. `ModelRunner.detect(_:crop:)` already supports crops.
 - Webcam C922 at 1920×1080 costs pre 2.6 ms (scaling 1080p planes); still the "C922 delivers 1080p" item below.
@@ -153,3 +198,6 @@ Reference results (Core ML FP16 vs PyTorch FP32, same detections on all 3 images
 - RTSP over UDP / multicast would need `network.server`; only if a camera can't do TCP (ask first).
 - Re-convert the model with an FP16 multi-array (or planar) input so Core ML skips its CPU BGRA→float conversion (~2 ms CPU per inference); the letterbox would write FP16 planes directly.
 - Interpolate/track boxes between detections so the overlay follows a walking person smoothly at 25 fps.
+- Per-zone ROI crops (one inference per zone when zones are far apart) — Phase 3 known issue.
+- Track birds too (debug overlay trails; "bird left the zone" stats for Phase 7).
+- Calibrate size from a saved snapshot (after Phase 5).
