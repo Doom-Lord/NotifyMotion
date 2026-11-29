@@ -169,6 +169,9 @@ private struct SidePanel: View {
 
     var body: some View {
         Form {
+            if !camera.settings.onboardingCompleted {
+                GettingStartedSection()
+            }
             SoundSection()
             SnapshotsSection()
             Section("Camera") {

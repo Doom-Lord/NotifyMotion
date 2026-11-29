@@ -4,7 +4,8 @@ import Foundation
 /// Everything the app remembers between launches. **Credentials are deliberately not a field**
 /// (CLAUDE.md rule 2): the RTSP URLs here are always stored without `user:pass@`.
 struct AppSettings: Codable, Equatable, Sendable {
-    static let currentSchemaVersion = 1
+    /// 1 = Phases 0–5. 2 = v1.0 (Phase 6): `onboardingCompleted`.
+    static let currentSchemaVersion = 2
 
     var schemaVersion = AppSettings.currentSchemaVersion
     var source: SourceKind = .rtsp
@@ -22,6 +23,8 @@ struct AppSettings: Codable, Equatable, Sendable {
     var sound = SoundSettings()
     /// Snapshot retention (PRD §6).
     var library = LibrarySettings()
+    /// The 3-step "Getting started" guide (source → zones → sounds) was finished or skipped.
+    var onboardingCompleted = false
 
     enum SourceKind: String, Codable, Sendable, CaseIterable {
         case rtsp
@@ -71,6 +74,7 @@ struct AppSettings: Codable, Equatable, Sendable {
         falsePositives = c.value(.falsePositives, d.falsePositives)
         sound = c.value(.sound, d.sound)
         library = c.value(.library, d.library)
+        onboardingCompleted = c.value(.onboardingCompleted, d.onboardingCompleted)
     }
 
     /// Makes sure nothing secret or invalid is ever persisted.
@@ -187,11 +191,29 @@ struct SettingsStore: Sendable {
     func load() -> AppSettings {
         guard let data = try? Data(contentsOf: fileURL) else { return AppSettings() }
         do {
+            if let version = Self.schemaVersion(of: data), version > AppSettings.currentSchemaVersion {
+                // written by a newer NotifyMotion: keep a copy before this version saves over it
+                backUp(suffix: "v\(version)")
+                Log.app.notice("settings are from a newer version (schema \(version, privacy: .public)), copy kept")
+            }
             return try Self.decode(data)
         } catch {
-            Log.app.error("settings unreadable, using defaults: \(error.localizedDescription, privacy: .public)")
+            backUp(suffix: "unreadable")
+            Log.app.error("settings unreadable, copy kept, using defaults: \(error.localizedDescription, privacy: .public)")
             return AppSettings()
         }
+    }
+
+    /// `settings.json` → `settings.<suffix>.json` (once; an existing copy is kept).
+    func backUp(suffix: String) {
+        let copy = fileURL.deletingPathExtension().appendingPathExtension(suffix).appendingPathExtension("json")
+        guard !FileManager.default.fileExists(atPath: copy.path) else { return }
+        try? FileManager.default.copyItem(at: fileURL, to: copy)
+    }
+
+    static func schemaVersion(of data: Data) -> Int? {
+        struct Header: Decodable { var schemaVersion: Int? }
+        return (try? JSONDecoder().decode(Header.self, from: data))?.schemaVersion
     }
 
     func save(_ settings: AppSettings) throws {
@@ -211,10 +233,16 @@ struct SettingsStore: Sendable {
         return settings.sanitized()
     }
 
-    /// One step per old schema version. Version 1 is the first, so nothing to do yet.
+    /// One step per old schema version. New fields with defaults need no step (tolerant decoding);
+    /// a step is only for values whose meaning changes.
     static func migrate(_ settings: AppSettings) -> AppSettings {
         var s = settings
         if s.schemaVersion < 1 { s.schemaVersion = 1 }
+        if s.schemaVersion < 2 {
+            // a settings file from before v1.0 belongs to someone who has set the app up: no guide
+            s.onboardingCompleted = true
+            s.schemaVersion = 2
+        }
         return s
     }
 }

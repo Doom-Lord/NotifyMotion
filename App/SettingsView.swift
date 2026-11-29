@@ -104,6 +104,15 @@ private struct GeneralSettingsView: View {
                     .foregroundStyle(.secondary)
             }
             Section {
+                Button("Show the Getting Started Guide Again") {
+                    model.camera.updateSettings { $0.onboardingCompleted = false }
+                }
+                .disabled(!model.camera.settings.onboardingCompleted)
+            } footer: {
+                Text("The guide at the top of the main window's side panel: camera, zones, sounds.")
+                    .foregroundStyle(.secondary)
+            }
+            Section {
                 LabeledContent("Closing the window", value: "keeps NotifyMotion running")
                 LabeledContent("While armed", value: "the Mac doesn't idle-sleep (the display may)")
                 LabeledContent("Quit", value: "menu-bar icon → Quit, or ⌘Q")

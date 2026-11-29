@@ -78,6 +78,8 @@ final class CameraController {
         }
         #endif
         switch settings.source {
+        case .rtsp where !settings.onboardingCompleted:
+            break // first run: the Getting Started guide offers IP camera or webcam
         case .rtsp: showLogin = true // credentials are never stored: ask every launch
         case .webcam: startWebcam()
         }
