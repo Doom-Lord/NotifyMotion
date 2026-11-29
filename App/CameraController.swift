@@ -1,0 +1,334 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import AVFoundation
+import AppKit
+import Foundation
+import Observation
+
+/// Owns the active camera source(s), the persisted camera settings and the in-memory RTSP login.
+/// Main-actor UI state only; capture and decode run on the sources' own threads.
+@MainActor
+@Observable
+final class CameraController {
+    /// What the detect pipeline (Phase 2) reads from.
+    enum DetectStream: Equatable {
+        /// Detection uses the preview stream.
+        case sameAsPreview
+        case probing
+        /// Sub-stream found by the probe (or the manual URL) and running.
+        case separate(url: String, width: Int, height: Int)
+        /// Sub-stream found, but the user turned it off.
+        case availableButOff(width: Int, height: Int)
+        case notFound(String)
+    }
+
+    private(set) var settings: AppSettings
+    private(set) var state: SourceState = .idle
+    private(set) var sourceName = "none"
+    private(set) var previewStats = FrameHub.Stats()
+    private(set) var detectStats = FrameHub.Stats()
+    private(set) var detectStream: DetectStream = .sameAsPreview
+    private(set) var antiFlicker: AntiFlickerStatus = .unknown
+    private(set) var webcams: [WebcamDevice] = []
+
+    // Login sheet
+    var showLogin = false
+    private(set) var loginError: String?
+    /// Username of the current session, to prefill the sheet after a failure. Memory only.
+    private(set) var lastUsername = ""
+
+    let previewHub = FrameHub(name: "preview")
+    private let subHub = FrameHub(name: "detect")
+    /// Frames for detection: the sub-stream when it runs, otherwise the preview stream.
+    var detectHub: FrameHub { detectSource != nil ? subHub : previewHub }
+
+    @ObservationIgnored private var credentials: RTSPCredentials?
+    @ObservationIgnored private var source: (any VideoSource)?
+    @ObservationIgnored private var detectSource: RTSPSource?
+    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var probeTask: Task<Void, Never>?
+    @ObservationIgnored private var statsTask: Task<Void, Never>?
+    @ObservationIgnored private var deviceObservers: [NSObjectProtocol] = []
+    @ObservationIgnored private let store: SettingsStore
+
+    init(store: SettingsStore = SettingsStore()) {
+        self.store = store
+        self.settings = store.load()
+    }
+
+    // MARK: - Lifecycle
+
+    func startAtLaunch() {
+        refreshWebcams()
+        observeDevices()
+        startStatsLoop()
+        Log.capture.notice("camera source at launch: \(self.settings.source.rawValue, privacy: .public)")
+        #if DEBUG
+        // Debug builds only (compiled out of Release): connect straight to a test stream, e.g.
+        // NOTIFYMOTION_DEBUG_RTSP_URL=rtsp://testuser:testpass@127.0.0.1:8554/Streaming/Channels/101
+        if let url = ProcessInfo.processInfo.environment["NOTIFYMOTION_DEBUG_RTSP_URL"],
+           let (clean, embedded) = try? RTSPURL.sanitize(url) {
+            credentials = embedded
+            lastUsername = embedded?.username ?? ""
+            updateSettings { $0.source = .rtsp; $0.rtsp.url = clean }
+            startRTSP()
+            return
+        }
+        #endif
+        switch settings.source {
+        case .rtsp: showLogin = true // credentials are never stored: ask every launch
+        case .webcam: startWebcam()
+        }
+    }
+
+    /// Login sheet "Connect".
+    func login(url: String, username: String, password: String) {
+        do {
+            let (clean, embedded) = try RTSPURL.sanitize(url)
+            let user = username.trimmingCharacters(in: .whitespaces)
+            credentials = user.isEmpty ? embedded : RTSPCredentials(username: user, password: password)
+            lastUsername = credentials?.username ?? ""
+            updateSettings { $0.source = .rtsp; $0.rtsp.url = clean }
+            loginError = nil
+            showLogin = false
+            startRTSP()
+        } catch {
+            loginError = error.localizedDescription
+        }
+    }
+
+    /// Login sheet "Use webcam instead", or the source picker.
+    func useWebcam() {
+        showLogin = false
+        loginError = nil
+        updateSettings { $0.source = .webcam }
+        startWebcam()
+    }
+
+    func useIPCamera() {
+        updateSettings { $0.source = .rtsp }
+        if credentials != nil { startRTSP() } else { stopSources(); showLogin = true }
+    }
+
+    func showLoginSheet() {
+        loginError = nil
+        showLogin = true
+    }
+
+    func retry() {
+        switch settings.source {
+        case .rtsp: credentials == nil ? showLoginSheet() : startRTSP()
+        case .webcam: startWebcam()
+        }
+    }
+
+    func selectWebcam(_ id: String) {
+        updateSettings { $0.webcam.deviceID = id }
+        if settings.source == .webcam { startWebcam() }
+    }
+
+    func setPowerLineFrequency(_ f: PowerLineFrequency) {
+        updateSettings { $0.webcam.powerLineFrequency = f }
+        (source as? WebcamSource)?.setPowerLineFrequency(f)
+    }
+
+    func setUseSubStream(_ on: Bool) {
+        updateSettings { $0.rtsp.useSubStreamForDetection = on }
+        if settings.source == .rtsp, state.isLive { configureDetectStream() }
+    }
+
+    /// Settings → Camera: new main/detect URLs. Reconnects if the IP camera is active.
+    func applyStreamURLs(main: String, detect: String) throws {
+        let (clean, embedded) = try RTSPURL.sanitize(main)
+        let trimmedDetect = detect.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanDetect = trimmedDetect.isEmpty ? nil : try RTSPURL.sanitize(trimmedDetect).url
+        if let embedded, credentials == nil { credentials = embedded }
+        updateSettings { $0.rtsp.url = clean; $0.rtsp.detectStreamURL = cleanDetect }
+        if settings.source == .rtsp, credentials != nil { startRTSP() }
+    }
+
+    // MARK: - Sources
+
+    private func startRTSP() {
+        stopSources()
+        let gen = generation
+        let options = RTSPSource.Options(url: settings.rtsp.url, credentials: credentials, role: "main")
+        let rtsp = RTSPSource(options: options, hub: previewHub)
+        source = rtsp
+        sourceName = rtsp.displayName
+        Log.capture.notice("source: IP camera \(RTSPURL.redacted(RTSPURL.withCredentials(options.url, options.credentials)), privacy: .public)")
+        rtsp.start { [weak self] state in
+            Task { @MainActor in self?.mainStateChanged(state, generation: gen) }
+        }
+    }
+
+    private func startWebcam() {
+        stopSources()
+        refreshWebcams()
+        let gen = generation
+        let id = settings.webcam.deviceID ?? webcams.first?.id
+        if settings.webcam.deviceID == nil, let id { updateSettings { $0.webcam.deviceID = id } }
+        let cam = WebcamSource(deviceID: id, powerLine: settings.webcam.powerLineFrequency, hub: previewHub) { [weak self] status in
+            Task { @MainActor in
+                guard let self, self.generation == gen else { return }
+                self.antiFlicker = status
+            }
+        }
+        source = cam
+        sourceName = webcams.first { $0.id == id }?.name ?? "Webcam"
+        detectStream = .sameAsPreview
+        cam.start { [weak self] state in
+            Task { @MainActor in self?.mainStateChanged(state, generation: gen) }
+        }
+    }
+
+    private func stopSources() {
+        generation += 1
+        probeTask?.cancel()
+        probeTask = nil
+        source?.stop()
+        source = nil
+        detectSource?.stop()
+        detectSource = nil
+        previewHub.reset()
+        subHub.reset()
+        state = .idle
+        antiFlicker = .unknown
+        detectStream = .sameAsPreview
+    }
+
+    private func mainStateChanged(_ newState: SourceState, generation gen: Int) {
+        guard gen == generation else { return } // late callback from a source we already replaced
+        let wasLive = state.isLive
+        state = newState
+        switch newState {
+        case .live:
+            if !wasLive, settings.source == .rtsp, detectSource == nil, probeTask == nil { configureDetectStream() }
+        case .failed(.authenticationFailed):
+            loginError = "The camera rejected the username or password."
+            stopDetectSource()
+            showLogin = true
+        case .reconnecting, .failed:
+            break
+        case .idle, .connecting:
+            break
+        }
+    }
+
+    // MARK: - Detect stream (PRD §2.1 sub-stream auto-probe)
+
+    private func configureDetectStream() {
+        stopDetectSource()
+        let gen = generation
+        if let manual = settings.rtsp.detectStreamURL {
+            detectStream = .probing
+            probeTask = Task { [weak self] in await self?.probeAndStart(url: manual, manual: true, generation: gen) }
+            return
+        }
+        guard let sub = RTSPURL.subStream(of: settings.rtsp.url) else {
+            detectStream = .sameAsPreview
+            return
+        }
+        detectStream = .probing
+        probeTask = Task { [weak self] in await self?.probeAndStart(url: sub, manual: false, generation: gen) }
+    }
+
+    private func probeAndStart(url: String, manual: Bool, generation gen: Int) async {
+        let credentials = self.credentials
+        Log.capture.notice("probing detect stream \(RTSPURL.redacted(url), privacy: .public) (5 s timeout)")
+        let result = await RTSPSource.probe(url: url, credentials: credentials, timeout: 5)
+        guard gen == generation, !Task.isCancelled else { return }
+        probeTask = nil
+        switch result {
+        case .success(let info):
+            Log.capture.notice("detect stream found: \(info.width, privacy: .public)x\(info.height, privacy: .public)")
+            if manual || settings.rtsp.useSubStreamForDetection {
+                startDetectSource(url: url, width: info.width, height: info.height)
+            } else {
+                detectStream = .availableButOff(width: info.width, height: info.height)
+            }
+        case .failure(let failure):
+            Log.capture.notice("no detect stream, using main for detection: \(String(describing: failure), privacy: .public)")
+            detectStream = .notFound(manual ? "Detect stream URL did not answer" : "No sub-stream on this camera")
+        }
+    }
+
+    private func startDetectSource(url: String, width: Int, height: Int) {
+        let gen = generation
+        let options = RTSPSource.Options(url: url, credentials: credentials, role: "detect")
+        let sub = RTSPSource(options: options, hub: subHub)
+        detectSource = sub
+        detectStream = .separate(url: url, width: width, height: height)
+        sub.start { [weak self] state in
+            Task { @MainActor in
+                guard let self, self.generation == gen else { return }
+                if case .failed = state {
+                    // Detection falls back to the main stream if the sub-stream gives up.
+                    self.stopDetectSource()
+                    self.detectStream = .notFound("Sub-stream stopped")
+                }
+            }
+        }
+    }
+
+    private func stopDetectSource() {
+        probeTask?.cancel()
+        probeTask = nil
+        detectSource?.stop()
+        detectSource = nil
+        subHub.reset()
+        if case .separate = detectStream { detectStream = .sameAsPreview }
+    }
+
+    // MARK: - Settings, devices, stats
+
+    private func updateSettings(_ change: (inout AppSettings) -> Void) {
+        var s = settings
+        change(&s)
+        guard s != settings else { return }
+        settings = s
+        let store = self.store
+        let snapshot = s
+        Task.detached(priority: .utility) {
+            do { try store.save(snapshot) } catch {
+                Log.app.error("saving settings failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+
+    func refreshWebcams() {
+        webcams = WebcamDevices.list()
+    }
+
+    private func observeDevices() {
+        guard deviceObservers.isEmpty else { return }
+        for name in [AVCaptureDevice.wasConnectedNotification, AVCaptureDevice.wasDisconnectedNotification] {
+            deviceObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.refreshWebcams() }
+            })
+        }
+    }
+
+    /// Status-bar numbers at 2 Hz (CLAUDE.md: overlays/stats ≤ 10 Hz).
+    private func startStatsLoop() {
+        statsTask?.cancel()
+        statsTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                let preview = self.previewHub.stats()
+                let detect = self.detectHub.stats()
+                if preview != self.previewStats { self.previewStats = preview }
+                if detect != self.detectStats { self.detectStats = detect }
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+        }
+    }
+
+    // MARK: - System Settings links
+
+    static let localNetworkSettingsURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork")!
+    static let cameraSettingsURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera")!
+
+    func openSystemSettings(_ url: URL) {
+        NSWorkspace.shared.open(url)
+    }
+}

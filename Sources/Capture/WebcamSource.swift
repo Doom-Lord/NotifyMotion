@@ -79,6 +79,7 @@ final class WebcamSource: NSObject, VideoSource, AVCaptureVideoDataOutputSampleB
             case .notDetermined:
                 Log.capture.notice("webcam: requesting camera permission")
                 AVCaptureDevice.requestAccess(for: .video) { granted in
+                    Log.capture.notice("webcam: camera permission \(granted ? "granted" : "denied", privacy: .public)")
                     self.sessionQueue.async {
                         granted ? self.startSession() : self.emit(.failed(.cameraAccessDenied))
                     }

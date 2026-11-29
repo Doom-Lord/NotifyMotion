@@ -14,6 +14,7 @@ final class AppModel {
     }
 
     private(set) var modelStatus: ModelStatus = .notLoaded
+    let camera = CameraController()
     private let runner = ModelRunner()
     private var started = false
 
@@ -22,6 +23,7 @@ final class AppModel {
         started = true
         Log.app.notice("NotifyMotion starting, version \(Bundle.main.appVersion, privacy: .public)")
         Log.capture.notice("\(FFmpegInfo.describe(), privacy: .public)")
+        camera.startAtLaunch()
         modelStatus = .loading
         do {
             let info = try await runner.load()
