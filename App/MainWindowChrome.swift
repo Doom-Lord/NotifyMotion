@@ -97,6 +97,7 @@ struct MainToolbar: ToolbarContent {
     var body: some ToolbarContent {
         ToolbarItemGroup(placement: .primaryAction) {
             StatusBadges()
+            LibraryButton()
             StatusDetailsButton()
             SettingsLink { Label("Settings", systemImage: "gearshape") }
                 .help("Camera, zones, sounds and detection (⌘,)")
@@ -154,6 +155,18 @@ private struct StatusBadges: View {
         }
         .font(.callout)
         .padding(.horizontal, 6)
+    }
+}
+
+/// Opens the Snapshot Library (also Window → Snapshot Library, ⌘L).
+private struct LibraryButton: View {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button { openWindow(id: WindowID.library) } label: {
+            Label("Snapshot Library", systemImage: "photo.on.rectangle.angled")
+        }
+        .help("Snapshot Library: the pictures of detections that played a sound (⌘L)")
     }
 }
 

@@ -10,6 +10,10 @@
 
 ## Phase log
 
+### Title bar: Snapshot Library button (2026-11-29, owner request)
+- A permanent photo button between Armed and ⓘ opens the Snapshot Library (same window as ⌘L / the menu-bar item). The last-trigger bell badge still opens it too, but only appears after a trigger.
+- 199 tests pass. Not checked by eye: the owner's Xcode Debug build was running on the real camera, so no second copy was started.
+
 ### Settings → Zones: one tab per zone, no fold-outs (2026-11-29, owner request)
 - Owner: the collapsible Sound / Rules groups on the zone rows were not convenient. Now a segmented tab per zone (max 2) under the picture; the selected zone's settings are flat Form sections: **Zone** (colour, name, on/off, last trigger, Edit Shape, Delete), **Sound** (every control visible), **Rules** (every control visible; overridden values carry a "custom" badge, **Use Defaults** in the section header).
 - The picture follows the tab: the selected zone is drawn bold and on top, the other faded. With no shape being edited, clicking a zone on the picture selects its tab (`ZonesNSView.hitTest` only takes clicks that land on a zone, Zones page only). Selection lives in `ZoneEditorModel.selectedZoneID` (shared with Enlarge; a new zone becomes selected; a stale id falls back to the first zone).
