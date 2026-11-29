@@ -2,7 +2,7 @@
 import Foundation
 
 /// Every pigeon-defence knob from docs/DETECTION_AND_PIGEONS.md with its default.
-/// Settings → Advanced shows a Sensitivity preset; every knob is behind "Custom settings". Zones may override a few.
+/// Settings → Detection shows a Sensitivity preset; Settings → Advanced lists every knob. Zones may override a few.
 /// Areas/heights are fractions of the frame (0.06 = 6 %). The defaults are the Balanced preset.
 struct FilterSettings: Codable, Equatable, Sendable {
     // Layer 3 — confidence
@@ -69,7 +69,7 @@ struct FilterSettings: Codable, Equatable, Sendable {
         }
     }
 
-    /// One-click presets (Settings → Advanced). They set only the knobs below; zones, masks, cooldown,
+    /// One-click presets (Settings → Detection). They set only the knobs below; zones, masks, cooldown,
     /// bird veto, ROI and learned boxes are left alone. Measured on the owner's clips (PROGRESS.md):
     /// YOLOv9 never scored a pigeon above 0.47, so the score gate alone stops them.
     enum Sensitivity: String, Codable, Sendable, CaseIterable, Identifiable {

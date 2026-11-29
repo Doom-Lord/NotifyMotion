@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import Foundation
 
-/// RTSP login. Lives in memory only for the app session (CLAUDE.md rule 2): never Codable,
-/// and every textual representation hides the password.
+/// RTSP login. Lives in memory for the app session (CLAUDE.md rule 2; saved only in the Keychain when the
+/// user ticks "Remember", `CameraLoginItem`): never Codable, and every textual representation hides the password.
 struct RTSPCredentials: Sendable, Equatable, CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
     var username: String
     var password: String

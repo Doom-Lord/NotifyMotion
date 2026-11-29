@@ -37,7 +37,7 @@ Request camera permission **lazily** (`AVCaptureDevice.requestAccess` only when 
 Nothing else: no Microphone, Notifications, Accessibility, Screen Recording, Files & Folders, Bluetooth or Location prompt. (A silent Accessibility *preflight* by a system framework shows in the TCC log at launch, without a prompt; see PROGRESS.md.)
 
 ## Privacy
-- Credentials: memory only, cleared on quit, redacted in logs, never in settings/crash reports.
+- Credentials: memory only by default (cleared on quit), redacted in logs, never in settings.json, diagnostics or crash reports; the two opt-in Keychain exceptions below are the only place they are ever saved.
   **Camera login exception** (owner-approved 2026-11-29): the login sheet's "Remember the login in the
   Keychain" (**off** by default) saves username + password as one login-keychain item (service
   `com.doomlord.NotifyMotion.camera`, account `login`); the next launch reads it and connects without the
@@ -47,7 +47,7 @@ Nothing else: no Microphone, Notifications, Accessibility, Screen Recording, Fil
   in the login **Keychain** (generic password, service `com.doomlord.NotifyMotion.tapo`, account = the
   email) when "Remember the password in the Keychain" is on (default), so the siren works after a
   restart. Off = memory only. The email and hub IP are in settings.json; the password never is.
-  Forget Hub, a new email or turning Remember off deletes the item. The RTSP password is still never stored.
+  Forget Hub, a new email or turning Remember off deletes the item. The camera login is saved only through its own "Remember" (above).
 - Tapo hub: HTTPS straight to the hub's LAN address, no cloud. Its self-signed certificate is accepted for
   that address only; the login is mutual (the hub proves it knows the password before we send our proof),
   and the old unencrypted MD5 login is not implemented, so a fake hub can't harvest the password hash.

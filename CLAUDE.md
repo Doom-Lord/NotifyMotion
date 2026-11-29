@@ -18,7 +18,7 @@ detections that fired a sound. No video recording. No cloud. No account.
 
 ## Hard rules
 1. **Least permissions.** Follow docs/PERMISSIONS_AND_PRIVACY.md. Never add an entitlement, Info.plist usage string or framework that triggers a new permission prompt without asking me first and recording why in PROGRESS.md.
-2. **Credentials never touch disk or logs.** RTSP username/password live in memory only for the app session. Never print a URL containing credentials; log with `user:***@`. Only exceptions (owner-approved 2026-11-29): the Tapo hub account password (Remember, on by default) and the camera login (login sheet "Remember", off by default) may be kept in the macOS Keychain; never in settings.json or logs. Tests must not touch the real Keychain items (inject `MemoryPasswordStore`; the app as test host skips the remembered camera login and the hub, `Bundle.isUnitTestHost`).
+2. **Credentials: memory by default, Keychain only when the user opts in, never in settings.json or logs.** The camera login (RTSP username/password) lives in memory for the app session unless the login sheet's "Remember" is ticked (off by default); the Tapo hub account password likewise unless "Remember the password in the Keychain" is on (on by default; owner-approved 2026-11-29). Remembered credentials go only into the macOS login Keychain (`KeychainPasswordStore`), are deleted by Forget / turning Remember off, and never appear in settings.json, diagnostics, crash reports or logs. Never print a URL containing credentials; log with `user:***@`. Tests must not touch the real Keychain items (inject `MemoryPasswordStore`; the app as test host skips the remembered camera login and the hub, `Bundle.isUnitTestHost`).
 3. **Everything bundled.** The model ships inside the app bundle. The app must work with the network cable to the internet unplugged (LAN only).
 4. **Licence compliance.** Follow docs/LICENSING.md. Every third-party file or binary gets an entry in `THIRD_PARTY_NOTICES.md`.
 5. **No recording.** Only still JPEG snapshots of events that played a sound.
@@ -66,8 +66,9 @@ NotifyMotion/
   Sources/Audio/            # AudioDeviceList, SoundPlayer, SoundLibrary, TapoProtocol + TapoHubClient (hub siren)
   Sources/Library/          # SnapshotStore, SnapshotModel
   Sources/Settings/         # AppSettings (Codable), migration
+  Sources/Support/          # Log, PasswordStore (Keychain), PowerAssertion, ThirdPartyComponents
   Resources/Models/         # yolov9-*.mlpackage (+ labels coco80.txt)
-  Resources/Sounds/         # 2–3 small CC0 default sounds
+  Resources/Sounds/         # 7 built-in alert tones (own work, CC0, tools/make_sounds)
   Vendor/FFmpeg/            # LGPL xcframeworks + build script + source pointer
   Tests/
   tools/convert_model/      # reproducible PyTorch → Core ML conversion

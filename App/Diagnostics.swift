@@ -15,7 +15,7 @@ enum Diagnostics {
         panel.allowedContentTypes = [.plainText]
         let stamp = Date().formatted(.iso8601.year().month().day().dateSeparator(.dash))
         panel.nameFieldStringValue = "NotifyMotion diagnostics \(stamp).txt"
-        panel.message = "Diagnostics contain your settings (camera address, zones) and today's log, but never the camera password."
+        panel.message = "Diagnostics contain your settings (camera address, zones, Tapo hub address and email) and the last hour of this run's log, but never a password."
         guard panel.runModal() == .OK, let url = panel.url else { return }
         Task.detached(priority: .utility) {
             let text = report(settings: settings)

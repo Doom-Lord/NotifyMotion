@@ -5,8 +5,9 @@ import Testing
 
 private final class SettingsFixtureToken {}
 
-/// Phase 6: a settings file written by every earlier phase (schema 1) loads into v1.0 (schema 2)
-/// with its values kept, new fields at their defaults, and the Getting Started guide not shown.
+/// A settings file written by every earlier phase (schema 1) loads into the current schema
+/// (`AppSettings.currentSchemaVersion`) with its values kept, new fields at their defaults, and the
+/// Getting Started guide not shown.
 @Suite("Settings migration")
 struct SettingsMigrationTests {
     func fixture(_ phase: Int) throws -> Data {
@@ -124,7 +125,7 @@ struct SettingsMigrationTests {
         #expect(!s.onboardingCompleted && s.schemaVersion == AppSettings.currentSchemaVersion)
         #expect(s.source == .rtsp && !s.sound.armed && s.zones.isEmpty)
         try store.save(s)
-        #expect(store.load() == s) // a v2 file written at first run still shows the guide until it's done
+        #expect(store.load() == s) // a file written at first run still shows the guide until it's done
         var done = s
         done.onboardingCompleted = true
         try store.save(done)
