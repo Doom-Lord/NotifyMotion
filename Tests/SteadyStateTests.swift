@@ -21,7 +21,10 @@ enum AllocationCounter {
     }
 
     static let largeLimit = 64 * 1024
-    nonisolated(unsafe) static var sampling = false
+    // Only `let`s and atomics are touched inside the malloc hook: reading a `static var` there runs
+    // Swift's exclusivity check, whose first use on a new thread mallocs → the hook → … → stack
+    // overflow (crashed CI on a libdispatch thread, 2026-11-29).
+    static let sampling = Atomic<Bool>(false)
     static let maxSamples = 20000
     /// Call-site samples (size + 23 return addresses each), only allocated when NM_ALLOC_SITES is set.
     nonisolated(unsafe) static let samples: UnsafeMutablePointer<UnsafeMutableRawPointer?>? =
@@ -64,7 +67,7 @@ enum AllocationCounter {
         AllocationCounter.all.add(1, ordering: .relaxed)
         AllocationCounter.bytes.add(size, ordering: .relaxed)
         let n = AllocationCounter.all.load(ordering: .relaxed)
-        if AllocationCounter.sampling, (size >= AllocationCounter.largeLimit || n % 211 == 0) {
+        if AllocationCounter.sampling.load(ordering: .relaxed), (size >= AllocationCounter.largeLimit || n % 211 == 0) {
             let k = AllocationCounter.sampled.add(1, ordering: .relaxed).oldValue
             if k < AllocationCounter.maxSamples, let samples = AllocationCounter.samples {
                 let base = samples.advanced(by: k * 24)
@@ -86,7 +89,7 @@ enum AllocationCounter {
         guard let slot, slot.pointee == nil else { return false } // MallocStackLogging owns it
         // initialise every lazy static now: swift_once inside the malloc callback would recurse
         _ = (all.load(ordering: .relaxed), bytes.load(ordering: .relaxed), large.load(ordering: .relaxed),
-             largeBytes.load(ordering: .relaxed), sampled.load(ordering: .relaxed), samples, sampling, largeLimit, maxSamples)
+             largeBytes.load(ordering: .relaxed), sampled.load(ordering: .relaxed), samples, sampling.load(ordering: .relaxed), largeLimit, maxSamples)
         slot.pointee = logger
         return true
     }
@@ -105,8 +108,7 @@ enum AllocationCounter {
 struct SteadyStateTests {
     /// CI runners (virtual Macs) have no Neural Engine, so Core ML runs the model on the CPU there
     /// (`.cpuAndNeuralEngine` falls back to it). NM_STEADY_CPU_ONLY=1 forces that path with `.cpuOnly`
-    /// on a Mac that has one (to reproduce CI's numbers; on the runner itself `.cpuOnly` hung the
-    /// test process ~340 frames in, 2026-11-29, so CI keeps the fallback).
+    /// on a Mac that has one (to reproduce CI's numbers).
     static let forceCPU = ProcessInfo.processInfo.environment["NM_STEADY_CPU_ONLY"] != nil
     static let onCPU = forceCPU
         || !MLComputeDevice.allComputeDevices.contains { if case .neuralEngine = $0 { true } else { false } }
@@ -138,9 +140,9 @@ struct SteadyStateTests {
         let frames = 200
         let footprint0 = residentFootprint()
         let c0 = AllocationCounter.now
-        AllocationCounter.sampling = AllocationCounter.samples != nil // NM_ALLOC_SITES=1 prints the top call sites
+        AllocationCounter.sampling.store(AllocationCounter.samples != nil, ordering: .relaxed) // NM_ALLOC_SITES=1 prints the top call sites
         try await step(frames)
-        AllocationCounter.sampling = false
+        AllocationCounter.sampling.store(false, ordering: .relaxed)
         AllocationCounter.report()
         let c1 = AllocationCounter.now
         try await step(frames)
@@ -159,7 +161,9 @@ struct SteadyStateTests {
         // On the CPU path Core ML's BNNS kernels add 4 scratch buffers of ~215 KB per inference and
         // ~200 KB of small ones (measured on the CI runner and with NM_STEADY_CPU_ONLY, 2026-11-29):
         // inside the system framework, not ours. A frame-sized buffer of ours would still add one more.
-        let (largeLimit, smallLimit) = Self.onCPU ? (8.0, 640.0) : (4.0, 256.0)
+        // +0.25: the counter is process-wide, and other threads add a few dozen large allocations
+        // over 400 frames now and then (was the 4.04–4.06 flake). One buffer of ours per frame is +1.
+        let (largeLimit, smallLimit) = Self.onCPU ? (8.25, 640.0) : (4.25, 256.0)
         let largePerFrame = Double(a.large + b.large) / Double(2 * frames)
         #expect(largePerFrame <= largeLimit, "large allocations per frame (\(Self.onCPU ? "CPU" : "Neural Engine")): \(a) / \(b)")
         let smallKB = Double(a.bytes - a.largeBytes + b.bytes - b.largeBytes) / 1024 / Double(2 * frames)
