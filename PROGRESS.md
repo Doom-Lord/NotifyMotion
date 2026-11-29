@@ -3,11 +3,27 @@
 > Claude updates this file at the end of every session. Newest entry on top.
 
 ## Current status
-- Phase: **3 — done** (2026-11-29). Next: **Phase 4 — Sounds & output devices**
+- Phase: **4 — done** (2026-11-29). Next: **Phase 5 — Snapshot library**
 - GitHub repo: https://github.com/Doom-Lord/NotifyMotion (public, GPL-3.0-or-later)
-- Last working build: Phase 3 on `main` (117 tests locally, Release build OK). Phase 2: 70 tests; RTSP integration + C922 hardware tests skip in CI). Phase 1: CI green. Phase 0: Xcode 27.2 / macOS 27.2 (Mac mini M4), CI on `macos-latest` (Xcode 26.6 / macOS 26.7, no ANE on the runner so it logs devices=GPU,CPU)
+- Last working build: Phase 4 on `main` (146 tests locally, Release build OK). Phase 3: 117 tests. Phase 2: 70 tests; RTSP integration + C922 hardware tests skip in CI). Phase 1: CI green. Phase 0: Xcode 27.2 / macOS 27.2 (Mac mini M4), CI on `macos-latest` (Xcode 26.6 / macOS 26.7, no ANE on the runner so it logs devices=GPU,CPU)
 
 ## Phase log
+
+### Phase 4 — Sounds & output devices (2026-11-29)
+Done:
+- **Audio core** (`Sources/Audio/`): `AudioDeviceList` (CoreAudio output devices by stable UID, built-in first; hidden devices and CoreAudio's private `CADefaultDeviceAggregate-*` skipped) + `AudioDeviceWatcher` (device add/remove + default-output change). `OutputRouting` (zone override → global → system default; a missing chosen device falls back to the system default with a warning and is used again when it returns). `SoundPlayer` (own serial queue; one `AVAudioEngine` per device with `kAudioOutputUnitProperty_CurrentDevice` set; one player node per zone so zones mix with their own volume; buffers preloaded; once / repeat N with gap / loop with gap + hard safety stop; device loss or engine configuration change → active playbacks restart on the right device; engines stop after 30 s idle; `inputNode` never touched). `PlaybackSchedule`, `Snooze`, `AlarmPolicy` (armed, muted, same zone never stacks, other zone mixes unless "one alarm at a time").
+- **Sounds**: the 7 tones from `tools/make_sounds` (CC0, 48 kHz CAF, deterministic) + 3 spoken alerts ("Person detected", "Zone one", "Zone two") rendered with `AVSpeechSynthesizer.write` on the user's Mac at first use and cached in `Sounds/Spoken/` + imports (WAV/AIFF/MP3/M4A/CAF via the open panel, checked with `AVAudioFile`, ≤ 30 s / 50 MB, copied into `Application Support/NotifyMotion/Sounds/`, rename/delete in Settings → Sounds; zones using a deleted import go back to the default).
+- **Settings**: `Zone.sound` (`ZoneSound`: sound id, volume, mode, repeat count 2–10, gap 0–5 s, own output device + last name) and `AppSettings.sound` (`SoundSettings`: armed, global output + name, one alarm at a time, loop safety stop 10 s–30 min default 2 min, imports), tolerant per-field decoding + clamping; Phase 3 files load unchanged. New zones get a sound no other zone uses (doorbell, then triple beep).
+- **Wiring**: `DetectionController.handle(_:)` calls `SoundController.trigger` first for every `TriggerEvent` (main actor, never throttled). Trigger → sound start 3–59 ms (first start of an engine ≈ 50 ms, then 3–10 ms).
+- **UI**: side panel **Alarm** section (Armed switch, Output picker with "(not connected)" entries, fallback warning, Sound On / mute 15 min / 1 h / until re-armed, Stop Sound); per-zone **Sound** row (sound picker incl. Import…, volume, Play once / Repeat / Loop until Stop, times, gap, own Output or "Same as Alarm", Test Sound / Stop, which device it plays on); a big red **Stop Sound** over the preview while anything plays (drawn by hand so it stays red in an inactive window); **Alarm** menu (Arm/Disarm ⌘⇧A, Stop Sound ⌘., mute items); a **menu-bar bell with Stop/Disarm** that exists only while a sound plays; Settings → **Sounds**; status bar Armed/Disarmed (clickable), Muted, Playing, Output missing; zone rows show why a trigger was silent ("disarmed", "muted", "already playing").
+- **tools/fake_speaker**: adds/removes a public CoreAudio aggregate device "NM Test Speaker" (wraps the built-in speakers) to test unplug/replug without hardware.
+- Tests: 146 (+29): routing (default, chosen, fallback, switch back with a new device id, zone override, the real device list), schedule (once, repeat, loop limit), policy (disarmed, snooze, no stacking, mixing, one at a time), library (bundled tones 48 kHz ≤ 3 s, ids, path traversal, import copy/validation/too long/not audio), settings (Phase 3 file, round trip + clamping, bad fields keep the zone), speech rendering in the sandboxed host, real playback at volume 0 (repeat count timing, loop auto-stop at the limit, Stop within 0.3 s, same zone replaces, unreadable file fails).
+
+Acceptance check:
+- [x] **Each zone plays its own sound on the chosen device**: live over RTSP (people recording on the test server, Debug app, armed): `play OutsideShop “Two-tone doorbell” once on Mac mini Speakers, 4–49 ms after request`, `play MainGate “Triple beep” loop on NM Test Speaker, 28–35 ms after request` (MainGate's own output = the fake speaker, OutsideShop = global/system default). No USB/AirPlay speaker is attached to this Mac (outputs: Mac mini Speakers, CB272K HDMI, BenQ DisplayPort, Camo virtual), so the "chosen device" was the aggregate device, which goes through the same CoreAudio device path as a USB speaker. **Owner: please try once with a real USB/Bluetooth/AirPlay speaker.**
+- [x] **Unplugging the device falls back**: during MainGate's loop, `fake_speaker remove` → `output removed: NM Test Speaker` → `moved to Mac mini Speakers (fallback)` 10 ms later; status bar "Output missing" (window capture); `fake_speaker add` → `moved to NM Test Speaker` 33 ms later. A MainGate re-trigger during the loop logged `already playing` (no stacking); the loop auto-stopped at exactly 40.0 s (safety limit set to 40 s for the test).
+- [x] **No microphone permission ever requested**: TCC log over 3 h has 0 microphone lines for NotifyMotion; entitlements still exactly the five (Release checked), Info.plist has only the camera + local-network strings; the player never touches `inputNode`; speech rendering is output only.
+- Also: ⌘. stopped a loop (`stop all sounds`), the menu-bar bell existed while playing and was gone after Stop, ⌘⇧A disarmed (next trigger `disarmed`) and re-armed (System Events keystrokes). App CPU 13.1 % (Debug, 5 detect fps, armed, sounds playing now and then; Phase 3 12.1 %, ±2 noise). 0 unredacted credentials in the last hour of logs. The owner's settings.json was backed up before the live tests and restored afterwards (disarmed, both zones on the default doorbell until you pick sounds).
 
 ### Phase 3 — Zones, tracker, pigeon defence (2026-11-29)
 Done:
@@ -134,6 +150,14 @@ Reference results (Core ML FP16 vs PyTorch FP32, same detections on all 3 images
 | pigeon_only (1280×960) | 1 bird (0.96) | 0.4 px | 0.001 |
 
 ## Decisions made (and why)
+- **Spoken alerts are rendered on the user's Mac at first use, not shipped** (Phase 4): Apple's system-voice licence doesn't allow redistributing their output, so `tools/make_sounds` makes only the 7 tones; `SpeechRenderer` writes "Person detected" / "Zone one" / "Zone two" into the container the first time a zone uses one (output-only `AVSpeechSynthesizer.write`, no permission). PRD §5.1 updated.
+- **Disarmed = detection keeps running, no sound** (Phase 4, Q11 default): the overlay, zone flashes and trigger log still work, so zones can be tuned while disarmed. Arm state is saved (first launch: disarmed). Re-arming ends any snooze; disarming stops playing sounds.
+- **Mute/snooze is in memory only** (15 min, 1 h, until re-armed); a relaunch un-mutes. Test Sound plays even when disarmed or muted (it's explicit).
+- **Loop mode uses the zone's gap too** and stops by itself after the safety limit (default 2 min, Settings → Sounds); a long sound is cut at the limit.
+- **One engine per device, started on demand and stopped after 30 s idle**: a running engine keeps the output device awake for nothing; the first start costs ≈ 50 ms, inside the < 1 s budget.
+- **Rerouting restarts the current play from the start** on the new device (no position carry-over): simpler, and an alarm sound is short.
+- **Menu-bar Stop = a status item that appears only while a sound plays** (`MenuBarExtra(isInserted:)`); the permanent menu-bar extra with armed state is Phase 6 (Q5).
+- **Imports ≤ 30 s / 50 MB** (decoded into memory and preloaded); the file name in the container is `<uuid>.<ext>`, so a settings file can never point outside the Sounds folder.
 - **ROI and second look use the main-stream frame** (Phase 3): the 640×360 sub-stream has no detail to gain from a crop; the 1080p main stream is decoded for the preview anyway, so the newest main frame (≤ 0.5 s apart) is cropped and the sub-stream only sets the cadence. Measured: with the street zone alone the crop turns a flickering 0.3–0.7 person behind the gate into two triggers.
 - **ROI headroom 35 % of the frame height above the zones**: zones are drawn on the ground; without headroom a person at the far edge of a zone would be cut off at the crop and fail the height/shape checks.
 - **Rejected boxes don't enter the tracker** (except Layer 7, which needs the track's stillness): a missed frame resets persistence, so a box that only passes now and then never fires. Persistence = consecutive frames, strictly.
@@ -170,6 +194,10 @@ Reference results (Core ML FP16 vs PyTorch FP32, same detections on all 3 images
 - Defaults used for unanswered questions: Q5 (menu bar), Q6 (output device), Q7 (credentials), Q8 (retention), Q11 (arming), Q12 (no Developer ID → ad-hoc signing). They matter in later phases.
 
 ## Known issues / tech debt
+- **No real USB/Bluetooth/AirPlay speaker tested yet**: device loss was tested with `tools/fake_speaker` (a public aggregate device) on this Mac. AirPlay outputs show as one CoreAudio "AirPlay" device; picking a specific AirPlay receiver happens in macOS's Sound settings, not in the app.
+- **Test Sound, Import… and the per-zone pickers were not clicked by Claude**: System Events sees no SwiftUI accessibility elements in the window, so only the keyboard shortcuts were driven. They call the same code paths the triggers and unit tests use; please click them once.
+- The app makes an Accessibility TCC preflight (`TCCAccessRequest for kTCCServiceAccessibility`, no prompt) on every launch since Phase 0; it comes from a system framework, not from NotifyMotion code. Watch for it in Phase 6's fresh-account test.
+- Snapshots (Phase 5) should be saved only for triggers whose decision is `play` (`SoundController.trigger` returns it).
 - **One ROI for both zones**: when the two zones are far apart (e.g. courtyard + street), their union covers ~ the whole frame and no crop happens, so far/occluded people get only 640×360 detail. Per-zone crops (one inference per zone) are in the backlog.
 - **People seen through the gate bars** score 0.3–0.7 frame to frame and may not trigger with the default 0.50 / 0.70 unless the ROI crop applies (see the Phase 3 replay table). The owner can lower the street zone's confidence (per-zone override); the per-frame minScore is global.
 - **No real IR sample yet**: `samples/night/` is a low-light *colour* frame (chroma 2.8 → day profile). The night detector was checked on a grayscale copy and unit tests; please add an IR snapshot to tune `night.minHeight`.
@@ -193,6 +221,8 @@ Reference results (Core ML FP16 vs PyTorch FP32, same detections on all 3 images
 - Xcode test runs log harmless `com.apple.linkd.autoShortcut` connection errors (App Intents, not used).
 
 ## Ideas / backlog (not in current scope)
+- Keep a running engine (silence) while armed for Bluetooth speakers that cut the first half-second after sleeping; measure first.
+- Per-zone "Test" from the Alarm menu; a volume preview while dragging the slider.
 - See Phase 7 in docs/PHASES.md.
 - Optional "remember username" (QUESTIONS.md Q7) — not done, default is nothing saved.
 - RTSP over UDP / multicast would need `network.server`; only if a camera can't do TCP (ask first).

@@ -40,6 +40,8 @@ Vendor/FFmpeg/build.sh           # only to rebuild the static LGPL FFmpeg.xcfram
 NOTIFYMOTION_DEBUG_RTSP_URL='rtsp://testuser:testpass@127.0.0.1:8554/Streaming/Channels/101' build/Build/Products/Debug/NotifyMotion.app/Contents/MacOS/NotifyMotion   # Debug only: skip the login sheet
 # Detection test clip (people + pigeons photo, slow pan) for the test server: add `<photo>` as 7th arg
 (cd tools/rtsp_test_server && swift make_stream.swift h264 1920 1080 25 10 work/people_main.264 ../../Tests/Fixtures/images/people_pigeons.jpg && swift make_stream.swift h264 640 360 25 10 work/people_sub.264 ../../Tests/Fixtures/images/people_pigeons.jpg && python3 server.py --main work/people_main.264 --sub work/people_sub.264)
+swift tools/make_sounds/make_sounds.swift Resources/Sounds   # only to regenerate the 7 built-in alert tones (deterministic)
+swift tools/fake_speaker/fake_speaker.swift add|remove        # public aggregate output "NM Test Speaker": test speaker unplug/replug without hardware
 tools/bench_model/run.sh Resources/Models/yolov9-s.mlpackage --fps 5   # Core ML latency + CPU ms per inference per compute unit
 # Replay the real detection chain (ROI, filters, tracker, zones, second look) over images/clips; per-layer reject counts
 tools/replay/run.sh --settings samples/replay-settings.json samples/pigeons samples/people   # zones file is git-ignored
