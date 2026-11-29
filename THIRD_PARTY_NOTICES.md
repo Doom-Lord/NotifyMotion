@@ -39,5 +39,8 @@ components below. This list is also shown in the app's **About** window.
 - `Tests/Fixtures/images/*.jpg`: downscaled copies of three **CC0** photos from Wikimedia Commons
   (authors PookieFugglestein, Eminence190, RobertKixmiller). Sources are in `Tests/Fixtures/images/SOURCES.md`.
 
+## Own work
+- `Resources/Sounds/*.caf` (7 built-in alert tones): own work, **CC0**, synthesised by `tools/make_sounds/make_sounds.swift` (pure math, reproducible).
+  Spoken alerts are not distributed: the app renders them on the user's Mac with the system voice at first use.
+
 ## Planned (added when they land)
-- Built-in alert sounds (own work, CC0, generated in-repo): Phase 4
