@@ -139,4 +139,14 @@ struct SettingsMigrationTests {
         s.cameraLive = false // camera drops later: step 1 is open again
         #expect(s.current == .camera)
     }
+
+    @Test func diagnosticsNeverContainAPassword() {
+        #expect(Diagnostics.redact("open rtsp://admin:s3cret@10.0.0.2:554/x and rtsp://u:***@h/y")
+                == "open rtsp://admin:***@10.0.0.2:554/x and rtsp://u:***@h/y")
+        var s = AppSettings()
+        s.rtsp.url = "rtsp://admin:s3cret@10.0.0.2:554/Streaming/Channels/101"
+        let report = Diagnostics.report(settings: s, since: 60)
+        #expect(report.contains("10.0.0.2") && !report.contains("s3cret") && !report.contains("admin"))
+        #expect(report.contains("== Log"))
+    }
 }

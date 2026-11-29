@@ -19,6 +19,7 @@ struct NotifyMotionApp: App {
             }
             AlarmCommands(sound: model.sound)
             LibraryCommands(library: model.library)
+            DiagnosticsCommands(camera: model.camera)
         }
 
         // Q5: always in the menu bar (armed state, Arm/Disarm, Stop); closing the window keeps the app running
