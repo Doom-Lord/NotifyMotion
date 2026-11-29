@@ -3,13 +3,13 @@
 > Claude updates this file at the end of every session. Newest entry on top.
 
 ## Current status
-- Phase: **1 — code complete, 2 acceptance checks pending on the real camera** (2026-11-29): network-pull recovery and wrong-password re-prompt against 192.168.31.65 (both verified on the local test server, not yet on the camera). Next after that: **Phase 2 — Person detection & overlay**
+- Phase: **1 — done** (2026-11-29). Next: **Phase 2 — Person detection & overlay**
 - GitHub repo: https://github.com/Doom-Lord/NotifyMotion (public, GPL-3.0-or-later)
 - Last working build: Phase 1 on `main`, CI green (47 tests locally; RTSP integration + C922 hardware tests skip in CI). Before: Phase 0 on `main`, Xcode 27.2 / macOS 27.2 (Mac mini M4), CI green on `macos-latest` (Xcode 26.6 / macOS 26.7: 7/7 tests, the runner has no ANE so the log shows devices=GPU,CPU)
 
 ## Phase log
 
-### Phase 1 — Video sources & live preview (2026-11-29) — code complete, 2 checks pending
+### Phase 1 — Video sources & live preview (2026-11-29)
 Done:
 - **FFmpeg 9.1**, minimal LGPL (`Vendor/FFmpeg/build.sh`, SHA-256 pinned, fails unless configure says LGPL): rtsp/rtp/sdp demuxers, tcp/udp/rtp protocols, h264/hevc parsers, nothing else. Packaged as one **static** universal `FFmpeg.xcframework` (7 MB in git; adds ~0.3 MB to the app after dead-stripping). Added to THIRD_PARTY_NOTICES.md + About (test checks both). Version logged at launch.
 - **Capture core** (`Sources/Capture/`): `Frame`, `VideoSource` (sink-based: sources publish into a `FrameHub`), `FrameHub` (latest-frame, observers + 1-frame `AsyncStream` = drop when busy, FPS meter), Annex-B → AVCC + VPS/SPS/PPS tracking, `RTSPCredentials` (memory-only, every description redacted), credential injection with percent-encoding, `user:***@` redaction, sub-stream URL guess, back-off 1/2/5/10/30 s.
@@ -24,9 +24,9 @@ Done:
 Acceptance check:
 - [x] **C922 50 Hz**: log `uvc: anti-flicker SET_CUR 50 Hz → GET_CUR 50 Hz (connect)` and `still 50 Hz (after stream start)`; owner confirmed no flicker under room lights, 60 Hz shows bands.
 - [x] **RTSP live within 3 s of login**: real camera (H.265 main, 192.168.31.65) `live after 0.30–0.36 s`; sub-stream 102 found (640×360 H.265) and running as detect stream.
-- [ ] **Pulling the network → "Reconnecting…" → recovers**: passes on the local test server (`stall`: reconnecting after 5 s, live again when data resumes; `down`: back-off 1 s, 2 s, then recovers). **Not yet seen on the real camera in the logs** — owner will redo it.
-- [ ] **Wrong password → re-prompt**: passes on the local test server (fails at once, no retries, sheet re-shown). **Not yet seen on the real camera in the logs** — owner will redo it.
-- [x] **No password in logs/settings**: settings.json has no credential fields; 0 log lines with an unredacted `user:pass@` (regex over 3 h of info+debug logs); test password 0 hits. The hidden-input grep for the real camera password (README command in the session) is still to be run by the owner.
+- [x] **Pulling the network → "Reconnecting…" → recovers**: real camera, cable pulled at ~10:36:41 → `No video for 5 s` (main + detect) → retries after 1 s, 2 s, 5 s, 10 s (`Operation timed out` while unplugged) → plugged back → `live after 0.94 s` (both streams) at attempt 5. Also on the local test server (`stall` and `down`).
+- [x] **Wrong password → re-prompt**: real camera, `DESCRIBE failed: 401` → `Wrong username or password` → no retry, login sheet re-shown; correct login → `live after 0.28 s`, sub-stream re-probed and running.
+- [x] **No password in logs/settings**: settings.json has no credential fields; 0 log lines with an unredacted `user:pass@` (regex over 3 h of info+debug logs); test password 0 hits over dozens of authenticated test-server sessions; re-checked after the real-camera tests (0 unredacted lines; settings.json is the only file in the container and contains no user/pass). Logs show the username (`admin:***@`), as CLAUDE.md allows.
 - Also seen: Local Network denied on the first connect → "Local Network access is off" screen; after allowing, Try Again connected.
 
 Numbers: app CPU ≈ 2.4 % (Debug, M4) with main 1280×720 + sub 640×360 at 25 fps decoding and the preview showing (test server).
