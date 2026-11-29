@@ -20,9 +20,8 @@ Done:
 - Tests: 192 (+20 with the fake hub up; the 7 integration tests skip without it): vectors computed independently in Python/openssl for hashes, digest, `lsk`/`ivb`, tag and AES; request encoding; clamping; response parsing; address parsing; settings defaults/sanitising/no password key; client ring/stop/wrong password/re-login/unknown sound/unreachable; `TapoController` connect → ring → stop → relaunch from the stored password → Remember off → Forget. All passed against the SHA-256 and the `--md5` fake hub.
 - Checked: Keychain save/update/read/delete from the sandboxed ad-hoc app (one-off test, removed): no prompt.
 
-Not checked (needs the owner):
-- **A real H200.** Everything ran against the fake hub only. If Connect fails, `log show --predicate 'subsystem == "com.doomlord.NotifyMotion" AND category == "hub"'` has the step and error code. Unknowns: whether the hub's TLS suites are among URLSession's (python-kasa adds legacy RSA suites; ATS doesn't apply to IP addresses), and whether the H200 accepts the email or only `admin`.
-- The Settings → Tapo Hub tab and the zone switch were built and compiled but not clicked by Claude (another NotifyMotion soak instance was running on the same settings container, so the app wasn't relaunched).
+- **Real H200 (owner, Debug app, 2026-11-29)**: Connect from Settings → Tapo Hub logged in as `admin` (the email isn't accepted as username), `H200, 19 siren sounds`; zone triggers rang it (`ring the Tapo hub (OutsideShop) for 10 s, volume 3`), Stop stopped it; no hub errors in the log. URLSession's default TLS works with the hub. The owner then turned "Ring the Tapo hub" off for both zones.
+- The soak run (pre-Tapo build) was stopped at the owner's request; the 24 h soak is to run on the final build with the hub set up. Build number 7 for the DMG with the hub.
 
 
 ### Phase 5 — Snapshot library (2026-11-29)
