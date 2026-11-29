@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          sw_vers
+          brew install xcodegen
+      - name: Generate project
+        run: xcodegen generate
+      - name: Build (Debug)
+        run: xcodebuild -project NotifyMotion.xcodeproj -scheme NotifyMotion -configuration Debug -derivedDataPath build build
+      - name: Test
+        run: xcodebuild -project NotifyMotion.xcodeproj -scheme NotifyMotion -derivedDataPath build test
+      - name: Build (Release) and check entitlements
+        run: |
+          xcodebuild -project NotifyMotion.xcodeproj -scheme NotifyMotion -configuration Release -derivedDataPath build build
+          codesign -d --entitlements - --xml build/Build/Products/Release/NotifyMotion.app > ent.xml
+          plutil -p ent.xml
+          # Exactly the entitlements in docs/PERMISSIONS_AND_PRIVACY.md, nothing else.
+          test "$(plutil -convert json -o - ent.xml | python3 -c 'import json,sys; print(",".join(sorted(json.load(sys.stdin))))')" = \
+            "com.apple.security.app-sandbox,com.apple.security.device.camera,com.apple.security.device.usb,com.apple.security.files.user-selected.read-only,com.apple.security.network.client"
