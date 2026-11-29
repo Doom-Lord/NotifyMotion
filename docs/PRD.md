@@ -8,7 +8,7 @@ speaker I choose, when a **person** (not a pigeon) walks into one of two areas I
 ### 2.1 IP camera (RTSP)
 - Default URL pre-filled: `rtsp://192.168.31.65:554/Streaming/Channels/101` (Hikvision-style main stream).
 - On every app launch, a sheet asks for **username + password** (password field is secure). Not saved anywhere (see QUESTIONS.md Q7 for an optional "remember username").
-- Credentials are injected into the URL in memory only. TCP transport by default (more reliable than UDP over Wi-Fi), UDP as an option.
+- Credentials are injected into the URL in memory only. TCP transport (more reliable than UDP over Wi-Fi). *(Phase 1: the UDP option was dropped — receiving RTP over UDP in the sandbox needs `network.server`, which we don't use.)*
 - Auto-reconnect with back-off (1 s, 2 s, 5 s, 10 s, max 30 s) and a clear "Reconnecting…" banner. After 3 auth failures, stop and re-show the login sheet.
 - **Sub-stream auto-probe**: after login, try `/Streaming/Channels/102` (5 s timeout). If it works, offer "Use sub-stream for detection" (default ON) — detection runs on 102, preview shows 101, boxes mapped between the two by normalised coords. Snapshots are taken from the main stream frame nearest in time. If 102 fails, use 101 for both. Manual "Detect stream URL" override in Settings.
 

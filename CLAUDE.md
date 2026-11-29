@@ -10,7 +10,7 @@ detections that fired a sound. No video recording. No cloud. No account.
 - Deployment target **macOS 15**, arm64 only. Dev/test machine: **Mac mini M4, macOS 27.2**. GitHub: `Doom-Lord/NotifyMotion` (the `doomlord` login belongs to someone else), bundle id `com.doomlord.NotifyMotion`.
 - `samples/` holds the owner's private camera snapshots for tuning — read them, never commit them (git-ignored).
 - Project generated with **XcodeGen** (`project.yml` is the source of truth; never hand-edit `.xcodeproj`, it is git-ignored and regenerated).
-- Video: AVFoundation (webcam), FFmpeg `libavformat` (RTSP demux only) + VideoToolbox (hardware decode).
+- Video: AVFoundation (webcam), FFmpeg `libavformat` (RTSP demux only, **statically linked** — ad-hoc builds can't load embedded dylibs under library validation) + VideoToolbox (hardware decode). RTSP over TCP only (UDP would need `network.server`).
 - ML: Core ML (`.mlpackage`, FP16) run via Core ML directly; post-processing (decode + NMS) in Swift with Accelerate.
 - Audio: AVAudioEngine/AVAudioPlayerNode with the output AudioUnit pointed at the chosen CoreAudio device.
 - Persistence: settings in a JSON file in Application Support (Codable); snapshot index in SwiftData (or SQLite) + JPEG files.
@@ -34,6 +34,10 @@ xcodebuild -project NotifyMotion.xcodeproj -scheme NotifyMotion -derivedDataPath
 open build/Build/Products/Debug/NotifyMotion.app   # or run from Xcode
 /usr/bin/log show --last 5m --predicate 'subsystem == "com.doomlord.NotifyMotion"'   # app logs (zsh has a `log` builtin, use the full path)
 tools/convert_model/convert.sh   # only to regenerate the Core ML model + test fixtures (needs python3.12)
+Vendor/FFmpeg/build.sh           # only to rebuild the static LGPL FFmpeg.xcframework (~1 min)
+# Local RTSP test server (H.264 + sub-stream, test login testuser/testpass); integration tests run while it is up:
+(cd tools/rtsp_test_server && mkdir -p work && swift make_stream.swift h264 1280 720 25 10 work/main.264 && swift make_stream.swift h264 640 360 25 10 work/sub.264 && python3 server.py --sub work/sub.264)
+NOTIFYMOTION_DEBUG_RTSP_URL='rtsp://testuser:testpass@127.0.0.1:8554/Streaming/Channels/101' build/Build/Products/Debug/NotifyMotion.app/Contents/MacOS/NotifyMotion   # Debug only: skip the login sheet
 ```
 Release builds (`-configuration Release`) get hardened runtime; ad-hoc Debug builds don't (Xcode default, needed so the test bundle can be injected).
 

@@ -6,7 +6,7 @@ a sound you choose, on the speaker you choose, when a **person** (not a pigeon) 
 into one of two zones you draw. It keeps still JPEG snapshots of the events that played a
 sound. It does no video recording, uses no cloud and needs no account.
 
-> **Status:** early development, Phase 0 (foundation). See [PROGRESS.md](PROGRESS.md).
+> **Status:** early development, Phase 1 (camera sources + live preview). See [PROGRESS.md](PROGRESS.md).
 
 ## Requirements
 - Apple silicon Mac, macOS 15 or later
@@ -21,6 +21,21 @@ open build/Build/Products/Debug/NotifyMotion.app
 ```
 The Core ML model is committed in `Resources/Models/`, so building needs no Python.
 To regenerate it, see [tools/convert_model/README.md](tools/convert_model/README.md).
+FFmpeg (minimal LGPL build, RTSP demux only) is committed as `Vendor/FFmpeg/FFmpeg.xcframework`;
+to rebuild it run `Vendor/FFmpeg/build.sh` (see [Vendor/FFmpeg/README.md](Vendor/FFmpeg/README.md)).
+
+## Cameras
+- **IP camera (RTSP):** at every launch NotifyMotion asks for the camera's username and password
+  (default URL `rtsp://192.168.31.65:554/Streaming/Channels/101`). The login stays in memory until you quit.
+  The stream runs over TCP. If the camera has a sub-stream (`…/102`), NotifyMotion finds it and
+  uses it for detection while the preview shows the main stream. The first connection makes macOS
+  ask for **Local Network** access; if you click "Don't Allow", turn NotifyMotion on later in
+  System Settings → Privacy & Security → Local Network.
+- **Webcam:** pick any camera in the side panel. macOS asks for **Camera** access the first time
+  (only then). For UVC webcams such as the Logitech C922, NotifyMotion sets anti-flicker to 50 Hz
+  (changeable: 50 / 60 Hz / Off) every time the camera connects and shows the value the camera reports.
+  The microphone is never used.
+- Testing without a camera: [tools/rtsp_test_server/](tools/rtsp_test_server/README.md).
 
 ## Privacy & permissions
 - Runs in the App Sandbox with Hardened Runtime and only the entitlements listed in
