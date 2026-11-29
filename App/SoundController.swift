@@ -25,7 +25,7 @@ final class SoundController {
     private(set) var snooze: Snooze = .off
     /// Result of the latest trigger per zone ("played", "disarmed", "muted"…).
     private(set) var lastDecision: [UUID: AlarmPolicy.Decision] = [:]
-    /// Shown in the side panel (import errors, playback failures).
+    /// Shown in Settings → Sounds (import errors, playback failures).
     var message: String?
     /// Spoken alerts being rendered.
     private(set) var rendering: Set<String> = []
@@ -253,7 +253,7 @@ final class SoundController {
                               devices: devices, systemDefault: systemDefault)
     }
 
-    /// Warning for the side panel and status bar when the global device is missing.
+    /// Warning for Settings → Sounds and the title-bar badge when the global device is missing.
     var globalFallback: Fallback? {
         guard let uid = settings.outputDeviceUID, !isConnected(uid) else { return nil }
         return Fallback(wanted: deviceName(uid), using: globalResolution.device?.name ?? "no output")

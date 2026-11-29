@@ -70,6 +70,7 @@ final class ZoneEditorModel {
 
 /// Zones (semi-transparent, named, flashing when they fire) and ignore masks over the preview,
 /// plus the interactive editor. Clicks pass through unless something is being edited.
+/// `interactive: false` (main window) only shows the saved shapes, never the editor.
 struct ZonesOverlay: NSViewRepresentable {
     let zones: [Zone]
     let masks: [IgnoreMask]
@@ -77,6 +78,7 @@ struct ZonesOverlay: NSViewRepresentable {
     let contentSize: CGSize
     let editorModel: ZoneEditorModel
     let detection: DetectionController
+    var interactive = true
 
     func makeNSView(context: Context) -> ZonesNSView {
         let view = ZonesNSView()
@@ -87,7 +89,8 @@ struct ZonesOverlay: NSViewRepresentable {
 
     func updateNSView(_ view: ZonesNSView, context: Context) {
         view.update(zones: zones, masks: masks, flashing: flashing, contentSize: contentSize,
-                    target: editorModel.target, editor: editorModel.editor)
+                    target: interactive ? editorModel.target : nil,
+                    editor: interactive ? editorModel.editor : PolygonEditor())
     }
 }
 

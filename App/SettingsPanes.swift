@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import SwiftUI
 
-// Settings pages and sections that used to live in the main window's side panel.
+// Settings pages and sections (Detection, Camera connection, webcam, latest snapshot).
 
 /// Settings → Detection: sensitivity preset, detect rate, debug overlay, live counts, model facts.
 struct DetectionSettingsView: View {
@@ -39,6 +39,7 @@ struct DetectionSettingsView: View {
 /// Settings → Camera (IP camera): what is connected and how detection is fed.
 struct IPCameraStatusSection: View {
     @Environment(CameraController.self) private var camera
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         Section("Connection") {
@@ -47,7 +48,10 @@ struct IPCameraStatusSection: View {
                 LabeledContent("Main stream", value: "\(camera.previewStats.width)×\(camera.previewStats.height)")
             }
             LabeledContent("Detect stream") { Text(detectText).foregroundStyle(.secondary) }
-            Button("Log In Again…") { camera.showLoginSheet() }
+            Button("Log In Again…") {
+                camera.showLoginSheet()
+                openWindow(id: WindowID.main)   // the login sheet is on the main window
+            }
         }
     }
 

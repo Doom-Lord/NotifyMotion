@@ -60,7 +60,7 @@ struct SnoozeMenu: View {
     }
 }
 
-/// Shared by the side panel and the Alarm menu.
+/// Shared by Settings → Sounds and the Alarm menu.
 struct SnoozeMenuItems: View {
     @Environment(SoundController.self) private var sound
 

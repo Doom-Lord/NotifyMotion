@@ -2,8 +2,8 @@
 import SwiftUI
 
 /// First-run guide (Phase 6): 1. camera source → 2. draw a zone → 3. pick sounds and arm.
-/// Not modal: it sits at the top of the side panel and drives the real controls (the zone editor
-/// needs the preview), ticking each step off as it becomes true. Skip or Done hides it for good;
+/// Not modal: it is the first Settings page while setup is unfinished (opened at launch) and drives
+/// the real controls, ticking each step off as it becomes true. Skip or Done hides it for good;
 /// Settings → General brings it back.
 struct OnboardingSteps: Equatable {
     var cameraLive: Bool
@@ -25,9 +25,18 @@ struct OnboardingSteps: Equatable {
     var allDone: Bool { current == nil }
 }
 
+/// Settings → Getting Started.
+struct GettingStartedView: View {
+    var body: some View {
+        Form { GettingStartedSection() }
+            .formStyle(.grouped)
+    }
+}
+
 struct GettingStartedSection: View {
     @Environment(AppModel.self) private var model
     @Environment(ZoneEditorModel.self) private var editor
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         let camera = model.camera
@@ -37,14 +46,20 @@ struct GettingStartedSection: View {
             step(.camera, steps, title: "Choose your camera",
                  detail: "An IP camera on your network (RTSP), or a USB webcam to try things out.") {
                 HStack {
-                    Button("IP Camera…") { camera.useIPCamera() }
+                    Button("IP Camera…") {
+                        camera.useIPCamera()
+                        if camera.showLogin { openWindow(id: WindowID.main) }   // the login sheet is on the main window
+                    }
                     Button("Webcam") { camera.useWebcam() }
                 }
             }
             step(.zones, steps, title: "Draw a zone",
-                 detail: "Click points on the ground where people walk, then click the first point (or press Return). A person counts when their feet are inside. Up to two zones.") {
-                Button("Draw Zone") { editor.begin(.zone(nil)) }
-                    .disabled(editor.isEditing)
+                 detail: "On the Zones page, click points on the ground where people walk, then click the first point (or press Return). A person counts when their feet are inside. Up to two zones.") {
+                Button("Draw Zone…") {
+                    model.settingsPane = .zones
+                    editor.begin(.zone(nil))
+                }
+                .disabled(editor.isEditing)
             }
             step(.sounds, steps, title: "Pick a sound and arm",
                  detail: "Each zone plays its own sound. Try it, then arm NotifyMotion. More options (volume, repeat, speaker) are in each zone's Sound row.") {

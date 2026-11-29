@@ -4,84 +4,56 @@ import SwiftUI
 
 // MARK: - Aspect lock
 
-/// How the main window may be resized.
-enum MainWindowLayout: Equatable {
-    /// Content locked to the video's shape (width × height of the stream): no black bars.
-    case video(CGSize)
-    /// The controls side panel is showing next to the picture: free resizing.
-    case sidePanel
-    /// Something sits below the picture (zone edit bar): free resizing.
-    case free
-
+enum MainWindowLayout {
     static let defaultRatio = CGSize(width: 16, height: 9)
-    /// Width added to the window when the side panel opens, so the picture keeps its size.
-    static let sidePanelWidth: CGFloat = 300
 }
 
-/// Invisible view that applies `MainWindowLayout` to its window (`contentAspectRatio`).
+/// Invisible view that keeps its window's content at the video's shape (`contentAspectRatio`).
 struct WindowAspectLock: NSViewRepresentable {
-    let layout: MainWindowLayout
+    let ratio: CGSize
 
     func makeNSView(context: Context) -> AspectLockView { AspectLockView() }
 
     func updateNSView(_ view: AspectLockView, context: Context) {
-        view.setLayout(layout)
+        view.setRatio(ratio)
     }
 }
 
 final class AspectLockView: NSView {
-    private var layout: MainWindowLayout?
-    private var applied: MainWindowLayout?
+    private var ratio: CGSize?
+    private var applied: CGSize?
 
-    func setLayout(_ new: MainWindowLayout) {
-        guard new != layout else { return }
-        layout = new
+    func setRatio(_ new: CGSize) {
+        guard new != ratio, new.width > 0, new.height > 0 else { return }
+        ratio = new
         // never resize the window in the middle of a SwiftUI update
         DispatchQueue.main.async { [weak self] in self?.apply() }
     }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        applied = nil
         DispatchQueue.main.async { [weak self] in self?.apply() }
     }
 
     private func apply() {
-        guard let window, let layout, layout != applied else { return }
-        let previous = applied
-        applied = layout
-        let fullScreen = window.styleMask.contains(.fullScreen)
-        switch layout {
-        case .video(let ratio):
-            // SwiftUI lays the content under the title bar; the aspect lock must cover the picture only.
-            if window.styleMask.contains(.fullSizeContentView) { window.styleMask.remove(.fullSizeContentView) }
-            window.contentAspectRatio = ratio
-            guard !fullScreen else { return }
-            // Closing the side panel: keep the height (the picture's size), drop the panel's width.
-            // First show or a new stream shape: keep the width.
-            fit(window, ratio: ratio, keepHeight: previous == .sidePanel)
-        case .sidePanel:
-            window.resizeIncrements = NSSize(width: 1, height: 1)   // clears the aspect ratio
-            if case .video = previous, !fullScreen {
-                var frame = window.frame
-                frame.size.width += MainWindowLayout.sidePanelWidth
-                window.setFrame(clamped(frame, on: window.screen), display: true, animate: true)
-            }
-        case .free:
-            window.resizeIncrements = NSSize(width: 1, height: 1)
-        }
+        guard let window, let ratio, ratio != applied else { return }
+        applied = ratio
+        // SwiftUI lays the content under the title bar; the aspect lock must cover the picture only.
+        if window.styleMask.contains(.fullSizeContentView) { window.styleMask.remove(.fullSizeContentView) }
+        window.contentAspectRatio = ratio
+        guard !window.styleMask.contains(.fullScreen) else { return }
+        fit(window, ratio: ratio)
     }
 
-    private func fit(_ window: NSWindow, ratio: CGSize, keepHeight: Bool) {
+    /// Keeps the width (and the title bar's position) and sets the height to match the shape.
+    private func fit(_ window: NSWindow, ratio: CGSize) {
         let content = window.contentRect(forFrameRect: window.frame)
         var size = content.size
-        if keepHeight {
-            size.width = (size.height * ratio.width / ratio.height).rounded()
-        } else {
-            size.height = (size.width * ratio.height / ratio.width).rounded()
-        }
+        size.height = (size.width * ratio.height / ratio.width).rounded()
         guard size != content.size else { return }
         var frame = window.frameRect(forContentRect: NSRect(origin: content.origin, size: size))
-        frame.origin.y = window.frame.maxY - frame.height   // keep the title bar where it is
+        frame.origin.y = window.frame.maxY - frame.height
         if let visible = window.screen?.visibleFrame, frame.height > visible.height || frame.width > visible.width {
             // too big for the screen: shrink both sides, keeping the shape
             let chrome = frame.height - size.height
@@ -90,17 +62,11 @@ final class AspectLockView: NSView {
             frame = window.frameRect(forContentRect: NSRect(origin: .zero, size: size))
             frame.origin = NSPoint(x: visible.minX, y: visible.maxY - frame.height)
         }
-        window.setFrame(clamped(frame, on: window.screen), display: true, animate: false)
-    }
-
-    private func clamped(_ frame: NSRect, on screen: NSScreen?) -> NSRect {
-        guard let visible = screen?.visibleFrame else { return frame }
-        var f = frame
-        f.size.width = min(f.width, visible.width)
-        f.size.height = min(f.height, visible.height)
-        f.origin.x = min(max(f.minX, visible.minX), visible.maxX - f.width)
-        f.origin.y = min(max(f.minY, visible.minY), visible.maxY - f.height)
-        return f
+        if let visible = window.screen?.visibleFrame {
+            frame.origin.x = min(max(frame.minX, visible.minX), visible.maxX - frame.width)
+            frame.origin.y = min(max(frame.minY, visible.minY), visible.maxY - frame.height)
+        }
+        window.setFrame(frame, display: true, animate: false)
     }
 }
 
@@ -126,22 +92,14 @@ func mainWindowTitle(camera: CameraController, detection: DetectionController) -
     }
 }
 
-/// Small status badges on the right of the title bar, plus the details popover and the panel toggle.
+/// Small status badges on the right of the title bar, the details popover and Settings.
 struct MainToolbar: ToolbarContent {
-    @Binding var showSidePanel: Bool
-    let sidePanelForced: Bool
-
     var body: some ToolbarContent {
         ToolbarItemGroup(placement: .primaryAction) {
             StatusBadges()
             StatusDetailsButton()
-            Button {
-                showSidePanel.toggle()
-            } label: {
-                Label(showSidePanel ? "Hide Controls" : "Show Controls", systemImage: "sidebar.right")
-            }
-            .help(sidePanelForced ? "Shown until setup is finished" : "Show or hide the controls panel (⌃⌘S)")
-            .disabled(sidePanelForced)
+            SettingsLink { Label("Settings", systemImage: "gearshape") }
+                .help("Camera, zones, sounds and detection (⌘,)")
         }
     }
 }
@@ -263,26 +221,6 @@ private struct StatusDetails: View {
         case .notLoaded, .loading: "loading…"
         case .loaded(let info): "\(info.name) \(info.inputWidth)×\(info.inputHeight)"
         case .failed(let message): "failed: \(message)"
-        }
-    }
-}
-
-// MARK: - View → Show Controls
-
-extension FocusedValues {
-    @Entry var sidePanelVisible: Binding<Bool>?
-}
-
-struct MainViewCommands: Commands {
-    @FocusedValue(\.sidePanelVisible) private var sidePanel
-
-    var body: some Commands {
-        CommandGroup(after: .sidebar) {
-            Button(sidePanel?.wrappedValue == true ? "Hide Controls" : "Show Controls") {
-                sidePanel?.wrappedValue.toggle()
-            }
-            .keyboardShortcut("s", modifiers: [.command, .control])
-            .disabled(sidePanel == nil)
         }
     }
 }

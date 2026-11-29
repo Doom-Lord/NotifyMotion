@@ -4,14 +4,17 @@ import SwiftUI
 
 /// Settings → one page per category in a sidebar (System Settings / SecuritySpy style).
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, camera, detection, sounds, tapo, snapshots, advanced
+    case gettingStarted, general, camera, zones, masks, detection, sounds, tapo, snapshots, advanced
 
     var id: Self { self }
 
     var title: String {
         switch self {
+        case .gettingStarted: "Getting Started"
         case .general: "General"
         case .camera: "Camera"
+        case .zones: "Zones"
+        case .masks: "Ignore Masks"
         case .detection: "Detection"
         case .sounds: "Sounds"
         case .tapo: "Tapo Hub"
@@ -22,8 +25,11 @@ enum SettingsPane: String, CaseIterable, Identifiable {
 
     var icon: String {
         switch self {
+        case .gettingStarted: "sparkles"
         case .general: "gearshape"
         case .camera: "video"
+        case .zones: "pentagon"
+        case .masks: "eye.slash"
         case .detection: "person.fill.viewfinder"
         case .sounds: "speaker.wave.2"
         case .tapo: "light.beacon.max"
@@ -39,7 +45,7 @@ struct SettingsView: View {
     var body: some View {
         @Bindable var model = model
         NavigationSplitView {
-            List(SettingsPane.allCases, selection: Binding(get: { model.settingsPane }, set: { if let p = $0 { model.settingsPane = p } })) { pane in
+            List(panes, selection: Binding(get: { model.settingsPane }, set: { if let p = $0 { model.settingsPane = p } })) { pane in
                 Label(pane.title, systemImage: pane.icon).tag(pane)
             }
             .navigationSplitViewColumnWidth(min: 170, ideal: 180, max: 220)
@@ -49,17 +55,28 @@ struct SettingsView: View {
                 .navigationTitle(model.settingsPane.title)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(minWidth: 760, idealWidth: 820, minHeight: 520, idealHeight: 620)
+        .frame(minWidth: 760, idealWidth: 840, minHeight: 600, idealHeight: 720)
+        .onChange(of: model.camera.settings.onboardingCompleted) { _, done in
+            if done, model.settingsPane == .gettingStarted { model.settingsPane = .general }
+        }
         .environment(model.camera)
         .environment(model.detection)
         .environment(model.sound)
         .environment(model.zoneEditor)
     }
 
+    /// The guide only shows while setup is unfinished.
+    private var panes: [SettingsPane] {
+        model.camera.settings.onboardingCompleted ? SettingsPane.allCases.filter { $0 != .gettingStarted } : SettingsPane.allCases
+    }
+
     @ViewBuilder private func page(_ pane: SettingsPane) -> some View {
         switch pane {
+        case .gettingStarted: GettingStartedView()
         case .general: GeneralSettingsView()
         case .camera: CameraSettingsView()
+        case .zones: ZonesSettingsView()
+        case .masks: MasksSettingsView()
         case .detection: DetectionSettingsView()
         case .sounds: SoundSettingsView()
         case .tapo: TapoSettingsView()
@@ -71,6 +88,7 @@ struct SettingsView: View {
 
 private struct CameraSettingsView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
     @State private var mainURL = ""
     @State private var detectURL = ""
     @State private var error: String?
@@ -82,7 +100,14 @@ private struct CameraSettingsView: View {
             Section {
                 Picker("Source", selection: Binding(
                     get: { camera.settings.source },
-                    set: { $0 == .rtsp ? camera.useIPCamera() : camera.useWebcam() }
+                    set: { source in
+                        if source == .rtsp {
+                            camera.useIPCamera()
+                            if camera.showLogin { openWindow(id: WindowID.main) }   // the login sheet is on the main window
+                        } else {
+                            camera.useWebcam()
+                        }
+                    }
                 )) {
                     Text("IP camera").tag(AppSettings.SourceKind.rtsp)
                     Text("Webcam").tag(AppSettings.SourceKind.webcam)
@@ -179,10 +204,11 @@ private struct GeneralSettingsView: View {
             Section {
                 Button("Show the Getting Started Guide Again") {
                     model.camera.updateSettings { $0.onboardingCompleted = false }
+                    model.settingsPane = .gettingStarted
                 }
                 .disabled(!model.camera.settings.onboardingCompleted)
             } footer: {
-                Text("The guide at the top of the main window's side panel: camera, zones, sounds.")
+                Text("Settings → Getting Started: camera, zones, sounds.")
                     .foregroundStyle(.secondary)
             }
             Section {

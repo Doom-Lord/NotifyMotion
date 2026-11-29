@@ -10,7 +10,7 @@ struct OverlayFrame: Sendable {
 }
 
 /// Main-actor face of the detection pipeline: latest detections for the overlay, applied at most
-/// 10 times a second (CLAUDE.md rule 6); stats for the status bar once a second; the side panel's
+/// 10 times a second (CLAUDE.md rule 6); stats for the status bar once a second; the Settings pages'
 /// counts only when they change. (Profiling showed that letting every result invalidate SwiftUI
 /// views made AppKit re-layout the window: more CPU than the inference itself.)
 /// Trigger events are handled at once (never throttled). Zone, mask and filter changes go through
