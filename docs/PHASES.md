@@ -45,7 +45,7 @@ Each phase must leave the app in a runnable state.
 6. `tools/replay` CLI/test harness over a folder of images — run it on the user's real snapshots in `samples/` (git-ignored; never commit them) and tune defaults from the results; record the per-layer reject counts in PROGRESS.md.
 7. **Night/IR profile**: detect grayscale IR frames (low chroma variance, with hysteresis so it doesn't flap at dusk), switch to separate threshold/minHeight/persistence settings (defaults: threshold +0.05, persistence +1 frame). Show "Night mode" in the status bar. Tune on `samples/night/`.
 
-**Acceptance:** walking into zone 1 fires zone-1 events only, both zones independent; a pigeon test set (user-provided or synthetic) produces 0 triggers; all filter defaults visible in Settings → Advanced.
+**Acceptance:** walking into zone 1 fires zone-1 events only, both zones independent; a pigeon test set (user-provided or synthetic) produces 0 triggers; all filter defaults visible in Settings → Advanced (v1.1: behind a Sensitivity preset + "Show all settings").
 
 ## Phase 4 — Sounds & output devices
 1. `AudioDeviceList` with live add/remove; output picker (global + optional per zone).

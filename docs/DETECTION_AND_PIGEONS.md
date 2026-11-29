@@ -18,16 +18,16 @@ tracked — they are useful as **negative evidence** (layer 5) and for the debug
 ## Layer 2 — Size & shape (per zone, normalised to frame)
 - `minArea` (default 0.4 % of frame) and `maxArea` (default 60 %).
 - `minHeight` (default 6 % of frame height).
-- `aspectRatio = h / w`, default allowed range **0.9 – 4.5**. Standing/walking people are tall; pigeons are wide-or-square. Range is wide enough for a crouching person; user can tighten.
+- `aspectRatio = h / w`, default allowed range **0.5 – 4.5** (v1.0: 0.9; see the presets below). Standing/walking people are tall; pigeons are wide-or-square. Range is wide enough for a crouching person; user can tighten.
 - **Calibrate size** button (Phase 3): user stands in the zone (or picks a past snapshot), app records their box height → suggests `minHeight = 0.5 × that`.
 
 ## Layer 3 — Confidence: per-frame AND per-track (Frigate's approach)
 - `minScore` (default 0.50): detections below are dropped before tracking.
-- `threshold` (default 0.70): a track only becomes a "confirmed person" when the **median score over its last 5 detections** ≥ threshold. One lucky high-scoring frame isn't enough; one unlucky low frame doesn't kill a real person.
+- `threshold` (Balanced 0.50 = no separate gate, Strict 0.70): a track only becomes a "confirmed person" when the **median score over its last 5 detections** ≥ threshold. One lucky high-scoring frame isn't enough; one unlucky low frame doesn't kill a real person.
 
 ## Layer 4 — Persistence (time-in-zone)
 - IoU tracker (greedy matching, IoU ≥ 0.3, track dies after 1.5 s unseen).
-- A zone triggers only when a **confirmed** person track has its feet point inside the zone for **≥ N consecutive detect frames** (default 3 at 5 fps ≈ 0.6 s) — Frigate calls this "inertia". Pigeons flapping through, or single-frame glitches, never make it.
+- A zone triggers only when a **confirmed** person track has its feet point inside the zone for **≥ N consecutive detect frames** (Balanced 1 with the second look as the confirmation; Strict 3 at 5 fps ≈ 0.6 s) — Frigate calls this "inertia". With Strict, pigeons flapping through or single-frame glitches never make it; with Balanced/High the score gate and the second look do that job (no pigeon scored above 0.47 as a person on the owner's clips).
 - Optional `minDwell` seconds (default 0) for "loitering" style zones.
 
 ## Layer 5 — Bird-overlap veto
@@ -51,19 +51,25 @@ Per zone (default 30 s) after a sound plays. Re-arms only after the zone has bee
 Hikvision IR at night produces grayscale, noisier images; insects and moths near the IR LEDs look like birds/flecks. **Night profile (Phase 3, required)**: separate `threshold` (+0.05), `minHeight` and persistence (+1 frame) that apply when the frame is near-grayscale (auto-detected via chroma variance with hysteresis). Pigeons roost at night, so the main night risk is insects/spider webs near the lens — persistence + second-look handle those.
 - Implemented (Phase 3): once a second the detect frame's CbCr plane is sampled (~2,000 points, top 10 % skipped for the clock overlay) → RMS distance from neutral chroma. Night when it stays **< 1.5 for 10 s**, day again when it stays **> 2.5 for 10 s**; the first reading decides at once. The owner's colour samples measure 2.8–6.0 (the dawn "night" sample is low-light *colour*, 2.8), a grayscale copy 0.0. Mode: Automatic / Never / Always (Settings → Advanced).
 
-## Defaults summary (table goes in Settings → Advanced)
-| Setting | Default |
-|---|---|
-| Detect FPS | 5 |
-| Model input | 640, ROI crop around zones |
-| minScore / threshold | 0.50 / 0.70 (median of last 5) |
-| Persistence frames | 3 |
-| minArea / maxArea | 0.4 % / 60 % |
-| minHeight | 6 % |
-| Aspect ratio h/w | 0.9 – 4.5 |
-| Bird veto | IoU ≥ 0.4, bird ≥ 0.4 |
-| Second-look | on, person ≥ 0.6 |
-| Cooldown / re-arm | 30 s / 5 s |
+## Defaults summary (Settings → Advanced)
+**v1.1: Sensitivity presets.** Settings → Advanced shows High / Balanced / Strict; every knob below is behind
+"Show all settings" (changing one shows "Custom"). Balanced is the default. Why: on the owner's clips YOLOv9 never
+scored a pigeon above 0.47, so the score gate alone stops them, while the stricter layers cost real people
+(the man behind the gate, flickering 0.27–0.73, never fired) and time (3 frames ≈ 0.4–0.6 s, longer when a frame flickers).
+A preset sets only the knobs in this table; zones, masks, bird veto, cooldown, ROI and learned boxes stay.
+v1.0 files whose knobs still match the old defaults (= Strict) move to Balanced on first launch; hand-tuned ones stay.
+
+| Knob | High | **Balanced (default)** | Strict (= v1.0 defaults) |
+|---|---|---|---|
+| minScore / threshold (median of last 5) | 0.35 / 0.35 | **0.50 / 0.50** | 0.50 / 0.70 |
+| Persistence frames | 1 | **1** (first frame + second look) | 3 |
+| minHeight (day / night) | 3 % | **6 %** | 6 % |
+| Aspect ratio h/w min | 0.4 | **0.5** (crouching / bending people) | 0.9 |
+| Second look | on, ≥ 0.5 | **on, ≥ 0.6** | on, ≥ 0.6 |
+| Night: threshold / extra frames | +0.05 / +0 | **+0.05 / +0** | +0.05 / +1 |
+
+Not in the presets (same for all): detect 5 fps · model 640, ROI crop around zones · minArea / maxArea 0.4 % / 60 % ·
+max aspect 4.5 · bird veto IoU ≥ 0.4, bird ≥ 0.4 · cooldown / re-arm 30 s / 5 s.
 
 ## Test plan for pigeons (Phase 3)
 1. Unit tests per layer with synthetic detections.

@@ -11,7 +11,7 @@ No video recording. No cloud. No account. No telemetry. It works with the intern
 
 - **Person detection on the Neural Engine**: YOLOv9-s, 5 checks per second, around 12–16 % of one CPU core.
 - **Two zones** drawn on the picture; a person counts when their feet are inside. Up to four ignore masks.
-- **Pigeon defence**: size, shape, score, persistence, bird veto, a second look at full resolution,
+- **Pigeon defence** with one Sensitivity setting (High / Balanced / Strict): score, size, bird veto, a second look at full resolution,
   and "Not a person" to teach it about a statue or a coat on a hook ([how it works](docs/DETECTION_AND_PIGEONS.md)).
 - **Per-zone sound**: 7 built-in tones, 3 spoken alerts, or your own file; play once, repeat, or loop
   until Stop; on any output (Mac speakers, USB, HDMI, AirPlay), with fallback when a speaker disappears.
@@ -80,8 +80,10 @@ Me → Tapo Lab → **Third-Party Compatibility**. The older H100 hub isn't supp
 - **Snapshot Library** (⌘L): every event that played a sound, grouped by day, filter by zone and
   date. Select one and press **⇧⌘N** ("Not a person") to stop a still object from triggering again.
   Export… copies the pictures to a folder you pick.
-- **Settings → Advanced** lists every detection filter with its default; **Debug overlay** in the
-  side panel shows why each box was or wasn't counted.
+- **Settings → Advanced**: one **Sensitivity** setting. **Balanced** (default) sounds on the first frame a
+  person is in a zone, after a second look at full resolution. **High** also catches far or partly hidden
+  people. **Strict** waits for 3 confident frames (the v1.0 behaviour). **Show all settings** lists every
+  detection filter; **Debug overlay** in the side panel shows why each box was or wasn't counted.
 
 ![Snapshot library](docs/images/library.jpg)
 

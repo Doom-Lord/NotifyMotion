@@ -4,10 +4,20 @@
 
 ## Current status
 - Phase: **6 — Hardening & v1.0 release: code done, release pending** (2026-11-29). Left: rebuild the DMG from `main` (it now includes the Tapo hub and the Keychain login), the owner's fresh-account test (docs/FRESH_INSTALL_TEST.md), then GitHub Release v1.0.0. Next after that: **Phase 7**.
+- Since v1.0 code: **Sensitivity presets** (Balanced default: first frame in a zone + second look, no 70 % median gate). Built; **tests not run yet** (run them before the next push), not yet checked by eye in the app.
 - GitHub repo: https://github.com/Doom-Lord/NotifyMotion (public, GPL-3.0-or-later)
 - Last working build: `main` (196 tests locally, Release build OK: `adhoc,runtime`, exactly the five entitlements, no debug hooks, only system dylibs). Phase 5: 162 tests. Phase 4: 146 tests. Phase 3: 117 tests. Phase 2: 70 tests; RTSP integration + C922 hardware tests skip in CI). Phase 1: CI green. Phase 0: Xcode 27.2 / macOS 27.2 (Mac mini M4), CI on `macos-latest` (Xcode 26.6 / macOS 26.7, no ANE on the runner so it logs devices=GPU,CPU)
 
 ## Phase log
+
+### Simpler detection: Sensitivity presets (2026-11-29, owner request)
+- Owner: the chain had too many layers, YOLOv9 should beat SecuritySpy on its own, and pigeons don't justify the wait. Replay on the owner's clips agreed: no pigeon scored above 0.47 as a person (L3 alone stops them, "two layers to spare"), while the stricter layers cost real people (man behind the gate never fired with both zones) and time.
+- `FilterSettings.Sensitivity` High / Balanced / Strict (`applying(_:)`, `sensitivity` = matching preset or nil = Custom). New defaults = **Balanced**: threshold 0.50 (= minScore, no separate median gate), **persistence 1** (the second look on the full-resolution crop is the confirmation, so a person fires on their first frame in the zone + ~10 ms), min aspect 0.5, no extra night frame. Strict = the v1.0 defaults exactly. No engine change.
+- Schema 3: a v1.0 file whose preset knobs match the old defaults moves to Balanced; a hand-tuned (Custom) one is left alone; other filter fields (cooldown, ROI…) are kept either way. Zone overrides are kept (e.g. a zone confidence override still applies).
+- Settings → Advanced: segmented Sensitivity picker + one-line summary; the per-layer sections are behind **Show all settings**. Persistence help texts no longer assume 3 frames. README, DETECTION_AND_PIGEONS.md (preset table), PHASES.md updated.
+- Tests: frame-counting tests use `FilterSettings.strict` (their old defaults); new migration + preset tests. **Not run** (owner asked not to run tests this session); app build only. `tools/replay` target fixed (it no longer compiled since AppSettings needs `RetentionPolicy` / `TapoProtocol` / `TapoHubClient`).
+- Launched the Debug build against the real camera (2 zones, 5 fps, armed): starts cleanly. On disk settings.json is still schema 2 / Strict values until the next save; the Balanced switch in the Advanced picker is not yet checked by eye. The owner's zones keep their own confidence overrides (45 % and 55 %), which win over the preset.
+- Not done: replay comparison of the presets on `samples/` (stopped by the owner), live check in the app, detect fps stays 5 (10 fps would save at most one 0.2 s frame now that Balanced fires on the first frame).
 
 ### Phase 6 — Hardening & v1.0 release (2026-11-29, release pending)
 Done:
@@ -299,6 +309,7 @@ Reference results (Core ML FP16 vs PyTorch FP32, same detections on all 3 images
 - Xcode test runs log harmless `com.apple.linkd.autoShortcut` connection errors (App Intents, not used).
 
 ## Ideas / backlog (not in current scope)
+- Replay the three Sensitivity presets on more owner clips, especially moments where SecuritySpy fired and NotifyMotion didn't (or later).
 - Tapo H100 hub (KLAP transport over HTTP, python-kasa `klaptransport.py`).
 - Tapo hub: ring only while armed at night / per-zone siren sound / ring a Tapo camera's own siren (same smartcam protocol).
 - Event clips (pre-roll ring of compressed main-stream packets, passthrough MP4) — discussed 2026-11-29, not now; would relax hard rule 5.
