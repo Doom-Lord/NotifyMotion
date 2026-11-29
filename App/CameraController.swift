@@ -116,6 +116,9 @@ final class CameraController {
                 if await loadRememberedLogin() { startRTSP() } else { showLogin = true }
             }
         case .rtsp: showLogin = true // login not remembered: ask every launch
+        case .webcam where Bundle.isUnitTestHost:
+            // tests must not run the owner's real webcam (its capture would also skew SteadyStateTests)
+            Log.capture.notice("unit-test host: webcam not started")
         case .webcam: startWebcam()
         }
     }

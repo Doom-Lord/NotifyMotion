@@ -1,57 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import AppKit
 import SwiftUI
 
-// Settings → Zones and Settings → Ignore Masks: a live picture, then the shapes: one tab per zone
-// (Zones), one row per mask (Ignore Masks). Add / Edit Shape bring the main window forward to draw
-// on its big picture; the picture here follows the same edit and takes clicks too.
+// Settings → Zones and Settings → Ignore Masks: the shapes without a picture of their own (one tab
+// per zone, one row per mask). Add / Edit Shape bring the main window forward to draw on its big
+// picture; while one of these pages is on screen the main window emphasises its shapes.
 
-/// Zones + masks over a picture, with the zone editor (it draws and takes clicks here while editing).
-struct ZonesLayer: View {
-    @Environment(CameraController.self) private var camera
-    @Environment(DetectionController.self) private var detection
-    @Environment(ZoneEditorModel.self) private var editor
-    /// Zones page: emphasise the selected zone and let a click on a zone select it.
-    var highlightSelected = false
-
-    var body: some View {
-        let size = CGSize(width: camera.previewStats.width, height: camera.previewStats.height)
-        ZonesOverlay(zones: detection.zones, masks: detection.masks, flashing: detection.flashing,
-                     contentSize: camera.state.isLive ? size : .zero, editorModel: editor, detection: detection,
-                     highlighted: highlightSelected ? editor.selectedZone(in: detection.zones)?.id : nil)
-    }
-}
-
-/// The live picture with the shape editor and, below it, the edit bar (never over the picture:
-/// the shape being drawn must stay visible).
-struct ShapeEditorPicture: View {
-    @Environment(CameraController.self) private var camera
-    var highlightSelected = false
-
-    var body: some View {
-        VStack(spacing: 0) {
-            ZStack {
-                Color.black
-                PreviewView(hub: camera.previewHub)
-                ZonesLayer(highlightSelected: highlightSelected)
-                if !camera.state.isLive {
-                    Text(camera.state == .idle ? "No camera. Choose one in Settings → Camera." : "Waiting for the camera…")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .aspectRatio(ratio, contentMode: .fit)
-            ZoneEditBar()
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 6))
-    }
-
-    private var ratio: CGSize {
-        let s = camera.previewStats
-        return s.width > 0 && s.height > 0 ? CGSize(width: s.width, height: s.height) : MainWindowLayout.defaultRatio
-    }
-}
-
-/// Picture + (Zones: one tab per zone) + "Add …", at the top of the Zones and Masks pages.
+/// Tabs (Zones) + "Add …" at the top of the Zones and Masks pages, or the edit in progress.
 private struct EditorHeader: View {
     @Environment(CameraController.self) private var camera
     @Environment(DetectionController.self) private var detection
@@ -61,10 +16,20 @@ private struct EditorHeader: View {
     let canAdd: Bool
 
     var body: some View {
-        VStack(spacing: 8) {
-            ShapeEditorPicture(highlightSelected: !masks)
-                .frame(maxHeight: 300)
-            HStack {
+        HStack {
+            if editor.isEditing {
+                Image(systemName: "pencil.and.outline").foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("\(editor.title(detection)) on the main window").font(.callout.weight(.semibold))
+                    Text(editor.message ?? "Return finishes, Esc cancels.")
+                        .font(.caption)
+                        .foregroundStyle(editor.message == nil ? Color.secondary : Color.orange)
+                }
+                Spacer()
+                Button("Show") { openWindow(id: WindowID.main) }
+                    .help("Bring the main window forward")
+                ZoneEditButtons()
+            } else {
                 if !masks, !detection.zones.isEmpty {
                     Picker("Zone", selection: Binding(get: { editor.selectedZone(in: detection.zones)?.id },
                                                       set: { editor.selectedZoneID = $0 })) {
@@ -75,12 +40,9 @@ private struct EditorHeader: View {
                     .pickerStyle(.segmented)
                     .labelsHidden()
                     .fixedSize()
-                    .disabled(editor.isEditing)
-                    .help("Pick the zone to set up, or click it on the picture")
-                } else if !editor.isEditing {
-                    Text(masks ? "Pick Add or Edit, then click around the ledge or perch on the picture."
-                               : "Pick Add or Edit Shape, then click points on the ground on the picture.")
-                        .font(.callout).foregroundStyle(.secondary)
+                    .help("Pick the zone to set up, or click it on the main window's picture")
+                } else {
+                    Text(placeholder).font(.callout).foregroundStyle(.secondary)
                 }
                 Spacer()
                 if canAdd {
@@ -88,12 +50,70 @@ private struct EditorHeader: View {
                         editor.begin(masks ? .mask(nil) : .zone(nil))
                         openWindow(id: WindowID.main)
                     }
-                    .disabled(editor.isEditing || !camera.state.isLive)
+                    .disabled(!camera.state.isLive)
                     .help(camera.state.isLive ? "Draw a new shape on the main window's picture" : "Connect to the camera first")
                 }
             }
         }
+        .controlSize(editor.isEditing ? .small : .regular)
+        .frame(minHeight: 28)
         .padding([.horizontal, .top], 20)
+        .background(ShapesPageMarker(page: masks ? .masks : .zones, editor: editor))
+    }
+
+    private var placeholder: String {
+        if !camera.state.isLive {
+            return camera.state == .idle ? "No camera. Choose one in Settings → Camera." : "Waiting for the camera…"
+        }
+        return masks ? "Add a mask, then click around the ledge or perch on the main window."
+                     : "Add a zone, then click points on the ground on the main window."
+    }
+}
+
+/// Tells the main window which shapes page Settings shows, while the Settings window is on screen
+/// (occlusion + close, since the Settings window may keep its views when it closes).
+private struct ShapesPageMarker: NSViewRepresentable {
+    let page: ZoneEditorModel.ShapesPage
+    let editor: ZoneEditorModel
+
+    func makeNSView(context: Context) -> VisibilityView {
+        let view = VisibilityView()
+        view.onChange = { [weak editor] visible in
+            guard let editor else { return }
+            if visible { editor.settingsPage = page } else if editor.settingsPage == page { editor.settingsPage = nil }
+        }
+        return view
+    }
+
+    func updateNSView(_ view: VisibilityView, context: Context) {}
+
+    static func dismantleNSView(_ view: VisibilityView, coordinator: ()) {
+        view.onChange?(false)
+    }
+}
+
+/// Reports whether its window is on screen.
+final class VisibilityView: NSView {
+    var onChange: ((Bool) -> Void)?
+    private var observers: [NSObjectProtocol] = []
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
+        guard let window else { onChange?(false); return }
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.report() }
+        })
+        observers.append(center.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.onChange?(false) }
+        })
+        report()
+    }
+
+    private func report() {
+        onChange?(window?.occlusionState.contains(.visible) ?? false)
     }
 }
 

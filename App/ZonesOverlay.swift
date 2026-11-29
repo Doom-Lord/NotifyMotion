@@ -26,6 +26,10 @@ final class ZoneEditorModel {
     /// The zone whose tab is open in Settings → Zones (nil or stale = the first zone).
     var selectedZoneID: UUID?
 
+    enum ShapesPage { case zones, masks }
+    /// The Settings page on screen whose shapes the main window emphasises (nil = none).
+    var settingsPage: ShapesPage?
+
     var isEditing: Bool { target != nil }
 
     func selectedZone(in zones: [Zone]) -> Zone? {
@@ -88,6 +92,8 @@ struct ZonesOverlay: NSViewRepresentable {
     let detection: DetectionController
     /// Zones page: this zone is drawn bold, the others faded, and clicking a zone selects it.
     var highlighted: UUID?
+    /// Ignore Masks page: masks drawn stronger, zones faded.
+    var emphasizeMasks = false
 
     func makeNSView(context: Context) -> ZonesNSView {
         let view = ZonesNSView()
@@ -98,7 +104,8 @@ struct ZonesOverlay: NSViewRepresentable {
 
     func updateNSView(_ view: ZonesNSView, context: Context) {
         view.update(zones: zones, masks: masks, flashing: flashing, contentSize: contentSize,
-                    target: editorModel.target, editor: editorModel.editor, highlighted: highlighted)
+                    target: editorModel.target, editor: editorModel.editor, highlighted: highlighted,
+                    emphasizeMasks: emphasizeMasks)
     }
 }
 
@@ -112,6 +119,7 @@ final class ZonesNSView: NSView {
     private var target: ZoneEditorModel.Target?
     private var editor = PolygonEditor()
     private var highlighted: UUID?
+    private var emphasizeMasks = false
     private var flashTimer: Timer?
     private var flashOn = false
     private var trackingArea: NSTrackingArea?
@@ -120,11 +128,13 @@ final class ZonesNSView: NSView {
     override var acceptsFirstResponder: Bool { target != nil }
 
     func update(zones: [Zone], masks: [IgnoreMask], flashing: Set<UUID>, contentSize: CGSize,
-                target: ZoneEditorModel.Target?, editor: PolygonEditor, highlighted: UUID?) {
+                target: ZoneEditorModel.Target?, editor: PolygonEditor, highlighted: UUID?, emphasizeMasks: Bool) {
         let startedEditing = target != nil && self.target == nil
         guard zones != self.zones || masks != self.masks || flashing != self.flashing || contentSize != self.contentSize
-                || target != self.target || editor != self.editor || highlighted != self.highlighted else { return }
+                || target != self.target || editor != self.editor || highlighted != self.highlighted
+                || emphasizeMasks != self.emphasizeMasks else { return }
         self.highlighted = highlighted
+        self.emphasizeMasks = emphasizeMasks
         self.zones = zones
         self.masks = masks
         self.contentSize = contentSize
@@ -238,14 +248,14 @@ final class ZonesNSView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         guard contentSize.width > 0 else { return }
         for m in masks where target != .mask(m.id) {
-            drawShape(m.points, color: .systemGray, fillAlpha: m.enabled ? 0.30 : 0.10, dashed: true,
-                      label: m.enabled ? "\(m.name) · ignored" : "\(m.name) (off)")
+            drawShape(m.points, color: .systemGray, fillAlpha: (m.enabled ? 0.30 : 0.10) * (emphasizeMasks ? 1.5 : 1),
+                      dashed: true, lineWidth: emphasizeMasks ? 3 : 2, label: m.enabled ? "\(m.name) · ignored" : "\(m.name) (off)")
         }
         // the highlighted zone last, so it sits on top where zones overlap
         let ordered = zones.filter { $0.id != highlighted } + zones.filter { $0.id == highlighted }
         for z in ordered where target != .zone(z.id) {
             let flash = flashing.contains(z.id)
-            let faded = highlighted != nil && z.id != highlighted && zones.count > 1 && !flash
+            let faded = (emphasizeMasks || highlighted != nil && z.id != highlighted && zones.count > 1) && !flash
             let c = NSColor(z.color).withAlphaComponent(faded ? 0.45 : 1)
             let fill: CGFloat = flash ? (flashOn ? 0.55 : 0.2) : (z.enabled ? 0.18 : 0.06) * (faded ? 0.4 : 1)
             let width: CGFloat = flash ? 4 : (highlighted == z.id && zones.count > 1 ? 3 : (faded ? 1.5 : 2))
@@ -350,8 +360,8 @@ extension Color {
     }
 }
 
-/// What is being edited and how, shared by the bar under the Settings picture and the main
-/// window's title bar (where the shape is drawn on the big picture).
+/// What is being edited and how, for the main window's title bar (where the shape is drawn) and
+/// the Zones / Ignore Masks pages.
 extension ZoneEditorModel {
     func title(_ detection: DetectionController) -> String {
         switch target {
@@ -398,35 +408,5 @@ struct ZoneEditButtons: View {
         }
         .keyboardShortcut(.defaultAction)
         .disabled(!model.editor.canFinish)
-    }
-}
-
-/// One-line instructions + Done/Cancel in a bar under the Settings picture while a shape is being edited.
-struct ZoneEditBar: View {
-    @Environment(ZoneEditorModel.self) private var model
-    @Environment(DetectionController.self) private var detection
-
-    var body: some View {
-        if let target = model.target {
-            HStack(spacing: 10) {
-                Image(systemName: target.isMask ? "eye.slash" : "pencil.and.outline")
-                    .foregroundStyle(.secondary)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(model.title(detection)).font(.callout.weight(.semibold))
-                    Text(model.message ?? model.hint)
-                        .font(.caption)
-                        .foregroundStyle(model.message == nil ? Color.secondary : Color.orange)
-                        .lineLimit(2)
-                        .help(model.hint)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                ZoneEditButtons()
-            }
-            .controlSize(.small)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(.bar)
-            .overlay(alignment: .top) { Divider() }
-        }
     }
 }

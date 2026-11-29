@@ -189,3 +189,20 @@ private struct FailureView: View {
         }
     }
 }
+
+/// Zones + masks over the main picture, with the shape editor (draws and takes clicks while editing).
+/// While Settings shows Zones, the selected zone is bold and a click on a zone selects its tab;
+/// while it shows Ignore Masks, the masks stand out.
+private struct ZonesLayer: View {
+    @Environment(CameraController.self) private var camera
+    @Environment(DetectionController.self) private var detection
+    @Environment(ZoneEditorModel.self) private var editor
+
+    var body: some View {
+        let size = CGSize(width: camera.previewStats.width, height: camera.previewStats.height)
+        ZonesOverlay(zones: detection.zones, masks: detection.masks, flashing: detection.flashing,
+                     contentSize: camera.state.isLive ? size : .zero, editorModel: editor, detection: detection,
+                     highlighted: editor.settingsPage == .zones ? editor.selectedZone(in: detection.zones)?.id : nil,
+                     emphasizeMasks: editor.settingsPage == .masks)
+    }
+}
