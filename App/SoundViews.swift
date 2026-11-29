@@ -304,7 +304,6 @@ struct SoundSettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .environment(sound)
         .fileImporter(isPresented: $importing, allowedContentTypes: [.audio]) { result in
             if case .success(let url) = result { _ = sound.importSound(from: url) }
         }

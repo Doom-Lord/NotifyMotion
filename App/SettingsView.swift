@@ -43,7 +43,6 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        @Bindable var model = model
         NavigationSplitView {
             List(panes, selection: Binding(get: { model.settingsPane }, set: { if let p = $0 { model.settingsPane = p } })) { pane in
                 Label(pane.title, systemImage: pane.icon).tag(pane)

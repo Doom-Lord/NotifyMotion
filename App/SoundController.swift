@@ -27,8 +27,8 @@ final class SoundController {
     private(set) var lastDecision: [UUID: AlarmPolicy.Decision] = [:]
     /// Shown in Settings → Sounds (import errors, playback failures).
     var message: String?
-    /// Spoken alerts being rendered.
-    private(set) var rendering: Set<String> = []
+    /// Spoken alerts being rendered (no view shows it).
+    @ObservationIgnored private var rendering: Set<String> = []
 
     @ObservationIgnored let library: SoundLibrary
     @ObservationIgnored private let camera: CameraController
@@ -51,7 +51,6 @@ final class SoundController {
 
     /// Held while armed: the Mac doesn't idle-sleep (display may). PRD §7.
     @ObservationIgnored private let power = PowerAssertion()
-    var holdsPowerAssertion: Bool { power.isHeld }
 
     var settings: SoundSettings { camera.settings.sound }
     var armed: Bool { settings.armed }

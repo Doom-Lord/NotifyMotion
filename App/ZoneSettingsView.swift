@@ -68,7 +68,6 @@ private struct EditorHeader: View {
                 .frame(maxHeight: 300)
             HStack {
                 if !masks, !detection.zones.isEmpty {
-                    @Bindable var editor = editor
                     Picker("Zone", selection: Binding(get: { editor.selectedZone(in: detection.zones)?.id },
                                                       set: { editor.selectedZoneID = $0 })) {
                         ForEach(detection.zones) { z in

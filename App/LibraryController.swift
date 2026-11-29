@@ -20,14 +20,12 @@ final class LibraryController {
     private(set) var lastError: String?
     /// Snapshots being rendered/written right now.
     private(set) var saving = 0
-    private(set) var lastPrune: (date: Date, deleted: Int)?
 
     @ObservationIgnored let thumbnails = ThumbnailCache()
     @ObservationIgnored private let store: SnapshotStore?
     @ObservationIgnored private let camera: CameraController
     @ObservationIgnored private let detection: DetectionController
     @ObservationIgnored private let soundName: (String) -> String
-    @ObservationIgnored private var retentionTask: Task<Void, Never>?
     @ObservationIgnored private var started = false
 
     init(camera: CameraController, detection: DetectionController, soundName: @escaping (String) -> String,
@@ -69,7 +67,7 @@ final class LibraryController {
                 fail("load", error)
             }
         }
-        retentionTask = Task { [weak self] in
+        Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: Self.retentionInterval)
                 await self?.prune()
@@ -120,7 +118,6 @@ final class LibraryController {
         guard let store else { return }
         do {
             let deleted = try await store.prune(settings.policy)
-            lastPrune = (Date(), deleted.count)
             if !deleted.isEmpty {
                 let gone = Set(deleted)
                 snapshots.removeAll { gone.contains($0.id) }

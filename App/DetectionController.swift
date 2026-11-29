@@ -57,7 +57,6 @@ final class DetectionController {
     private(set) var personCount = 0
     private(set) var countingCount = 0
     private(set) var birdCount = 0
-    private(set) var isRunning = false
     private(set) var isNight = false
     /// Per zone: last trigger and count this session.
     private(set) var activity: [UUID: ZoneActivity] = [:]
@@ -104,7 +103,6 @@ final class DetectionController {
             Task { @MainActor in self?.receive(frame, stats, snapshot: snapshot) }
         }
         self.pipeline = pipeline
-        isRunning = true
         camera.onSourceChange = { [weak self] in
             guard let self else { return }
             Log.zone.notice("source is now \(self.camera.settings.source.rawValue, privacy: .public): its own zones")
