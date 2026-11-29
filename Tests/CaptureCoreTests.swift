@@ -1,0 +1,267 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import CoreMedia
+import CoreVideo
+import Foundation
+import Testing
+@testable import NotifyMotion
+
+func makePixelBuffer(width: Int = 64, height: Int = 36) -> CVPixelBuffer {
+    var pb: CVPixelBuffer?
+    CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, nil, &pb)
+    return pb!
+}
+
+@Suite("FrameHub")
+struct FrameHubTests {
+    @Test func keepsOnlyLatestFrameAndCounts() {
+        let hub = FrameHub(name: "t")
+        #expect(hub.latest == nil)
+        let t0 = ContinuousClock.now
+        for i in 0..<5 {
+            hub.publish(Frame(pixelBuffer: makePixelBuffer(width: 10 + i), pts: .invalid, receivedAt: t0 + .milliseconds(40 * i)))
+        }
+        #expect(hub.latest?.width == 14)
+        let stats = hub.stats(now: t0 + .milliseconds(170))
+        #expect(stats.published == 5)
+        #expect(abs(stats.fps - 25) < 0.01)
+        #expect(stats.width == 14 && stats.height == 36)
+    }
+
+    @Test func streamDropsOlderFramesWhenConsumerIsBusy() async {
+        let hub = FrameHub(name: "t")
+        let stream = hub.frames()
+        for i in 0..<10 { hub.publish(Frame(pixelBuffer: makePixelBuffer(width: 100 + i), pts: .invalid)) }
+        var iterator = stream.makeAsyncIterator()
+        let first = await iterator.next()
+        #expect(first?.width == 109) // the 9 older frames were dropped, not queued
+        hub.publish(Frame(pixelBuffer: makePixelBuffer(width: 200), pts: .invalid))
+        #expect(await iterator.next()?.width == 200)
+    }
+
+    @Test func observersRunPerFrameAndCanBeRemoved() {
+        let hub = FrameHub(name: "t")
+        let count = Counter()
+        let id = hub.observe { _ in count.increment() }
+        hub.publish(Frame(pixelBuffer: makePixelBuffer(), pts: .invalid))
+        hub.publish(Frame(pixelBuffer: makePixelBuffer(), pts: .invalid))
+        hub.removeObserver(id)
+        hub.publish(Frame(pixelBuffer: makePixelBuffer(), pts: .invalid))
+        #expect(count.value == 2)
+    }
+
+    @Test func resetClearsLatest() {
+        let hub = FrameHub(name: "t")
+        hub.publish(Frame(pixelBuffer: makePixelBuffer(), pts: .invalid))
+        hub.reset()
+        #expect(hub.latest == nil)
+        #expect(hub.stats().fps == 0)
+    }
+}
+
+final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var n = 0
+    func increment() { lock.withLock { n += 1 } }
+    var value: Int { lock.withLock { n } }
+}
+
+@Suite("RateMeter")
+struct RateMeterTests {
+    @Test func steadyRate() {
+        var m = RateMeter()
+        let t0 = ContinuousClock.now
+        for i in 0..<100 { m.record(t0 + .milliseconds(33 * i)) }
+        let r = m.rate(now: t0 + .milliseconds(33 * 99))
+        #expect(abs(r - 1000.0 / 33.0) < 0.1)
+    }
+
+    @Test func zeroWhenStalledOrTooFew() {
+        var m = RateMeter()
+        let t0 = ContinuousClock.now
+        #expect(m.rate(now: t0) == 0)
+        m.record(t0)
+        #expect(m.rate(now: t0) == 0)
+        m.record(t0 + .milliseconds(100))
+        #expect(m.rate(now: t0 + .seconds(5)) == 0)
+    }
+}
+
+@Suite("RTSP URLs and credentials")
+struct RTSPURLTests {
+    @Test func injectsPercentEncodedCredentials() {
+        let url = RTSPURL.withCredentials(RTSPURL.defaultMain, RTSPCredentials(username: "admin", password: "p@ss:w/rd%1"))
+        #expect(url == "rtsp://admin:p%40ss%3Aw%2Frd%251@192.168.31.65:554/Streaming/Channels/101")
+    }
+
+    @Test func replacesExistingUserInfo() {
+        let url = RTSPURL.withCredentials("rtsp://old:secret@cam.local/live", RTSPCredentials(username: "u", password: "p"))
+        #expect(url == "rtsp://u:p@cam.local/live")
+    }
+
+    @Test func noCredentialsLeavesURLUnchanged() {
+        #expect(RTSPURL.withCredentials(RTSPURL.defaultMain, nil) == RTSPURL.defaultMain)
+    }
+
+    @Test func redactsPasswordButKeepsUser() {
+        let url = RTSPURL.withCredentials(RTSPURL.defaultMain, RTSPCredentials(username: "admin", password: "hunter2!"))
+        let red = RTSPURL.redacted(url)
+        #expect(red == "rtsp://admin:***@192.168.31.65:554/Streaming/Channels/101")
+        #expect(!red.contains("hunter2"))
+    }
+
+    @Test func redactsInsideFreeText() {
+        let text = "Could not open rtsp://admin:Secr3t@10.0.0.2/x and http://a:b@host"
+        let red = LogRedaction.redactCredentials(in: text)
+        #expect(red == "Could not open rtsp://admin:***@10.0.0.2/x and http://a:***@host")
+    }
+
+    @Test func credentialsNeverPrintPassword() {
+        let c = RTSPCredentials(username: "admin", password: "topsecret")
+        #expect(!"\(c)".contains("topsecret"))
+        #expect(!String(reflecting: c).contains("topsecret"))
+        var dumped = ""
+        dump(c, to: &dumped)
+        #expect(!dumped.contains("topsecret"))
+    }
+
+    @Test func sanitizeStripsCredentials() throws {
+        let (url, embedded) = try RTSPURL.sanitize("  rtsp://admin:pw@192.168.31.65:554/Streaming/Channels/101 ")
+        #expect(url == RTSPURL.defaultMain)
+        #expect(embedded == RTSPCredentials(username: "admin", password: "pw"))
+    }
+
+    @Test func sanitizeRejectsBadInput() {
+        #expect(throws: RTSPURLError.empty) { try RTSPURL.sanitize(" ") }
+        #expect(throws: RTSPURLError.notRTSP) { try RTSPURL.sanitize("http://cam/") }
+        #expect(throws: RTSPURLError.missingHost) { try RTSPURL.sanitize("rtsp:///path") }
+    }
+
+    @Test func subStreamGuess() {
+        #expect(RTSPURL.subStream(of: RTSPURL.defaultMain) == "rtsp://192.168.31.65:554/Streaming/Channels/102")
+        #expect(RTSPURL.subStream(of: "rtsp://h/Streaming/Channels/201?transportmode=unicast") == "rtsp://h/Streaming/Channels/202?transportmode=unicast")
+        #expect(RTSPURL.subStream(of: "rtsp://h/streaming/channels/101/") == "rtsp://h/streaming/channels/102/")
+        #expect(RTSPURL.subStream(of: "rtsp://h/live/main") == nil)
+        #expect(RTSPURL.subStream(of: "rtsp://h/Streaming/Channels/102") == nil)
+    }
+
+    @Test func localNetworkHosts() {
+        #expect(RTSPURL.isLocalNetworkHost("192.168.31.65"))
+        #expect(RTSPURL.isLocalNetworkHost("10.1.2.3"))
+        #expect(RTSPURL.isLocalNetworkHost("172.20.0.1"))
+        #expect(RTSPURL.isLocalNetworkHost("cam.local"))
+        #expect(!RTSPURL.isLocalNetworkHost("127.0.0.1"))
+        #expect(!RTSPURL.isLocalNetworkHost("172.32.0.1"))
+        #expect(!RTSPURL.isLocalNetworkHost("8.8.8.8"))
+    }
+
+    @Test func backoffSchedule() {
+        #expect((1...7).map(Backoff.delay(forAttempt:)) == [1, 2, 5, 10, 30, 30, 30])
+    }
+}
+
+@Suite("Annex-B → AVCC")
+struct AnnexBTests {
+    // H.264: AUD, SPS, PPS, IDR slice, with 4- and 3-byte start codes and a trailing zero.
+    static let h264AU: [UInt8] = [0, 0, 0, 1, 0x09, 0xF0,
+                                  0, 0, 0, 1, 0x67, 0x42, 0x00, 0x1F,
+                                  0, 0, 1, 0x68, 0xCE, 0x38, 0x80,
+                                  0, 0, 1, 0x65, 0x88, 0x84, 0x00, 0x21, 0x00]
+
+    @Test func splitsNALUnits() {
+        let units = AnnexB.nalUnits(in: Self.h264AU)
+        #expect(units.map { Self.h264AU[$0].first! } == [0x09, 0x67, 0x68, 0x65])
+        #expect(Array(Self.h264AU[units[3]]) == [0x65, 0x88, 0x84, 0x00, 0x21]) // trailing zero dropped
+    }
+
+    @Test func convertsH264KeyframeAndCollectsParameterSets() {
+        var ps = ParameterSets(codec: .h264)
+        let au = AccessUnitConverter.convert(annexB: Self.h264AU, codec: .h264, parameterSets: &ps)
+        #expect(au.isKeyframe)
+        #expect(au.parameterSetsChanged)
+        #expect(au.avcc == [0, 0, 0, 5, 0x65, 0x88, 0x84, 0x00, 0x21])
+        #expect(ps.isComplete)
+        #expect(ps.ordered == [[0x67, 0x42, 0x00, 0x1F], [0x68, 0xCE, 0x38, 0x80]])
+
+        // Same parameter sets again → not "changed"
+        let again = AccessUnitConverter.convert(annexB: Self.h264AU, codec: .h264, parameterSets: &ps)
+        #expect(!again.parameterSetsChanged)
+
+        // Non-IDR slice
+        let p = AccessUnitConverter.convert(annexB: [0, 0, 1, 0x41, 0x9A, 0x01], codec: .h264, parameterSets: &ps)
+        #expect(!p.isKeyframe && p.avcc == [0, 0, 0, 3, 0x41, 0x9A, 0x01])
+    }
+
+    @Test func hevcNeedsVPSAndDetectsIRAP() {
+        var ps = ParameterSets(codec: .hevc)
+        // VPS(32)=0x40 0x01, SPS(33)=0x42 0x01, PPS(34)=0x44 0x01, IDR_W_RADL(19)=0x26 0x01, AUD(35)=0x46 0x01
+        let au: [UInt8] = [0, 0, 0, 1, 0x46, 0x01, 0x50,
+                           0, 0, 0, 1, 0x40, 0x01, 0x0C,
+                           0, 0, 0, 1, 0x42, 0x01, 0x01,
+                           0, 0, 0, 1, 0x44, 0x01, 0xC1,
+                           0, 0, 0, 1, 0x26, 0x01, 0xAF, 0x09]
+        let out = AccessUnitConverter.convert(annexB: au, codec: .hevc, parameterSets: &ps)
+        #expect(out.isKeyframe)
+        #expect(ps.isComplete && ps.ordered.count == 3)
+        #expect(out.avcc == [0, 0, 0, 4, 0x26, 0x01, 0xAF, 0x09])
+
+        var partial = ParameterSets(codec: .hevc)
+        _ = AccessUnitConverter.convert(annexB: [0, 0, 1, 0x42, 0x01, 0x01, 0, 0, 1, 0x44, 0x01, 0xC1], codec: .hevc, parameterSets: &partial)
+        #expect(!partial.isComplete) // no VPS yet
+    }
+}
+
+@Suite("Settings")
+struct SettingsTests {
+    @Test func defaults() {
+        let s = AppSettings()
+        #expect(s.source == .rtsp)
+        #expect(s.rtsp.url == "rtsp://192.168.31.65:554/Streaming/Channels/101")
+        #expect(s.rtsp.transport == .tcp)
+        #expect(s.rtsp.useSubStreamForDetection)
+        #expect(s.webcam.powerLineFrequency == .hz50)
+    }
+
+    @Test func roundTripsAndNeverStoresCredentials() throws {
+        var s = AppSettings()
+        s.source = .webcam
+        s.rtsp.url = "rtsp://admin:hunter2@192.168.31.65:554/Streaming/Channels/101"
+        s.rtsp.detectStreamURL = "rtsp://admin:hunter2@192.168.31.65/Streaming/Channels/102"
+        s.webcam.deviceID = "0x3130000046d085c"
+        s.webcam.powerLineFrequency = .hz60
+        let data = try SettingsStore.encode(s)
+        let text = String(decoding: data, as: UTF8.self)
+        #expect(!text.contains("hunter2"))
+        #expect(!text.contains("admin"))
+        let back = try SettingsStore.decode(data)
+        #expect(back.source == .webcam)
+        #expect(back.rtsp.url == RTSPURL.defaultMain)
+        #expect(back.rtsp.detectStreamURL == "rtsp://192.168.31.65/Streaming/Channels/102")
+        #expect(back.webcam == s.webcam)
+    }
+
+    @Test func missingAndUnknownKeysUseDefaults() throws {
+        let json = #"{"schemaVersion":1,"source":"webcam","rtsp":{"transport":"udp"},"futureThing":42,"webcam":{"powerLineFrequency":"bogus"}}"#
+        let s = try SettingsStore.decode(Data(json.utf8))
+        #expect(s.source == .webcam)
+        #expect(s.rtsp.transport == .udp)
+        #expect(s.rtsp.url == RTSPURL.defaultMain)
+        #expect(s.webcam.powerLineFrequency == .hz50)
+    }
+
+    @Test func storeSavesAtomicallyAndLoads() throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = SettingsStore(fileURL: dir.appending(path: "settings.json"))
+        #expect(store.load() == AppSettings()) // missing file → defaults
+        var s = AppSettings()
+        s.rtsp.transport = .udp
+        try store.save(s)
+        #expect(store.load().rtsp.transport == .udp)
+    }
+
+    @Test func powerLineValues() {
+        #expect(PowerLineFrequency.allCases.map(\.uvcValue) == [0, 1, 2])
+        #expect(PowerLineFrequency(uvcValue: 1) == .hz50)
+        #expect(PowerLineFrequency(uvcValue: 7) == nil)
+    }
+}

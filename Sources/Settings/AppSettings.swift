@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import Foundation
+
+/// Everything the app remembers between launches. **Credentials are deliberately not a field**
+/// (CLAUDE.md rule 2): the RTSP URLs here are always stored without `user:pass@`.
+struct AppSettings: Codable, Equatable, Sendable {
+    static let currentSchemaVersion = 1
+
+    var schemaVersion = AppSettings.currentSchemaVersion
+    var source: SourceKind = .rtsp
+    var rtsp = RTSPSettings()
+    var webcam = WebcamSettings()
+
+    enum SourceKind: String, Codable, Sendable, CaseIterable {
+        case rtsp
+        case webcam
+    }
+
+    enum Transport: String, Codable, Sendable, CaseIterable {
+        case tcp
+        case udp
+    }
+
+    struct RTSPSettings: Codable, Equatable, Sendable {
+        /// Main stream (preview, snapshots).
+        var url = RTSPURL.defaultMain
+        var transport: Transport = .tcp
+        /// When the sub-stream probe finds 102, run detection on it (PRD §2.1, default ON).
+        var useSubStreamForDetection = true
+        /// Manual detect-stream URL; overrides the automatic `…/102` guess. Nil = automatic.
+        var detectStreamURL: String?
+    }
+
+    struct WebcamSettings: Codable, Equatable, Sendable {
+        /// `AVCaptureDevice.uniqueID` of the chosen webcam. Nil = first available.
+        var deviceID: String?
+        var powerLineFrequency: PowerLineFrequency = .hz50
+    }
+
+    init() {}
+
+    // Tolerant decoding: missing keys take defaults, so adding a field never needs a migration.
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = AppSettings()
+        schemaVersion = try c.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 1
+        source = (try? c.decodeIfPresent(SourceKind.self, forKey: .source)) ?? d.source
+        rtsp = (try? c.decodeIfPresent(RTSPSettings.self, forKey: .rtsp)) ?? d.rtsp
+        webcam = (try? c.decodeIfPresent(WebcamSettings.self, forKey: .webcam)) ?? d.webcam
+    }
+
+    /// Makes sure nothing secret or invalid is ever persisted.
+    func sanitized() -> AppSettings {
+        var s = self
+        s.schemaVersion = Self.currentSchemaVersion
+        s.rtsp.url = (try? RTSPURL.sanitize(s.rtsp.url).url) ?? RTSPURL.defaultMain
+        if let detect = s.rtsp.detectStreamURL {
+            s.rtsp.detectStreamURL = (try? RTSPURL.sanitize(detect).url)
+        }
+        return s
+    }
+}
+
+extension AppSettings.RTSPSettings {
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = Self()
+        url = (try? c.decodeIfPresent(String.self, forKey: .url)) ?? d.url
+        transport = (try? c.decodeIfPresent(AppSettings.Transport.self, forKey: .transport)) ?? d.transport
+        useSubStreamForDetection = (try? c.decodeIfPresent(Bool.self, forKey: .useSubStreamForDetection)) ?? d.useSubStreamForDetection
+        detectStreamURL = try? c.decodeIfPresent(String.self, forKey: .detectStreamURL)
+    }
+}
+
+extension AppSettings.WebcamSettings {
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = Self()
+        deviceID = try? c.decodeIfPresent(String.self, forKey: .deviceID)
+        powerLineFrequency = (try? c.decodeIfPresent(PowerLineFrequency.self, forKey: .powerLineFrequency)) ?? d.powerLineFrequency
+    }
+}
+
+/// UVC Processing Unit power-line-frequency (anti-flicker) values.
+enum PowerLineFrequency: String, Codable, Sendable, CaseIterable, Identifiable {
+    case off
+    case hz50
+    case hz60
+
+    var id: String { rawValue }
+
+    /// Value of `PU_POWER_LINE_FREQUENCY_CONTROL` (UVC 1.1 §4.2.2.3.6).
+    var uvcValue: UInt8 {
+        switch self {
+        case .off: 0
+        case .hz50: 1
+        case .hz60: 2
+        }
+    }
+
+    init?(uvcValue: UInt8) {
+        switch uvcValue {
+        case 0: self = .off
+        case 1: self = .hz50
+        case 2: self = .hz60
+        default: return nil
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .off: "Off"
+        case .hz50: "50 Hz"
+        case .hz60: "60 Hz"
+        }
+    }
+}
+
+/// Loads and saves `Application Support/NotifyMotion/settings.json` (inside the sandbox container).
+struct SettingsStore: Sendable {
+    let fileURL: URL
+
+    static var defaultURL: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return base.appending(path: "NotifyMotion", directoryHint: .isDirectory).appending(path: "settings.json")
+    }
+
+    init(fileURL: URL = SettingsStore.defaultURL) {
+        self.fileURL = fileURL
+    }
+
+    func load() -> AppSettings {
+        guard let data = try? Data(contentsOf: fileURL) else { return AppSettings() }
+        do {
+            return try Self.decode(data)
+        } catch {
+            Log.app.error("settings unreadable, using defaults: \(error.localizedDescription, privacy: .public)")
+            return AppSettings()
+        }
+    }
+
+    func save(_ settings: AppSettings) throws {
+        try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Self.encode(settings).write(to: fileURL, options: [.atomic])
+    }
+
+    static func encode(_ settings: AppSettings) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try encoder.encode(settings.sanitized())
+    }
+
+    static func decode(_ data: Data) throws -> AppSettings {
+        var settings = try JSONDecoder().decode(AppSettings.self, from: data)
+        settings = migrate(settings)
+        return settings.sanitized()
+    }
+
+    /// One step per old schema version. Version 1 is the first, so nothing to do yet.
+    static func migrate(_ settings: AppSettings) -> AppSettings {
+        var s = settings
+        if s.schemaVersion < 1 { s.schemaVersion = 1 }
+        return s
+    }
+}
