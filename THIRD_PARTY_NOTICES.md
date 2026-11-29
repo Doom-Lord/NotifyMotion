@@ -38,10 +38,10 @@ components below. This list is also shown in the app's **About** window.
 ## Test fixtures (in the repo, not shipped in the app)
 - `Tests/Fixtures/images/*.jpg`: downscaled copies of three **CC0** photos from Wikimedia Commons
   (authors PookieFugglestein, Eminence190, RobertKixmiller). Sources are in `Tests/Fixtures/images/SOURCES.md`.
+  The README screenshots in `docs/images/` show the app streaming the people-and-pigeons photo (CC0) from the local test server.
 
 ## Own work
 - `Resources/Sounds/*.caf` (7 built-in alert tones): own work, **CC0**, synthesised by `tools/make_sounds/make_sounds.swift` (pure math, reproducible).
 - `App/Assets.xcassets/AppIcon.appiconset` (app icon): own work, **CC0**, drawn by `tools/make_icon/make_icon.swift` (Core Graphics only, reproducible).
   Spoken alerts are not distributed: the app renders them on the user's Mac with the system voice at first use.
 
-## Planned (added when they land)

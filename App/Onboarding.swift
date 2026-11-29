@@ -105,7 +105,7 @@ private struct ZoneQuickSound: View {
     var body: some View {
         HStack {
             Circle().fill(Color(zone.color)).frame(width: 10, height: 10)
-            Text(zone.name).lineLimit(1)
+            Text(zone.name).lineLimit(1).layoutPriority(1)
             Spacer()
             Picker("Sound", selection: Binding(get: { zone.sound.soundID },
                                                set: { id in sound.updateSound(zone.id) { $0.soundID = id } })) {

@@ -7,7 +7,7 @@ still JPEG snapshots of the events that played a sound.
 
 No video recording. No cloud. No account. No telemetry. It works with the internet unplugged.
 
-![Main window: live camera, two zones, a person boxed in a zone](docs/images/main.png)
+![Main window: live camera, two zones, a person boxed in a zone](docs/images/main.jpg)
 
 - **Person detection on the Neural Engine**: YOLOv9-s, 5 checks per second, around 12–16 % of one CPU core.
 - **Two zones** drawn on the picture; a person counts when their feet are inside. Up to four ignore masks.
@@ -56,7 +56,7 @@ later in **Settings → General**.
 3. **Pick a sound and arm.** Each zone has its own sound (Test plays it). **Arm** turns sounds on;
    disarmed, detection keeps running and the zone still flashes, so you can tune without noise.
 
-![Getting started guide](docs/images/onboarding.png)
+![Getting started guide](docs/images/onboarding.jpg)
 
 ### Everyday use
 - **Arm / Disarm**: side panel, Alarm menu, menu-bar shield, or ⌘⇧A. **Stop a sound**: the red
@@ -72,7 +72,7 @@ later in **Settings → General**.
 - **Settings → Advanced** lists every detection filter with its default; **Debug overlay** in the
   side panel shows why each box was or wasn't counted.
 
-![Snapshot library](docs/images/library.png)
+![Snapshot library](docs/images/library.jpg)
 
 ## Privacy
 NotifyMotion is built to know as little as possible and to keep all of it on your Mac.
