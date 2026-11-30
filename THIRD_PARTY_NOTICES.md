@@ -53,5 +53,4 @@ components below. This list is also shown in the app's **About** window.
 ## Own work
 - `Resources/Sounds/*.caf` (7 built-in alert tones): own work, **CC0**, synthesised by `tools/make_sounds/make_sounds.swift` (pure math, reproducible).
 - `App/Assets.xcassets/AppIcon.appiconset` (app icon): own work, **CC0**, drawn by `tools/make_icon/make_icon.swift` (Core Graphics only, reproducible).
-  Spoken alerts are not distributed: the app renders them on the user's Mac with the system voice at first use.
 

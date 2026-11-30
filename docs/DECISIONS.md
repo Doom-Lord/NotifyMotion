@@ -11,7 +11,7 @@ One line each; history is in git.
 - **Snapshots only for events whose sound actually plays** (disarmed/muted/already playing → none).
 - **Hub rings with the zone's sound, not instead of it**; per-zone switch (default on); duration is the hub's own timer, so a quit app can't leave it ringing > 5 min.
 - **Tapo H200 only, IP typed in**: discovery needs UDP broadcast replies (`network.server`); H100 is a different transport (backlog). MD5 "less secure" login not implemented (fake-hub hash harvest).
-- **Settings apply on Save** (owner chose Save over instant apply): one `SettingsDraft` per page; the zone's shape and Delete Zone, imported sounds, Arm/Mute/Stop, Connect/Forget are immediate actions, not draft fields.
+- **Settings apply on Save** (owner chose Save over instant apply): one `SettingsDraft` per page; the zone's shape and Delete Zone, Arm/Mute/Stop, Connect/Forget are immediate actions, not draft fields. Detection and Alarm use **tabs within one page** (one draft, one Save) rather than more sidebar pages (owner, 2026-11-30); the trigger sounds live on the Alarm page only.
 
 ## Credentials
 - **Camera API key in the Keychain, opt-in, off by default**: an alarm stuck at the login sheet after a power cut is a real gap; off by default because the key opens the live video.
@@ -47,13 +47,11 @@ One line each; history is in git.
 ## Audio
 - **One AVAudioEngine per device, started on demand, stopped after 30 s idle** (a running engine keeps the device awake); first start ≈ 50 ms.
 - **Rerouting restarts the sound from the start** on the new device.
-- **Spoken alerts rendered on the user's Mac at first use**, not shipped (Apple system-voice licence).
-- **Imports ≤ 30 s / 50 MB**, stored as `<uuid>.<ext>` (a settings file can't point outside the Sounds folder).
-- Loop mode uses the zone's gap and stops at the safety limit (default 2 min).
+- **Built-in tones only** (owner, 2026-11-30): spoken alerts and sound import removed (import needed the file entitlement); old ids fall back to the doorbell, their files stay in `Sounds/` unused.
+- **Play once / Loop until Stop, fixed 1 s loop gap** (decision D): "repeat N" and the gap setting were never used; loop stops at the safety limit (default 2 min).
 
 ## Library
-- **`files.user-selected.read-write`** (not read-only): Export writes into a folder picked in a panel; read-write covers the sound import too.
-- **Export = one folder panel** for any selection.
+- **No file entitlement** (owner, 2026-11-30): snapshot Export, sound import and Export Diagnostics were the only users of `files.user-selected.read-write`, so all three went with it. Show in Finder (`NSWorkspace.activateFileViewerSelecting` on the container) and drag-out need no entitlement.
 - **Render off the main actor; write files before the index**; `reconcile` at launch cleans either half.
 - **JPEG 0.8, no metadata**. Retention: either limit can be off, never both.
 - **SwiftData `SnapshotRecord` keeps `notPerson` and `isNight`** (always false now, decision C): dropping them would need a store migration for no gain.

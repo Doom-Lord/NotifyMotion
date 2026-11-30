@@ -37,28 +37,29 @@ draw.
 - Settings files from before 2026-11-30 (two zones, masks, many rules): the first enabled zone is kept with its name, shape, sound, confidence and cooldown; the rest is dropped. A copy of the old file is kept as `settings.v<N>.json`.
 
 ## 5. Sound
-- Per zone and per line: sound (7 built-in tones, 3 spoken alerts rendered on the Mac at first use, or an imported file — wav/aiff/mp3/m4a/caf, ≤ 30 s, copied into the container), volume, output device override, playback **once / repeat N (2–10, gap 0–5 s) / loop until Stop**, "Ring the Tapo hub" switch, Test.
-- Global: default output (CoreAudio devices; missing device → system default + warning, back when it returns), loop safety stop (default 2 min), one alarm at a time.
+- Per zone and per line (Settings → Alarm → Zone / Line tabs): sound (7 built-in tones), volume, output device override, playback **Play once / Loop until Stop** (fixed 1 s gap), "Ring the Tapo hub" switch, Test. Older settings with a spoken alert or an imported sound fall back to the doorbell; "repeat N" becomes Play once.
+- Global (Alarm → General): default output (CoreAudio devices; missing device → system default + warning, back when it returns), loop safety stop (default 2 min), one alarm at a time.
 - Same zone (or line) already playing → no stacking; the other one mixes unless one-alarm-at-a-time.
 - Stop: Stop button, menu-bar bell, ⌘. ; Disarm and Mute also stop. Changing a zone's, the line's or the global output moves a playing alarm.
-- **Arm / Disarm** (⌘⇧A, title badge, menu bar, Settings → Sounds). Disarmed: detection, overlay and zone flashes continue, no sound, no snapshot. **Mute** 15 min / 1 h / until re-armed (not saved across launches).
+- **Arm / Disarm** (⌘⇧A, title badge, menu bar, Settings → Alarm → General). Disarmed: detection, overlay and zone flashes continue, no sound, no snapshot. **Mute** 15 min / 1 h / until re-armed (not saved across launches).
 
 ### 5.1 Tapo hub siren (optional)
-- Settings → Tapo Hub: hub IP[:port], Tapo account email + password, "Remember the password in the Keychain" (on by default), Connect (status shows model/name), siren sound from the hub's list, volume 1–10, duration 5–300 s, Test Hub Alarm (5 s), Forget Hub.
+- Settings → Alarm → General, Tapo hub section: hub IP[:port], Tapo account email + password, "Remember the password in the Keychain" (on by default), Connect (status shows model/name), siren sound from the hub's list, volume 1–10, duration 5–300 s, Test Hub Alarm (5 s), Forget Hub.
 - When the zone's or the line's sound plays (armed, not muted, policy says play) and its "Ring the Tapo hub" is on (default), the hub rings too; Stop / Disarm / Mute stop it. H200 only, direct LAN HTTPS, no cloud.
 
 ## 6. Snapshot library (no video)
 - Each time the zone or the line **plays a sound**: full frame (the zone, or the line with its arrow, + green box + `person 87% · Zone · time` label, `· Line A→B ·` for a crossing) and a clean crop of the person, from the main-stream frame nearest in time. Metadata: time, zone, scores, box, sound.
-- Library window (⌘L): thumbnails grouped by day, newest first; filter by trigger (zone or line) and date; inspector; large view (←/→); delete / multi-delete; Show in Finder; Export… to a folder picked in a panel; drag out.
+- Library window (⌘L): thumbnails grouped by day, newest first; filter by trigger (zone or line) and date; inspector; large view (←/→); delete / multi-delete; Show in Finder; drag out (no Export: it needed the file entitlement).
 - Retention: 30 days and/or 2,000 snapshots by default (at least one limit on), at launch, hourly and after saves.
 
 ## 7. App behaviour
-- **Settings window**: sidebar (Getting Started while setup is unfinished, General, Camera, Detection, Sounds, Tapo Hub, Snapshots), card pages with "Label:" columns and ⓘ popovers. Each page edits a draft: **Save (⌘S) / Revert**, a dot on pages with unsaved changes, Save / Don't Save / Cancel when leaving a page or closing the window. Actions (the shape and the line, Delete Zone / Line, Arm, Stop, imports, Connect, Forget) apply at once.
-- **Detection page**: the zone and the line (§4), then min confidence (default 50 %), second look (default 60 %), detect rate (2–15 fps, default 5), debug overlay, live counts, model facts.
+- **Settings window**: sidebar (Getting Started while setup is unfinished, General, Camera, Detection, Alarm, Snapshots), card pages with "Label:" columns and ⓘ popovers. **Detection** has tabs **Zone | Line | Detector**, **Alarm** has **Zone | Line | General** (a segmented control at the top; a dot on a tab with unsaved edits; the last tab is remembered; Draw Zone… / Draw Line… and returning from the main-window editor show the matching Detection tab). Each page edits one draft for all its tabs: **Save (⌘S) / Revert**, a dot on pages with unsaved changes, Save / Don't Save / Cancel when leaving a page or closing the window. Actions (the shape and the line, Delete Zone / Line, Arm, Stop, Connect, Forget) apply at once.
+- **Detection page**: Zone and Line tabs (§4; the sound is a link to the Alarm page), Detector tab: min confidence (default 50 %), second look (default 60 %), detect rate (2–15 fps, default 5), debug overlay, live counts, model facts.
+- **Alarm page**: Zone and Line tabs (§5), General tab: Arm / Mute / Stop, default output, loop safety stop, one alarm at a time, the Tapo hub (§5.1).
 - **Getting Started**: 3 steps (camera live, a zone, sound + armed), ticked by real state; first run doesn't open the login sheet by itself.
 - **Menu-bar shield** always present (armed / disarmed / muted / bell while playing): status, camera line, Stop, Arm/Disarm, Mute, Open, Library, Settings, Quit. Closing the window keeps the app running.
 - Mac doesn't idle-sleep while armed (power assertion; display may sleep). **Start at login** (Settings → General, off by default).
-- Help → **Export Diagnostics…** (version, macOS, settings, this run's last hour of logs; credentials redacted).
+- Help → the README. No Export Diagnostics (it needed a save panel and the file entitlement): `log show` covers it.
 - Everything persists across launches except credentials (unless remembered in the Keychain) and mute.
 
 ## 8. Non-functional

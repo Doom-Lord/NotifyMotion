@@ -6,9 +6,9 @@
 
 ## Status
 - Working app on `main`, in daily use on the owner's Mac (SecuritySpy, 1 zone, 5 detect fps, armed).
-- **Next: simplification** to the scope in docs/SIMPLIFY.md (personal use, 1 zone + 1 line, short detection chain, Mac + Tapo alarm). Batches 0–2 done (baseline below; one zone + short chain, settings schema 5; line crossing); Batch 3 (alarm + permissions) next, after the owner's check.
+- **Next: simplification** to the scope in docs/SIMPLIFY.md (personal use, 1 zone + 1 line, short detection chain, Mac + Tapo alarm). Batches 0–3 done (baseline below; one zone + short chain, settings schema 5; line crossing; alarm + 2 entitlements); Batch 4 (capture / resources) next, after the owner's check.
 - Mode: **polish and refactor**. Released **v1.0.0** (build 9) on GitHub 2026-11-30; new releases only when the owner asks (`tools/release/README.md`).
-- Tests: 223 in 47 suites (RTSP + Tapo integration suites skip without their test servers). CI: `.github/workflows/ci.yml` (macos-latest, no Neural Engine → CPU limits in `SteadyStateTests`).
+- Tests: 221 in 46 suites (RTSP + Tapo integration suites skip without their test servers). CI: `.github/workflows/ci.yml` (macos-latest, no Neural Engine → CPU limits in `SteadyStateTests`).
 
 ## Simplification baseline (Batch 0, 2026-11-30, tag `pre-simplify` = 87b9be8)
 - Tests: 228 in 45 suites, all pass with the RTSP + Tapo test servers up (15 skip without them).
@@ -52,6 +52,7 @@ Engineering:
 - 24 h soak on the current build with the hub set up.
 
 ## Recent changes (last 10, newest first)
+- 2026-11-30 Simplification Batch 3: built-in tones only, Play once / Loop until Stop (1 s gap); no import, spoken alerts, Export or Export Diagnostics; 2 entitlements; Alarm page (Zone | Line | General) replaces Sounds + Tapo Hub; Detection tabs (Zone | Line | Detector).
 - 2026-11-30 Simplification Batch 2: one crossing line (two points, Both / A→B / B→A, blue with arrow and A/B), minimal tracker, own sound / confidence / 10 s cooldown, shared second look, line snapshots; Library filter by trigger.
 - 2026-11-30 Simplification Batch 1: one zone (feet only), chain = score → second look (beats every other class) → cooldown; Not a person, Calibrate, masks, Advanced, presets, tracker, night profile removed; Detection page; settings schema 5 with backup.
 - 2026-11-30 Simplification Batch 0: `pre-simplify` tag, settings backup, CPU/memory/test baseline; proposed items decided.
@@ -61,4 +62,3 @@ Engineering:
 - 2026-11-30 Docs trimmed to current state; PHASES/QUESTIONS/FRESH_INSTALL_TEST removed, DECISIONS.md added.
 - 2026-11-30 SecuritySpy is the only way to connect (URL + API key); `/102` probe removed.
 - 2026-11-30 Webcam support removed (3 entitlements left).
-- 2026-11-30 Settings in SecuritySpy's layout: sidebar, card pages, a draft per page with Save / Revert.

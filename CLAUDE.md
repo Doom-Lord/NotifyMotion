@@ -33,8 +33,8 @@ Settings picture.
 - `samples/` holds the owner's private camera snapshots/clips — read them, **never commit them** (git-ignored).
 
 ## Hard rules
-1. **Least permissions.** Exactly 3 entitlements (sandbox, network client, user-selected read-write). Never add an entitlement, Info.plist usage string or framework that triggers a permission prompt without asking first; record why in docs/DECISIONS.md. See docs/PERMISSIONS_AND_PRIVACY.md.
-2. **Credentials: memory by default, Keychain only when the user opts in, never in settings.json, diagnostics or logs.** SecuritySpy API key: memory unless the login sheet's "Remember" is ticked (off by default). Tapo password: memory unless "Remember the password in the Keychain" (on by default). Never print a URL containing credentials; log `auth=***` / `user:***@`. Tests never touch the real Keychain items (inject `MemoryPasswordStore`; the app as test host skips the remembered key and the hub, `Bundle.isUnitTestHost`).
+1. **Least permissions.** Exactly 2 entitlements (sandbox, network client). Never add an entitlement, Info.plist usage string or framework that triggers a permission prompt without asking first; record why in docs/DECISIONS.md. See docs/PERMISSIONS_AND_PRIVACY.md.
+2. **Credentials: memory by default, Keychain only when the user opts in, never in settings.json or logs.** SecuritySpy API key: memory unless the login sheet's "Remember" is ticked (off by default). Tapo password: memory unless "Remember the password in the Keychain" (on by default). Never print a URL containing credentials; log `auth=***` / `user:***@`. Tests never touch the real Keychain items (inject `MemoryPasswordStore`; the app as test host skips the remembered key and the hub, `Bundle.isUnitTestHost`).
 3. **Everything bundled, LAN only.** Works with the internet unplugged.
 4. **Licence compliance.** docs/LICENSING.md; every third-party file gets an entry in `THIRD_PARTY_NOTICES.md`.
 5. **No recording.** Only still JPEG snapshots of events that played a sound.
