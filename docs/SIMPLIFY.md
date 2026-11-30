@@ -1,6 +1,6 @@
 # Simplification plan — target scope (temporary)
 
-**Status: approved by the owner 2026-11-30; Batches 0–4 done; Batch 5 next.** This file is the target. Where it differs from
+**Status: approved by the owner 2026-11-30; Batches 0–5 done; Batch 6 next.** This file is the target. Where it differs from
 PRD.md / ARCHITECTURE.md / DETECTION_AND_PIGEONS.md, this file wins; those docs keep describing the
 *current code* and are updated batch by batch as things change. Delete this file in the last batch.
 
@@ -91,5 +91,5 @@ decoding. Learned "Not a person" boxes are dropped; existing snapshots stay in t
 2. ✅ **Line crossing** (done 2026-11-30; 223 tests): model + minimal tracker + engine, editor (two points, endpoint drag, direction arrow), overlay, snapshot rendering, alarm per trigger, settings. Tests: intersection geometry, direction, endpoint/touching cases, jitter, track loss, cooldown, second-look fail.
 3. ✅ **Alarm + permissions** (done 2026-11-30; 221 tests; Show in Finder still to be checked by eye): remove import, repeat N, snapshot Export (and the approved proposed items), entitlements → 2; verify Show in Finder still works sandboxed. Move each trigger's sound + Tapo switch to the Alarm page (Sounds + Tapo Hub pages merge into it) and add the tabs on Detection and Alarm (see Settings window pages).
 4. ✅ **Capture/resources** (done 2026-11-30; 219 tests; numbers in PROGRESS.md, measured on the test server): remove the detect-stream URL and its plumbing; pause preview drawing when hidden (it didn't before: now by `NSWindow.occlusionState`); measure vs baseline.
-5. **Personal-use cleanup**: the proposed items the owner approved.
+5. ✅ **Personal-use cleanup** (done 2026-11-30; 219 tests): Getting Started removed (first launch shows the login sheet; old `onboardingCompleted` key ignored), `tools/release` and `tools/make_icon` removed, README → short project page (stale screenshots in `docs/images/` removed). The other proposed items were done in Batches 1 and 3.
 6. **Docs + final measure**: PRD, ARCHITECTURE, DETECTION_AND_PIGEONS, DECISIONS, PERMISSIONS (2 entitlements), CLAUDE.md, README; CPU/memory vs baseline into PROGRESS.md; delete this file.

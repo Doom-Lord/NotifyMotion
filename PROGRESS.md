@@ -6,8 +6,8 @@
 
 ## Status
 - Working app on `main`, in daily use on the owner's Mac (SecuritySpy, 1 zone, 5 detect fps, armed).
-- **Next: simplification** to the scope in docs/SIMPLIFY.md (personal use, 1 zone + 1 line, short detection chain, Mac + Tapo alarm). Batches 0–4 done (baseline below; one zone + short chain, settings schema 5; line crossing; alarm + 2 entitlements; one stream + preview pause); Batch 5 (personal-use cleanup) next, after the owner's check.
-- Mode: **polish and refactor**. Released **v1.0.0** (build 9) on GitHub 2026-11-30; new releases only when the owner asks (`tools/release/README.md`).
+- **Next: simplification** to the scope in docs/SIMPLIFY.md (personal use, 1 zone + 1 line, short detection chain, Mac + Tapo alarm). Batches 0–5 done (baseline below; one zone + short chain, settings schema 5; line crossing; alarm + 2 entitlements; one stream + preview pause; personal-use cleanup); Batch 6 (docs + final measure) next, after the owner's check.
+- Mode: **polish and refactor**, personal use. v1.0.0 (build 9) was released on GitHub 2026-11-30; no more releases or DMGs (release tooling removed): build Release, copy to /Applications.
 - Tests: 219 in 46 suites (RTSP + Tapo integration suites skip without their test servers). CI: `.github/workflows/ci.yml` (macos-latest, no Neural Engine → CPU limits in `SteadyStateTests`).
 
 ## Simplification baseline (Batch 0, 2026-11-30, tag `pre-simplify` = 87b9be8)
@@ -44,7 +44,6 @@
 
 ## Backlog (only when the owner asks)
 Product:
-- Fresh-account install test of the v1.0.0 DMG (the owner runs it; not done before the release).
 - Arm schedule (e.g. 22:00–07:00) / away mode.
 - Opt-in macOS notification with a snapshot thumbnail (asks for permission only when enabled).
 - Zone dwell / loitering and direction-of-travel triggers.
@@ -56,13 +55,13 @@ Product:
 - Smooth box tracking between detections; bird trails in debug.
 - Keep an engine running while armed for Bluetooth speakers that clip the first half-second (measure first).
 - Per-zone Test from the Alarm menu; volume preview while dragging.
-- Developer ID signing + notarisation if a paid account appears; release CI job on a tag; Sparkle (opt-in); localisation.
 Engineering:
 - Re-convert the model with an FP16 multi-array input (skip Core ML's CPU BGRA→float).
 - Remaining review cleanup: Regions crop dedup; CoreAudio `scalar<T>` helper (+ fake_speaker `/ 4`); `PolygonEditor.hitVertex` reuse; UI dedup (`ZoneColor`→`Color`, rounding helpers, About `DisclosureGroup`); `TapoController.closeClient()` reuse; test-helper consolidation (iou, bundle tokens, tempDir, polling loops).
 - 24 h soak on the current build with the hub set up.
 
 ## Recent changes (last 10, newest first)
+- 2026-11-30 Simplification Batch 5: Getting Started guide removed (first launch shows the login sheet), `tools/release` + `tools/make_icon` removed, README is a short project page (old screenshots removed).
 - 2026-11-30 Simplification Batch 4: one stream (detect-stream URL, probe and frame ring removed; replay detects on full frames; test server without `--sub`); preview and boxes pause while the main window is hidden; CPU/memory measured on the test server.
 - 2026-11-30 Simplification Batch 3: built-in tones only, Play once / Loop until Stop (1 s gap); no import, spoken alerts, Export or Export Diagnostics; 2 entitlements; Alarm page (Zone | Line | General) replaces Sounds + Tapo Hub; Detection tabs (Zone | Line | Detector).
 - 2026-11-30 Simplification Batch 2: one crossing line (two points, Both / A→B / B→A, blue with arrow and A/B), minimal tracker, own sound / confidence / 10 s cooldown, shared second look, line snapshots; Library filter by trigger.
@@ -70,6 +69,5 @@ Engineering:
 - 2026-11-30 Simplification Batch 0: `pre-simplify` tag, settings backup, CPU/memory/test baseline; proposed items decided.
 - 2026-11-30 Simplification approved: docs/SIMPLIFY.md (target scope + batches).
 - 2026-11-30 v1.0.0 released on GitHub (DMG); README wording updated; Xcode 27.2 recommended settings (arm64 kept).
-- 2026-11-30 Leftover cleanup: CI entitlement check fixed (3), dead code and `VideoSource` protocol removed, SecuritySpy wording in messages, RTSP tests on SecuritySpy URLs.
 - 2026-11-30 Docs trimmed to current state; PHASES/QUESTIONS/FRESH_INSTALL_TEST removed, DECISIONS.md added.
 - 2026-11-30 SecuritySpy is the only way to connect (URL + API key); `/102` probe removed.
