@@ -93,16 +93,13 @@ final class SettingsSession {
             if new.showDebugOverlay != old.showDebugOverlay { det.setShowDebugOverlay(new.showDebugOverlay) }
             if new.filters != old.filters { det.updateFilters { $0 = new.filters } }
             if new.zone != old.zone { det.updateZone { $0 = new.mergedZone(into: $0) } }
-            if new.line != old.line { det.updateLine { $0 = new.mergedLine(into: $0) } }
             return nil
         }
         alarm = SliceEditor(read: { AlarmPage(cam.settings) }, reconcile: { $0.reconciled(with: $1) }) { new, old in
             if new.outputDeviceUID != old.outputDeviceUID { snd.setGlobalDevice(new.outputDeviceUID) }
             if new.loopMaxSeconds != old.loopMaxSeconds { snd.setLoopMax(new.loopMaxSeconds) }
-            if new.oneAlarmAtATime != old.oneAlarmAtATime { snd.setOneAlarmAtATime(new.oneAlarmAtATime) }
             // through the sound controller: it preloads a new sound and moves a playing alarm
-            for t in [new.zone, new.line].compactMap({ $0 })
-            where [old.zone, old.line].contains(where: { $0?.id == t.id && $0?.sound != t.sound }) {
+            if let t = new.zone, let o = old.zone, o.id == t.id, o.sound != t.sound {
                 snd.updateSound(t.id) { $0 = t.sound }
             }
             return nil

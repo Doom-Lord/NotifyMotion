@@ -32,7 +32,7 @@ struct MainView: View {
             .onChange(of: liveRatio) { _, r in if let r { lastRatio = r } }
             .onChange(of: editor.isEditing) { was, now in if was, !now { openSettings() } }
             // whatever started the edit, Settings comes back on the matching tab
-            .onChange(of: editor.target) { _, t in if let t { model.detectionTab = t.isLine ? .line : .zone } }
+            .onChange(of: editor.target) { _, t in if t != nil { model.detectionTab = .zone } }
             .environment(model.camera)
             .environment(model.detection)
             .environment(model.zoneEditor)
@@ -59,7 +59,7 @@ private struct PreviewContextMenu: View {
         Button(model.sound.armed ? "Disarm" : "Arm") { model.sound.toggleArmed() }
         if model.sound.isPlaying { Button("Stop Sound") { model.sound.stopAll() } }
         Divider()
-        Button("Zone and Line…") { open(.detection) }
+        Button("Zone…") { open(.detection) }
         Button("Camera…") { open(.camera) }
         #if DEBUG
         if model.camera.clip != nil { Button("Back to Camera") { model.camera.retry() } }
@@ -189,7 +189,6 @@ private struct ZonesLayer: View {
     var body: some View {
         let size = CGSize(width: camera.previewStats.width, height: camera.previewStats.height)
         ZonesOverlay(zone: detection.zone, flashing: detection.zone.map { detection.flashing.contains($0.id) } ?? false,
-                     line: detection.line, lineFlashing: detection.line.map { detection.flashing.contains($0.id) } ?? false,
                      contentSize: camera.state.isLive ? size : .zero, editorModel: editor, detection: detection)
     }
 }

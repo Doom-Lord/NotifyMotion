@@ -85,10 +85,9 @@ final class LibraryController {
     func capture(_ e: TriggerEvent, frame: Frame) {
         guard let store else { return }
         let zone = camera.settings.zone.flatMap { $0.id == e.zoneID ? $0 : nil }
-        let line = camera.settings.line.flatMap { $0.id == e.zoneID ? $0 : nil }
-        let sound = (zone?.sound ?? line?.sound).map { soundName($0.soundID) } ?? ""
-        let req = SnapshotRequest(event: e, zoneColor: line == nil ? Zone.color : CrossingLine.color, zonePoints: zone?.points ?? [],
-                                  line: line, soundName: sound, frame: frame)
+        let sound = zone.map { soundName($0.sound.soundID) } ?? ""
+        let req = SnapshotRequest(event: e, zoneColor: Zone.color, zonePoints: zone?.points ?? [],
+                                  soundName: sound, frame: frame)
         saving += 1
         Task.detached(priority: .utility) { [weak self] in
             let start = ContinuousClock.now

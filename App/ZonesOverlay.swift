@@ -3,57 +3,40 @@ import AppKit
 import Observation
 import SwiftUI
 
-/// The zone or the line being drawn or edited on the preview.
+/// The zone being drawn or edited on the preview.
 @MainActor
 @Observable
 final class ZoneEditorModel {
     enum Target: Equatable {
-        /// nil id = a new zone / line
+        /// nil id = a new zone
         case zone(UUID?)
-        case line(UUID?)
 
         var id: UUID? {
             switch self {
-            case .zone(let id), .line(let id): id
+            case .zone(let id): id
             }
         }
-
-        var isLine: Bool { if case .line = self { true } else { false } }
     }
 
     private(set) var target: Target?
     var editor = PolygonEditor()
-    var lineEditor = LineEditor()
     private(set) var message: String?
 
     var isEditing: Bool { target != nil }
-    var isEditingLine: Bool { target?.isLine ?? false }
 
     func begin(_ target: Target, points: [CGPoint] = []) {
         self.target = target
         editor = points.isEmpty ? PolygonEditor() : PolygonEditor(points: points)
-        lineEditor = LineEditor()
-        message = nil
-    }
-
-    func begin(line: CrossingLine?) {
-        target = .line(line?.id)
-        lineEditor = line.map { LineEditor(start: $0.start, end: $0.end) } ?? LineEditor()
         message = nil
     }
 
     /// The shape is complete enough for Done.
-    var canFinish: Bool { isEditingLine ? lineEditor.canFinish : editor.canFinish }
+    var canFinish: Bool { editor.canFinish }
 
     /// "Undo Point" applies (drawing, with a point placed).
-    var canUndoPoint: Bool {
-        isEditingLine ? lineEditor.phase == .drawing && lineEditor.start != nil
-            : editor.phase == .drawing && !editor.points.isEmpty
-    }
+    var canUndoPoint: Bool { editor.phase == .drawing && !editor.points.isEmpty }
 
-    func undoPoint() {
-        if isEditingLine { lineEditor.undo() } else { editor.deleteSelected() }
-    }
+    func undoPoint() { editor.deleteSelected() }
 
     func cancel() {
         target = nil
@@ -64,7 +47,6 @@ final class ZoneEditorModel {
     @discardableResult
     func finish(_ detection: DetectionController) -> Bool {
         guard let target else { return false }
-        if case .line(let id) = target { return finishLine(id, detection) }
         guard editor.canFinish else {
             message = editor.points.count < 3 ? "Add at least 3 points."
                 : !Geometry.isValidPolygon(editor.points) ? "The shape is too small. Spread the points out."
@@ -79,41 +61,19 @@ final class ZoneEditorModel {
             let zone = detection.newZone(points: points)
             detection.updateZone { $0 = zone }
             Log.zone.notice("zone added: \(points.count, privacy: .public) points")
-        case .line:
-            return false
         }
         self.target = nil
         message = nil
         return true
     }
-
-    private func finishLine(_ id: UUID?, _ detection: DetectionController) -> Bool {
-        guard lineEditor.canFinish, let a = lineEditor.start, let b = lineEditor.end else {
-            message = lineEditor.end == nil ? "Click both ends of the line." : "The line is too short. Drag an end further."
-            return false
-        }
-        if let id {
-            detection.updateLine { if $0?.id == id { $0?.start = a; $0?.end = b } }
-        } else {
-            let line = detection.newLine(start: a, end: b)
-            detection.updateLine { $0 = line }
-            Log.zone.notice("line added")
-        }
-        target = nil
-        message = nil
-        return true
-    }
 }
 
-/// The zone (semi-transparent, flashing when it fires) and the line (blue, with its direction arrow and
-/// A / B sides) over the preview, plus the interactive editor. No names on the picture (owner, 2026-11-30:
-/// they covered the camera's clock); cooldowns are title-bar badges. Clicks pass through unless
+/// The zone (semi-transparent, flashing when it fires) over the preview, plus the interactive editor. No
+/// names on the picture (owner, 2026-11-30: they covered the camera's clock); cooldowns are title-bar badges. Clicks pass through unless
 /// something is being edited.
 struct ZonesOverlay: NSViewRepresentable {
     let zone: Zone?
     let flashing: Bool
-    let line: CrossingLine?
-    let lineFlashing: Bool
     let contentSize: CGSize
     let editorModel: ZoneEditorModel
     let detection: DetectionController
@@ -126,8 +86,8 @@ struct ZonesOverlay: NSViewRepresentable {
     }
 
     func updateNSView(_ view: ZonesNSView, context: Context) {
-        view.update(zone: zone, flashing: flashing, line: line, lineFlashing: lineFlashing, contentSize: contentSize,
-                    target: editorModel.target, editor: editorModel.editor, lineEditor: editorModel.lineEditor)
+        view.update(zone: zone, flashing: flashing, contentSize: contentSize,
+                    target: editorModel.target, editor: editorModel.editor)
     }
 }
 
@@ -136,12 +96,9 @@ final class ZonesNSView: NSView {
     weak var detection: DetectionController?
     private var zone: Zone?
     private var flashing = false
-    private var line: CrossingLine?
-    private var lineFlashing = false
     private var contentSize: CGSize = .zero
     private var target: ZoneEditorModel.Target?
     private var editor = PolygonEditor()
-    private var lineEditor = LineEditor()
     private var flashTimer: Timer?
     private var flashOn = false
     private var trackingArea: NSTrackingArea?
@@ -149,21 +106,17 @@ final class ZonesNSView: NSView {
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { target != nil }
 
-    func update(zone: Zone?, flashing: Bool, line: CrossingLine?, lineFlashing: Bool, contentSize: CGSize,
-                target: ZoneEditorModel.Target?, editor: PolygonEditor, lineEditor: LineEditor) {
+    func update(zone: Zone?, flashing: Bool, contentSize: CGSize,
+                target: ZoneEditorModel.Target?, editor: PolygonEditor) {
         let startedEditing = target != nil && self.target == nil
-        guard zone != self.zone || flashing != self.flashing || line != self.line || lineFlashing != self.lineFlashing
-                || contentSize != self.contentSize || target != self.target || editor != self.editor
-                || lineEditor != self.lineEditor else { return }
+        guard zone != self.zone || flashing != self.flashing
+                || contentSize != self.contentSize || target != self.target || editor != self.editor else { return }
         self.zone = zone
-        self.line = line
         self.contentSize = contentSize
         self.target = target
         self.editor = editor
-        self.lineEditor = lineEditor
-        if flashing != self.flashing || lineFlashing != self.lineFlashing {
+        if flashing != self.flashing {
             self.flashing = flashing
-            self.lineFlashing = lineFlashing
             updateFlashTimer()
         }
         if startedEditing { window?.makeFirstResponder(self) }
@@ -171,7 +124,7 @@ final class ZonesNSView: NSView {
     }
 
     private func updateFlashTimer() {
-        if !flashing && !lineFlashing {
+        if !flashing {
             flashTimer?.invalidate()
             flashTimer = nil
             flashOn = false
@@ -219,49 +172,32 @@ final class ZonesNSView: NSView {
     // MARK: Mouse & keys (editing only)
 
     override func mouseDown(with event: NSEvent) {
-        guard let model = editorModel, let target else { return }
+        guard let model = editorModel, target != nil else { return }
         window?.makeFirstResponder(self)
-        if target.isLine {
-            model.lineEditor.mouseDown(normalised(event), scale: video.size)
-        } else {
-            model.editor.mouseDown(normalised(event), scale: video.size)
-        }
+        model.editor.mouseDown(normalised(event), scale: video.size)
     }
 
     override func mouseDragged(with event: NSEvent) {
-        if target?.isLine == true {
-            editorModel?.lineEditor.mouseDragged(normalised(event))
-        } else {
-            editorModel?.editor.mouseDragged(normalised(event))
-        }
+        editorModel?.editor.mouseDragged(normalised(event))
     }
 
     override func mouseUp(with event: NSEvent) {
-        if target?.isLine == true {
-            editorModel?.lineEditor.mouseUp(normalised(event), scale: video.size)
-        } else {
-            editorModel?.editor.mouseUp(normalised(event), scale: video.size)
-        }
+        editorModel?.editor.mouseUp(normalised(event), scale: video.size)
     }
 
     override func mouseMoved(with event: NSEvent) {
-        guard let model = editorModel, let target else { return }
-        if target.isLine {
-            guard model.lineEditor.phase == .drawing, model.lineEditor.start != nil else { return }
-            model.lineEditor.hover = Geometry.clampUnit(normalised(event))
-        } else {
-            guard model.editor.phase == .drawing, !model.editor.points.isEmpty else { return }
-            model.editor.hover = Geometry.clampUnit(normalised(event))
-        }
+        guard let model = editorModel, target != nil else { return }
+        guard model.editor.phase == .drawing, !model.editor.points.isEmpty else { return }
+        model.editor.hover = Geometry.clampUnit(normalised(event))
     }
 
     override func keyDown(with event: NSEvent) {
-        guard let model = editorModel, let target else { return super.keyDown(with: event) }
+        guard let model = editorModel, target != nil else { return super.keyDown(with: event) }
         switch event.keyCode {
         case 36, 76: // Return, Enter
-            if !target.isLine, model.editor.phase == .drawing { model.editor.close() } else if let d = detection { model.finish(d) }
+            if model.editor.phase == .drawing { model.editor.close() } else if let d = detection { model.finish(d) }
         case 51, 117: // Delete, Forward delete
-            if target.isLine { model.lineEditor.undo() } else { model.editor.deleteSelected() }
+            model.editor.deleteSelected()
         case 53: // Esc
             model.cancel()
         default:
@@ -278,77 +214,7 @@ final class ZonesNSView: NSView {
             let fill: CGFloat = flashing ? (flashOn ? 0.55 : 0.2) : (z.enabled ? 0.18 : 0.06)
             drawShape(z.points, color: c, fillAlpha: fill, dashed: !z.enabled, lineWidth: flashing ? 4 : 2)
         }
-        if let l = line, target != .line(l.id) {
-            drawLine(l.start, l.end, direction: l.direction, dashed: !l.enabled,
-                     lineWidth: lineFlashing ? (flashOn ? 5 : 3) : 3)
-        }
-        if let target {
-            if target.isLine { drawLineEditor() } else { drawEditor(target) }
-        }
-    }
-
-    /// The line with its arrow across the middle and "A" / "B" on the two sides.
-    private func drawLine(_ a: CGPoint, _ b: CGPoint, direction: CrossingLine.Direction, dashed: Bool,
-                          lineWidth: CGFloat) {
-        let color = NSColor(CrossingLine.color)
-        let p1 = view(a), p2 = view(b)
-        let path = NSBezierPath()
-        path.move(to: p1)
-        path.line(to: p2)
-        path.lineCapStyle = .round
-        NSColor.white.withAlphaComponent(0.8).setStroke()
-        path.lineWidth = lineWidth + 2
-        path.stroke()
-        color.setStroke()
-        path.lineWidth = lineWidth
-        if dashed { path.setLineDash([6, 4], count: 2, phase: 0) }
-        path.stroke()
-
-        let marks = LineMarks(p1, p2, direction: direction, length: 34)
-        for arrow in marks.arrows {
-            let (h1, h2) = LineMarks.headStrokes(tail: arrow.tail, head: arrow.head, size: 9)
-            let ap = NSBezierPath()
-            ap.move(to: arrow.tail); ap.line(to: arrow.head)
-            ap.move(to: h1); ap.line(to: arrow.head); ap.line(to: h2)
-            ap.lineCapStyle = .round
-            ap.lineJoinStyle = .round
-            NSColor.white.setStroke()
-            ap.lineWidth = 5
-            ap.stroke()
-            color.setStroke()
-            ap.lineWidth = 2.5
-            ap.stroke()
-        }
-        drawSideLabel("A", at: marks.aLabel, color: color)
-        drawSideLabel("B", at: marks.bLabel, color: color)
-    }
-
-    private func drawSideLabel(_ text: String, at c: CGPoint, color: NSColor) {
-        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12, weight: .bold), .foregroundColor: NSColor.white]
-        let size = (text as NSString).size(withAttributes: attrs)
-        let d = max(size.width, size.height) + 6
-        let r = CGRect(x: c.x - d / 2, y: c.y - d / 2, width: d, height: d)
-        color.withAlphaComponent(0.9).setFill()
-        NSBezierPath(ovalIn: r).fill()
-        (text as NSString).draw(at: CGPoint(x: c.x - size.width / 2, y: c.y - size.height / 2), withAttributes: attrs)
-    }
-
-    private func drawLineEditor() {
-        let e = lineEditor
-        let direction = line?.direction ?? .both
-        if let a = e.start, let b = e.end ?? e.hover {
-            drawLine(a, b, direction: direction, dashed: e.end == nil, lineWidth: 3)
-        }
-        let color = NSColor(CrossingLine.color)
-        for p in [e.start, e.end].compactMap({ $0 }).map(view) {
-            let r = CGRect(x: p.x - 5, y: p.y - 5, width: 10, height: 10)
-            NSColor.white.setFill()
-            NSBezierPath(ovalIn: r).fill()
-            color.setStroke()
-            let o = NSBezierPath(ovalIn: r)
-            o.lineWidth = 2
-            o.stroke()
-        }
+        if let target { drawEditor(target) }
     }
 
     private func drawShape(_ points: [CGPoint], color: NSColor, fillAlpha: CGFloat, dashed: Bool,
@@ -431,17 +297,10 @@ extension ZoneEditorModel {
         case nil: ""
         case .zone(nil): "New zone"
         case .zone(_?): "Edit \(detection.zone?.name ?? "zone")"
-        case .line(nil): "New line"
-        case .line(_?): "Edit \(detection.line?.name ?? "line")"
         }
     }
 
     var hint: String {
-        if isEditingLine {
-            return lineEditor.phase == .drawing
-                ? "Click one end of the line, then the other (or drag from one end to the other). People fire it when their feet cross it."
-                : "Drag either end · Return saves · Esc cancels. The direction is set on the Detection page."
-        }
         if editor.phase == .drawing {
             return "Click points on the ground (or drag a rectangle). Click the first point or press Return to close. Max 12 points."
         }
@@ -450,9 +309,6 @@ extension ZoneEditorModel {
 
     /// Fits the title bar; `hint` goes in its tooltip.
     var shortHint: String {
-        if isEditingLine {
-            return lineEditor.phase == .drawing ? "Click both ends of the line" : "Drag the ends · Return saves"
-        }
         if editor.phase == .drawing {
             return "Click points on the ground · Return closes"
         }
@@ -460,7 +316,7 @@ extension ZoneEditorModel {
     }
 }
 
-/// Undo Point / Cancel / Done for the shape or line being edited.
+/// Undo Point / Cancel / Done for the shape being edited.
 struct ZoneEditButtons: View {
     @Environment(ZoneEditorModel.self) private var model
     @Environment(DetectionController.self) private var detection
@@ -472,7 +328,7 @@ struct ZoneEditButtons: View {
         Button("Cancel", role: .cancel) { model.cancel() }
             .keyboardShortcut(.cancelAction)
         Button("Done") {
-            if !model.isEditingLine, model.editor.phase == .drawing { model.editor.close() }
+            if model.editor.phase == .drawing { model.editor.close() }
             model.finish(detection)
         }
         .keyboardShortcut(.defaultAction)

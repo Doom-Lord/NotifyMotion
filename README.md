@@ -2,7 +2,7 @@
 
 A small, private macOS app for personal use. It watches **one camera** through **SecuritySpy**, runs a
 bundled **YOLOv9** person detector on the Mac's Neural Engine, and when a **person** (not a pigeon) steps
-into **the zone** or crosses **the line** you draw, it plays a sound on the Mac's speakers or a
+into **the zone** you draw, it plays a sound on the Mac's speakers or a
 connected speaker. Each alarm keeps a still JPEG snapshot in a library.
 
 No video recording, no cloud, no account, no telemetry; it works with the internet unplugged. Not
@@ -25,8 +25,8 @@ Copy `build/Build/Products/Release/NotifyMotion.app` to `/Applications`.
   no audio, a resource token or API key; paste the whole Result, `auth=` included). It is saved, so later
   launches connect at once; the sheet comes back only if SecuritySpy rejects the token. To change it, paste a
   new link in Settings → Camera. SecuritySpy on another Mac → allow **Local Network** once.
-- **Settings** (⌘,): General, Camera, **Detection** (Zone | Line | Detector: draw and tune the zone and the
-  line, confidence, second look, detect rate, debug overlay), **Alarm** (Zone | Line | General: tone, volume,
+- **Settings** (⌘,): General, Camera, **Detection** (Zone | Detector: draw and tune the zone, confidence,
+  second look, detect rate, debug overlay), **Alarm** (Zone | General: tone, volume,
   output, Play once / Loop until Stop), Snapshots (retention).
 - **Arm / Disarm, Mute, Stop** from the title bar, the menu-bar shield or the Alarm menu. Closing the window
   keeps it watching; quit from the menu-bar shield or ⌘Q.

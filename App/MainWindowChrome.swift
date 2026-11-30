@@ -182,7 +182,7 @@ private struct StatusBadges: View {
     }
 }
 
-/// "Zone 24 s" / "Line 8 s" in the zone's / the line's colour while it is in cooldown after firing. Ticks
+/// "Zone 24 s" in the zone's colour while it is in cooldown after firing. Ticks
 /// once a second only while one is running (no title-bar redraws otherwise). The seconds are worked out
 /// from `now` before the rows are built: a row whose inputs don't change is not redrawn.
 private struct CooldownBadges: View {
@@ -192,13 +192,12 @@ private struct CooldownBadges: View {
     private struct Badge: Identifiable, Equatable {
         var id: String { kind }
         let kind: String, name: String, color: Color, left: Int
-        /// The zone's re-arm-when-empty time (nil for the line, or when off).
+        /// The zone's re-arm-when-empty time (nil when off).
         var rearm: Int?
     }
 
     var body: some View {
-        let running = [detection.zone.flatMap { z in detection.cooldownUntil[z.id].map { ("Zone", z.name, Color(Zone.color), $0) } },
-                       detection.line.flatMap { l in detection.cooldownUntil[l.id].map { ("Line", l.name, Color(CrossingLine.color), $0) } }]
+        let running = [detection.zone.flatMap { z in detection.cooldownUntil[z.id].map { ("Zone", z.name, Color(Zone.color), $0) } }]
             .compactMap { $0 }
         let badges = running.compactMap { kind, name, color, until in
             DetectionController.cooldownSecondsLeft(until: until, now: now).map {

@@ -17,21 +17,19 @@ struct AppSettings: Codable, Equatable, Sendable {
     var detection = DetectionSettings()
     /// The detection zone (PRD §4), normalised coordinates; nil = none drawn yet.
     var zone: Zone?
-    /// The crossing line (PRD §4), normalised; nil = none drawn yet (never triggers).
-    var line: CrossingLine?
     /// Confidence and second-look thresholds (Settings → Detection).
     var filters = FilterSettings()
-    /// Arm state, output device, imported sounds (PRD §5, §7). The zone's and the line's own sounds are on them.
+    /// Arm state, output device, imported sounds (PRD §5, §7). The zone's own sound is on it.
     var sound = SoundSettings()
     /// Snapshot retention (PRD §6).
     var library = LibrarySettings()
 
     // Keys of older files that are no longer read: `zones` (converted, see `convertedZone`), `masks`,
     // `falsePositives`, `source`, `webcam*`, most of `filters`, `onboardingCompleted` (the
-    // Getting Started guide, removed in simplification Batch 5) and `tapo` (the Tapo hub siren, removed
-    // 2026-11-30).
+    // Getting Started guide, removed in simplification Batch 5), `tapo` (the Tapo hub siren, removed
+    // 2026-11-30) and `line` (the crossing line, removed 2026-11-30: it missed people the gate hid).
     enum CodingKeys: String, CodingKey {
-        case schemaVersion, cameraName, rtsp, detection, zone, line
+        case schemaVersion, cameraName, rtsp, detection, zone
         case filters, sound, library
     }
 
@@ -98,7 +96,6 @@ struct AppSettings: Codable, Equatable, Sendable {
         rtsp = c.value(.rtsp, d.rtsp)
         detection = c.value(.detection, d.detection)
         zone = schemaVersion < 5 ? Self.convertedZone(decoder) : c.optional(.zone)
-        line = c.optional(.line)
         filters = c.value(.filters, d.filters)
         sound = c.value(.sound, d.sound)
         library = c.value(.library, d.library)
@@ -144,7 +141,6 @@ struct AppSettings: Codable, Equatable, Sendable {
         s.detection.fps = min(max(s.detection.fps, DetectionSettings.fpsRange.lowerBound), DetectionSettings.fpsRange.upperBound)
         s.filters = s.filters.sanitized()
         s.zone = s.zone.map { $0.sanitized() }.flatMap { $0.isValid ? $0 : nil }
-        s.line = s.line.map { $0.sanitized() }.flatMap { $0.isValid ? $0 : nil }
         s.sound = s.sound.sanitized()
         s.library = s.library.sanitized()
         return s

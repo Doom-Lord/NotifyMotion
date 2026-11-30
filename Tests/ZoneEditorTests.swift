@@ -138,7 +138,6 @@ struct FrameProcessorTests {
         let t0 = events[0].at
         #expect(fired.zoneCooldownUntil == t0 + .seconds(zone.cooldownSeconds))
         #expect(outs[5].engine.zoneCooldownUntil == fired.zoneCooldownUntil)
-        #expect(fired.lineCooldownUntil == nil)
     }
 
     @Test func pigeonPhotoNeverTriggers() async throws {

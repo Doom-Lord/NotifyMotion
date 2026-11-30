@@ -7,8 +7,8 @@ import ImageIO
 import UniformTypeIdentifiers
 import VideoToolbox
 
-/// Turns a main-stream frame into the two snapshot JPEGs (PRD §6): the full frame with the zone (or
-/// the line and its direction arrow) and the person box drawn on it, and a clean crop of the person. No EXIF/GPS metadata is written.
+/// Turns a main-stream frame into the two snapshot JPEGs (PRD §6): the full frame with the zone
+/// and the person box drawn on it, and a clean crop of the person. No EXIF/GPS metadata is written.
 /// Runs on whatever thread calls it (the library saves on a background task).
 enum SnapshotRenderer {
     static let jpegQuality = 0.8
@@ -35,15 +35,15 @@ enum SnapshotRenderer {
         }
     }
 
-    static func render(_ frame: Frame, box: CGRect, zonePoints: [CGPoint], line: CrossingLine? = nil, color: ZoneColor,
+    static func render(_ frame: Frame, box: CGRect, zonePoints: [CGPoint], color: ZoneColor,
                        label: String) throws -> Output {
         guard let image = cgImage(from: frame.pixelBuffer) else { throw RenderError.convert }
-        return try render(image, box: box, zonePoints: zonePoints, line: line, color: color, label: label)
+        return try render(image, box: box, zonePoints: zonePoints, color: color, label: label)
     }
 
-    static func render(_ image: CGImage, box: CGRect, zonePoints: [CGPoint], line: CrossingLine? = nil, color: ZoneColor,
+    static func render(_ image: CGImage, box: CGRect, zonePoints: [CGPoint], color: ZoneColor,
                        label: String) throws -> Output {
-        guard let annotated = annotate(image, box: box, zonePoints: zonePoints, line: line, color: color, label: label) else { throw RenderError.draw }
+        guard let annotated = annotate(image, box: box, zonePoints: zonePoints, color: color, label: label) else { throw RenderError.draw }
         let rect = cropRect(box: box, width: image.width, height: image.height)
         guard let cropped = image.cropping(to: rect) else { throw RenderError.draw }
         guard let a = jpeg(annotated), let c = jpeg(cropped) else { throw RenderError.encode }
@@ -62,7 +62,7 @@ enum SnapshotRenderer {
         SecondLook.cropRect(for: box, frameWidth: width, frameHeight: height, padding: cropPadding, minPixels: cropMinPixels)
     }
 
-    static func annotate(_ image: CGImage, box: CGRect, zonePoints: [CGPoint], line: CrossingLine? = nil, color: ZoneColor,
+    static func annotate(_ image: CGImage, box: CGRect, zonePoints: [CGPoint], color: ZoneColor,
                          label: String) -> CGImage? {
         let w = image.width, h = image.height
         guard w > 0, h > 0, let space = CGColorSpace(name: CGColorSpace.sRGB),
@@ -85,21 +85,6 @@ enum SnapshotRenderer {
             ctx.setStrokeColor(red: zc.r, green: zc.g, blue: zc.b, alpha: 0.9)
             ctx.setLineWidth(max(3 * unit, 2))
             ctx.drawPath(using: .fillStroke)
-        }
-        if let line {
-            // marks are computed y-down in pixels, then flipped like every other point
-            let a = CGPoint(x: line.start.x * fw, y: line.start.y * fh), b = CGPoint(x: line.end.x * fw, y: line.end.y * fh)
-            func flip(_ q: CGPoint) -> CGPoint { CGPoint(x: q.x, y: fh - q.y) }
-            ctx.setStrokeColor(red: zc.r, green: zc.g, blue: zc.b, alpha: 0.95)
-            ctx.setLineWidth(max(4 * unit, 2))
-            ctx.setLineCap(.round)
-            ctx.setLineJoin(.round)
-            ctx.strokeLineSegments(between: [flip(a), flip(b)])
-            let marks = LineMarks(a, b, direction: line.direction, length: 60 * unit)
-            for arrow in marks.arrows {
-                let (h1, h2) = LineMarks.headStrokes(tail: arrow.tail, head: arrow.head, size: 16 * unit)
-                ctx.strokeLineSegments(between: [flip(arrow.tail), flip(arrow.head), flip(h1), flip(arrow.head), flip(h2), flip(arrow.head)])
-            }
         }
 
         let b = CGRect(x: box.minX * fw, y: (1 - box.maxY) * fh, width: box.width * fw, height: box.height * fh)

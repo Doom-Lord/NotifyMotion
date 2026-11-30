@@ -108,14 +108,11 @@ struct SettingsPagesTests {
         #expect(saved?.sound == gate.sound && saved?.name == "Front")
     }
 
-    @Test func alarmPageHoldsBothSoundsAndTheDefaults() {
+    @Test func alarmPageHoldsTheZoneSoundAndTheDefaults() {
         var s = settings(zone: zone("Gate"))
-        s.line = CrossingLine(name: "Path", start: CGPoint(x: 0.1, y: 0.5), end: CGPoint(x: 0.9, y: 0.5))
-        s.line?.sound.mode = .loop
         s.sound.loopMaxSeconds = 300
         let page = AlarmPage(s)
-        #expect(page.zone?.name == "Gate" && page.zone?.kind == .zone && page.zone?.kindName == "zone")
-        #expect(page.line?.sound.mode == .loop && page.line?.kindName == "line")
+        #expect(page.zone?.name == "Gate" && page.zone?.kindName == "zone")
         #expect(page.loopMaxSeconds == 300)
     }
 

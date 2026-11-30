@@ -28,10 +28,10 @@ final class FrameProcessor {
                  isolation: isolated (any Actor)? = #isolation) async throws -> Output {
         let now = frame.receivedAt
 
-        // Region of interest: crop around the zone and the line.
+        // Region of interest: crop around the zone.
         var crop: CGRect?
         var roi: CGRect?
-        if let r = RegionOfInterest.rect(around: RegionOfInterest.boxes(zone: engine.config.zone, line: engine.config.line)),
+        if let r = RegionOfInterest.rect(around: RegionOfInterest.boxes(zone: engine.config.zone)),
            let c = RegionOfInterest.cropPixels(r, frameWidth: frame.width, frameHeight: frame.height) {
             crop = c
             roi = CGRect(x: c.minX / Double(frame.width), y: c.minY / Double(frame.height),
@@ -56,10 +56,9 @@ final class FrameProcessor {
         }
         out.events = engine.resolve(out.secondLooks, at: now, date: date)
         out.zoneCooldownUntil = engine.zoneState.cooldownUntil
-        out.lineCooldownUntil = engine.lineState.cooldownUntil
         for e in out.events {
             Log.zone.notice("""
-                TRIGGER \(e.zoneName, privacy: .public)\(e.crossing.map { " " + $0.label } ?? "", privacy: .public): score \(String(format: "%.2f", e.score), privacy: .public), \
+                TRIGGER \(e.zoneName, privacy: .public): score \(String(format: "%.2f", e.score), privacy: .public), \
                 second look \(String(format: "%.2f", e.secondLookScore), privacy: .public), \
                 box \(String(format: "%.3f,%.3f %.3fx%.3f", e.rect.minX, e.rect.minY, e.rect.width, e.rect.height), privacy: .public)
                 """)

@@ -75,19 +75,6 @@ struct SnapshotRendererTests {
         #expect(edge.maxX <= 1920 && edge.maxY <= 1080 && edge.width >= 96 && edge.height >= 96)
     }
 
-    @Test func annotatesTheLineInsteadOfAZone() throws {
-        let pb = solidBGRA(width: 640, height: 360, b: 40, g: 40, r: 40)
-        let image = try #require(SnapshotRenderer.cgImage(from: pb))
-        let line = CrossingLine(start: CGPoint(x: 0.1, y: 0.8), end: CGPoint(x: 0.9, y: 0.8), direction: .aToB)
-        let a = try #require(SnapshotRenderer.annotate(image, box: CGRect(x: 0.5, y: 0.1, width: 0.1, height: 0.3), zonePoints: [],
-                                                       line: line, color: CrossingLine.color, label: "Human 90% · Line A→B"))
-        let px = rgba(a)
-        let onLine = px(100, 288) // y = 0.8 × 360, top-down
-        #expect(onLine.b > 200 && onLine.r < 80)
-        let off = px(100, 200)
-        #expect(abs(Int(off.b) - 40) <= 2)
-    }
-
     @Test func annotatesBoxAndZoneAndEncodesJPEG() throws {
         let pb = solidBGRA(width: 640, height: 360, b: 40, g: 40, r: 40)
         let image = try #require(SnapshotRenderer.cgImage(from: pb))
