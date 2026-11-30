@@ -1,6 +1,6 @@
 # Simplification plan — target scope (temporary)
 
-**Status: approved by the owner 2026-11-30; Batches 0–3 done; Batch 4 next.** This file is the target. Where it differs from
+**Status: approved by the owner 2026-11-30; Batches 0–4 done; Batch 5 next.** This file is the target. Where it differs from
 PRD.md / ARCHITECTURE.md / DETECTION_AND_PIGEONS.md, this file wins; those docs keep describing the
 *current code* and are updated batch by batch as things change. Delete this file in the last batch.
 
@@ -90,6 +90,6 @@ decoding. Learned "Not a person" boxes are dropped; existing snapshots stay in t
 1. ✅ **Detection core** (done 2026-11-30; 197 tests): new chain (steps 1–3, 5, 6 for the zone), remove the listed layers/presets/Advanced/night/masks/second zone, settings schema 5 conversion, tests updated (delete tests of removed layers, keep/adapt zone, ROI, second look, cooldown, postprocess).
 2. ✅ **Line crossing** (done 2026-11-30; 223 tests): model + minimal tracker + engine, editor (two points, endpoint drag, direction arrow), overlay, snapshot rendering, alarm per trigger, settings. Tests: intersection geometry, direction, endpoint/touching cases, jitter, track loss, cooldown, second-look fail.
 3. ✅ **Alarm + permissions** (done 2026-11-30; 221 tests; Show in Finder still to be checked by eye): remove import, repeat N, snapshot Export (and the approved proposed items), entitlements → 2; verify Show in Finder still works sandboxed. Move each trigger's sound + Tapo switch to the Alarm page (Sounds + Tapo Hub pages merge into it) and add the tabs on Detection and Alarm (see Settings window pages).
-4. **Capture/resources**: remove the detect-stream URL and its plumbing; pause preview drawing when hidden; measure vs baseline.
+4. ✅ **Capture/resources** (done 2026-11-30; 219 tests; numbers in PROGRESS.md, measured on the test server): remove the detect-stream URL and its plumbing; pause preview drawing when hidden (it didn't before: now by `NSWindow.occlusionState`); measure vs baseline.
 5. **Personal-use cleanup**: the proposed items the owner approved.
 6. **Docs + final measure**: PRD, ARCHITECTURE, DETECTION_AND_PIGEONS, DECISIONS, PERMISSIONS (2 entitlements), CLAUDE.md, README; CPU/memory vs baseline into PROGRESS.md; delete this file.
