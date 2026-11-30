@@ -7,7 +7,7 @@
 ## Status
 - Working app on `main`, in daily use on the owner's Mac (SecuritySpy, 1 zone + 1 line, 5 detect fps, armed).
 - **Simplification done** (2026-11-30, Batches 0–6; plan: `git show 790ade7:docs/SIMPLIFY.md`, old code: tag `pre-simplify`): personal use, one stream, 1 zone + 1 line, short chain, Mac tone, 2 entitlements. Tapo hub siren removed afterwards (same day). Numbers below.
-- Mode: **polish and refactor**, personal use. v1.0.0 (build 9) was released on GitHub 2026-11-30; no more releases or DMGs (release tooling removed): build Release, copy to /Applications.
+- Mode: **polish and refactor**, personal use. v1.1.0 (build 10) released on GitHub 2026-11-30 at the owner's request (v1.0.0 build 9 earlier the same day); releases only when the owner asks, otherwise build Release and copy to /Applications.
 - Tests: 209 in 45 suites (the RTSP integration suite skips without its test server). CI: `.github/workflows/ci.yml` (macos-latest, no Neural Engine → CPU limits in `SteadyStateTests`).
 
 ## Simplification: baseline vs final (owner's Debug build from Xcode, live camera, armed, 5 fps, debug overlay on)
@@ -73,6 +73,7 @@ Engineering:
 - 24 h soak on the current build.
 
 ## Recent changes (last 10, newest first)
+- 2026-11-30 v1.1.0 (build 10) released on GitHub with a DMG (owner asked); README has a Download section.
 - 2026-11-30 New built-in tone "Modern buzzer" (the owner's WAV, converted to 48 kHz mono CAF, 2.7 s): 8 tones; no import, no entitlement.
 - 2026-11-30 Crossing line back (the removal was reverted the same hour: replay showed it is what catches people at the gate); detection now always runs on the whole frame (no ROI crop or "detect region" box): a zone-only crop had hidden everyone at the gate and on the street.
 - 2026-11-30 Zone "Counts when" rule (Settings → Detection → Zone): Feet inside (default, as before) / Legs inside (bottom 40 % of the box overlaps) / Any overlap.
@@ -82,4 +83,3 @@ Engineering:
 - 2026-11-30 Line not firing on the gate clips: the line sat on the gate threshold, where feet are never seen on the far side (gate leaf / bars hide them); replay shows a line ~1 m inside fires on entry and exit. Replay `--verbose` prints feet point + side; placement note in DETECTION_AND_PIGEONS.md.
 - 2026-11-30 Keychain dropped: the SecuritySpy URL is saved whole in settings.json (`auth=<resource token>`, never logged); launch connects without the sheet; one URL field in the login sheet and Settings → Camera; a remembered key is moved out of the Keychain once.
 - 2026-11-30 Tapo hub siren removed (H200 changed DHCP address, no reservation possible on the Jio router): speakers only; `tapo` settings dropped on load, its Keychain item deleted at launch, python-kasa credit and the fake hub tool removed.
-- 2026-11-30 Simplification Batch 6: docs brought up to the final state (CLAUDE.md, DECISIONS, DETECTION), SIMPLIFY.md deleted, final CPU/memory vs baseline.

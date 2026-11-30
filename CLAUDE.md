@@ -51,7 +51,7 @@ settings.json now; a remembered key is moved there once).
 3. Small commits, build + tests green, push.
 4. Update docs **only where the task changed something**: PRD.md (behaviour), ARCHITECTURE.md (structure), DECISIONS.md (a new non-obvious choice), PROGRESS.md (status, known issues, backlog, one line under Recent changes — keep the last 10).
 5. Say what you could not check by eye in the app (the owner often runs their own Debug build on the real camera — don't start a second instance against it without asking; measuring that running process with `ps` / `footprint` is fine).
-6. No releases or DMGs (personal use): the owner builds Release and copies it to /Applications (README).
+6. Releases (DMG + GitHub release) only when the owner asks; otherwise the owner builds Release and copies it to /Applications (README).
 
 ## Docs map — read only when relevant
 | Doc | Read when |

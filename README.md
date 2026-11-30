@@ -5,11 +5,17 @@ bundled **YOLOv9** person detector on the Mac's Neural Engine, and when a **pers
 into **the zone** or crosses **the line** you draw, it plays a sound on the Mac's speakers or a
 connected speaker. Each alarm keeps a still JPEG snapshot in a library.
 
-No video recording, no cloud, no account, no telemetry; it works with the internet unplugged. Not
-distributed as a download: build it yourself.
+No video recording, no cloud, no account, no telemetry; it works with the internet unplugged.
+
+## Download
+The latest DMG is on the [Releases page](https://github.com/Doom-Lord/NotifyMotion/releases/latest)
+(Apple silicon, macOS 15 or later). Open it and drag NotifyMotion to Applications. The app is ad-hoc signed
+and not notarised: the first time, open it once, click Done, then System Settings → Privacy & Security →
+**Open Anyway** (or `xattr -dr com.apple.quarantine /Applications/NotifyMotion.app`). Check the download with
+`shasum -a 256` against the release's `SHA256SUMS.txt`. Or build it yourself (below).
 
 ## Requirements
-- A Mac with Apple silicon, macOS 15 or later; Xcode 16 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
+- A Mac with Apple silicon, macOS 15 or later; to build: Xcode 16 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
 - [SecuritySpy](https://www.bensoftware.com/securityspy/) with the camera added (this Mac or another on the LAN).
   NotifyMotion only reads SecuritySpy's RTSP re-stream; it never connects to the camera itself.
 
@@ -26,8 +32,11 @@ Copy `build/Build/Products/Release/NotifyMotion.app` to `/Applications`.
   launches connect at once; the sheet comes back only if SecuritySpy rejects the token. To change it, paste a
   new link in Settings → Camera. SecuritySpy on another Mac → allow **Local Network** once.
 - **Settings** (⌘,): General, Camera, **Detection** (Zone | Line | Detector: draw and tune the zone and the
-  line, confidence, second look, detect rate, debug overlay), **Alarm** (Zone | Line | General: tone, volume,
-  output, Play once / Loop until Stop), Snapshots (retention).
+  line, when the zone counts — Feet inside / Legs inside / Any overlap —, re-arm when empty, line direction,
+  confidence, second look, detect rate, debug overlay), **Alarm** (Zone | Line | General: one of 8 built-in
+  tones, volume, output, Play once / Loop until Stop), Snapshots (retention).
+- Detection always runs on the whole camera picture; after a trigger the title bar shows a "Zone N s" /
+  "Line N s" countdown until it can fire again.
 - **Arm / Disarm, Mute, Stop** from the title bar, the menu-bar shield or the Alarm menu. Closing the window
   keeps it watching; quit from the menu-bar shield or ⌘Q.
 - **Snapshot Library** (⌘L): events by day, filter by trigger and date, large view, delete.
