@@ -68,8 +68,9 @@ later in **Settings → General**.
 **Optional: a Tapo hub siren.** If you have a TP-Link Tapo hub with a siren (H200), NotifyMotion
 can ring it too: **Settings → Tapo Hub**, enter the hub's IP address (give it a fixed address in your
 router) and the email and password of your Tapo app account, then **Connect**. Pick the hub's siren
-sound, volume and how long it rings, and press **Test Hub Alarm**. Every zone rings the hub with its
-sound (armed and not muted); a zone's sound settings have a "Ring the Tapo hub" switch to leave it out.
+sound, volume and how long it rings, and press **Test Hub Alarm**. With **Ring the Tapo hub's siren when a
+zone triggers** on, every zone rings the hub with its sound (armed and not muted); a zone's sound settings
+have an **Also ring the hub's siren** switch to leave it out.
 Stop Sound, Disarm and Mute stop the siren. NotifyMotion talks to the hub directly on your network,
 no cloud and no Python. If the login is refused although the password is right, turn on Tapo app →
 Me → Tapo Lab → **Third-Party Compatibility**. The older H100 hub isn't supported yet.
@@ -89,7 +90,7 @@ Me → Tapo Lab → **Third-Party Compatibility**. The older H100 hub isn't supp
   Export… copies the pictures to a folder you pick.
 - **Settings → Detection**: one **Sensitivity** setting. **Balanced** (default) sounds on the first frame a
   person is in a zone, after a second look at full resolution. **High** also catches far or partly hidden
-  people. **Strict** waits for 3 confident frames (the v1.0 behaviour). **Settings → Advanced** lists every
+  people. **Strict** waits for 3 confident frames (the most cautious). **Settings → Advanced** lists every
   detection filter; **Debug overlay** (Settings → Detection, or right-click the picture) shows why each box was or wasn't counted.
 
 ![Snapshot library](docs/images/library.jpg)
@@ -136,10 +137,10 @@ the retention limits.
    `rm -rf ~/Library/Containers/com.doomlord.NotifyMotion`
 5. Optional, forget its permissions: `tccutil reset All com.doomlord.NotifyMotion`
    (Local Network is listed in System Settings → Privacy & Security → Local Network).
-6. If you used "Remember" for the Tapo hub or the camera login:
+6. If you used "Remember" for the Tapo hub or the SecuritySpy API key:
    `security delete-generic-password -s com.doomlord.NotifyMotion.tapo` and
    `security delete-generic-password -s com.doomlord.NotifyMotion.camera`
-   (or Forget Hub / Forget Saved Login in Settings before deleting the app).
+   (or Forget Hub in Settings → Tapo Hub / Forget Saved Key in Settings → Camera before deleting the app).
 
 ## Build from source
 Requirements: Xcode 16 or later (developed with Xcode 27.2 on macOS 27.2) and
