@@ -2,7 +2,7 @@
 import CoreGraphics
 import Foundation
 
-/// COCO-80 class ids the app cares about (Layer 0 in DETECTION_AND_PIGEONS.md).
+/// COCO-80 class ids the app cares about (only `person` triggers, DETECTION_AND_PIGEONS.md).
 enum DetectionClass {
     static let person = 0
     static let bird = 14

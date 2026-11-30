@@ -6,8 +6,8 @@
     detect URL)            └────▶ FrameHub (detect, if a detect URL) ─┐ (else the main hub)
                                                                      ▼
           DetectionPipeline (actor, throttled, never queues) → FrameProcessor:
-            night check → ROI crop (main frame) → ModelRunner (Core ML) → YOLOPostprocess
-            → DetectionEngine: PersonFilter → Tracker → learned FPs → ZoneEngine → second look → [TriggerEvent]
+            ROI crop (main frame) → ModelRunner (Core ML) → YOLOPostprocess
+            → DetectionEngine: score + feet in the zone → second look → cooldown (ZoneState) → [TriggerEvent]
                                                                      ▼
           DetectionController (main actor) ── overlay layers (≤ 10 Hz)
               └─ for each event: SoundController.trigger ──▶ SoundPlayer (device X) + TapoController (hub siren)
@@ -26,15 +26,15 @@
 - **ModelRunner**: actor on its own serial dispatch queue; loads the bundled `yolov9-s.mlpackage` (`.all` compute units); `detect(_:crop:)` returns full-frame normalised boxes; postprocessor built from the label count; output written into a reused FP16 IOSurface `MLMultiArray`.
 - **Letterboxer** (vImage): crop + scale NV12 planes, YCbCr→BGRA (601/709 from attachments) into a padded 640×640 pool buffer.
 - **YOLOPostprocess**: `[1, 84, N]`, vImage/vDSP for FP16→Float, max, argmax; best class must be person (0) or bird (14), ≥ 0.25 → class-wise NMS 0.45 → map back from letterbox/crop. Matches the Python fixtures.
-- **Regions**: ROI crop (enabled zones' bounds + 15 % margin + 35 % frame-height headroom, min 640 px, none when zones cover ≥ 90 %), second-look crop (box + 30 %, min 160 px), `ChromaMeter`/`NightDetector`.
-- **PersonFilter → Tracker → ZoneEngine → DetectionEngine.evaluate**: pure Swift, unit-tested, details in DETECTION_AND_PIGEONS.md. Time comes from frames, so `tools/replay` is deterministic.
-- **FrameProcessor** (shared with `tools/replay`): night check (1 Hz) → ROI → detect → engine → second-look detects → events; logs triggers and once-a-minute reject counts.
+- **Regions**: ROI crop (the zone's bounds + 15 % margin + 35 % frame-height headroom, min 640 px, none when it covers ≥ 90 %), second-look crop (box + 30 %, min 160 px) and verdict (person ≥ threshold and above every other class overlapping it). Constants, not settings.
+- **DetectionEngine** (pure Swift, unit-tested, details in DETECTION_AND_PIGEONS.md): `update` judges each person box (`Rejection`: low score / outside the zone / second look failed) and picks the zone's best person, `secondLookRequests` says what to re-check, `resolve` takes the verdicts and returns the events. `ZoneState` holds the cooldown, the 5 s re-arm and the 3 s second-look retry. Time comes from frames, so `tools/replay` is deterministic.
+- **FrameProcessor** (shared with `tools/replay`): ROI → detect → engine → second-look detects → events; logs second looks, triggers and once-a-minute reject counts.
 - **DetectionPipeline** (actor): reads `detectHub.frames()`, `DetectThrottle` (2–15 fps, default 5, steady cadence, drops frames > 1 s old), attaches the main-stream frame nearest in time to events, EMA stats.
-- **DetectionController** (App, main actor): pushes `EngineConfig` when settings change, feeds the overlay (`BoxesNSView`, Core Animation) directly, sends events to the main actor unthrottled (flash, last trigger, sound, snapshot), Calibrate size.
+- **DetectionController** (App, main actor): pushes `EngineConfig` when settings change, feeds the overlay (`BoxesNSView`, Core Animation) directly, sends events to the main actor unthrottled (flash, last trigger, sound, snapshot); `updateZone` for shape edits.
 
 ## Zones (`Sources/Zones`) and editing UI
-- `Zone`, `IgnoreMask` (normalised polygons, `Geometry.isValidPolygon`), `Geometry` (area, point-in-polygon, IoU, simplicity), `PolygonEditor` (pure editing state machine), `ZoneEngine` (feet / any-overlap, persistence, dwell, stationary, cooldown/re-arm per zone).
-- `ZonesNSView` (App, AppKit `draw(_:)`) on the main window shows zones/masks and hosts the editor; clicks pass through unless editing (or selecting a zone while Settings shows Zones). `ZoneEditorModel` is shared by the Settings pages and the main window (`begin`, `selectedZoneID`, `settingsPage` from `ShapesPageMarker`).
+- `Zone` (normalised polygon ≤ 12 points, `Geometry.isValidPolygon`, feet-point `contains`, optional `minScore`, `cooldownSeconds`, sound; always `Zone.color` orange), `Geometry` (area, point-in-polygon, IoU, simplicity), `PolygonEditor` (pure editing state machine), `ZoneState` (cooldown / re-arm / retry).
+- `ZonesNSView` (App, AppKit `draw(_:)`) on the main window shows the zone and hosts the editor; clicks pass through unless editing. `ZoneEditorModel` (`begin(.zone(id?))`, `finish`) is shared by the Detection page and the main window.
 
 ## Audio (`Sources/Audio`)
 - **AudioDeviceList** / `AudioDeviceWatcher`: CoreAudio output devices by UID (hidden and `CADefaultDeviceAggregate-*` skipped), add/remove/default-change listener.
@@ -48,21 +48,19 @@
 ## Library (`Sources/Library`)
 - **SnapshotStore** (`ModelActor`, own SwiftData context): `Snapshots/<yyyy-MM-dd>/<uuid>.jpg` + `_crop.jpg`, index `Snapshots/index.store` (`SnapshotRecord`). `prepare` (VideoToolbox → CGImage → `SnapshotRenderer` drawing → ImageIO JPEG 0.8) runs off the actor and main actor; `add` writes files then the index; `reconcile` at launch drops entries missing either file and deletes unindexed files.
 - **RetentionPolicy** (pure) + `LibrarySettings.policy`.
-- **LibraryController** (App): newest-first `[SnapshotInfo]`, delete, Export… (folder panel), Show in Finder, Not a person → `AppSettings.falsePositives`, thumbnails (`CGImageSourceCreateThumbnailAtIndex` 480 px, `NSCache`), retention job.
+- **LibraryController** (App): newest-first `[SnapshotInfo]`, delete, Export… (folder panel), Show in Finder, thumbnails (`CGImageSourceCreateThumbnailAtIndex` 480 px, `NSCache`), retention job.
 
 ## Settings (`Sources/Settings`)
 - `AppSettings: Codable`, `settings.json`, atomic writes through one serial save queue. No credential fields (only `rtsp.rememberLogin`, `tapo.rememberPassword`).
-- **Tolerant per-field decoding** (`TolerantDecoding.swift`: `c.value` / `c.optional`), unknown keys dropped; `init(from:)` only decodes, `sanitized()` clamps, `SettingsStore.migrate` holds every version step. Unreadable file → kept as `settings.unreadable.json`; newer schema → `settings.v<N>.json` before defaults.
+- **Tolerant per-field decoding** (`TolerantDecoding.swift`: `c.value` / `c.optional`), unknown keys dropped; `sanitized()` clamps and drops an invalid zone. Unreadable file → kept as `settings.unreadable.json`; newer schema → `settings.v<N>.json` before defaults; older schema → `settings.v<N>.json`, then converted while decoding.
 
 | Schema | Change |
 |---|---|
-| 1 | Phases 0–5 |
-| 2 | `onboardingCompleted` (existing users → true) |
-| 3 | Sensitivity presets: untouched old defaults → Balanced, hand-tuned kept |
-| 4 (current) | per-source zones. The webcam has since been removed (no schema bump): its keys, shapes and learned boxes are dropped on load, and `sanitized()` resets non-SecuritySpy URLs to the default |
+| ≤ 4 | two zones, ignore masks, learned boxes, ~25 filter knobs (until 2026-11-30, tag `pre-simplify`) |
+| 5 (current) | one optional `zone` (own `minScore`, `cooldownSeconds`), `filters` = `minScore` + `secondLookScore`. Older files: `AppSettings.convertedZone` keeps the first enabled zone, the rest is dropped; non-SecuritySpy URLs reset to the default |
 
-Fixtures: `Tests/Fixtures/settings/` (phase1–5, v2–v4), tested in `SettingsMigrationTests` / `WebcamRemovalTests`.
-- **Settings window** (App): `SettingsView` + `SettingsSidebar` (`SettingsPane` enum), `SettingsChrome` (`SettingsPage` card + Save bar, `SettingsForm` columns, `InfoButton`), `SettingsPanes` / per-page views. **Save model**: `SettingsDraft<Value>` (pure: base vs edited, revert, markSaved, rebase on outside changes) per page via `SettingsPages`; `SettingsSession` (in `AppModel`) owns the editors, asks Save / Don't Save / Cancel on page switch or close (`SettingsWindowCloseGuard`), sets the edited dot. Shapes are merged back by id on Save; zone sounds go through `SoundController.updateSound`.
+Fixture: `Tests/Fixtures/settings/settings_v4.json` (a real schema 4 file), tested in `SettingsMigrationTests` with an inline file shaped like the owner's.
+- **Settings window** (App): `SettingsView` + `SettingsSidebar` (`SettingsPane` enum), `SettingsChrome` (`SettingsPage` card + Save bar, `SettingsForm` columns, `InfoButton`), `SettingsPanes`, `DetectionSettingsView` (zone + detector) and the other page views. **Save model**: `SettingsDraft<Value>` (pure: base vs edited, revert, markSaved, rebase on outside changes) per page via `SettingsPages`; `SettingsSession` (in `AppModel`) owns the editors, asks Save / Don't Save / Cancel on page switch or close (`SettingsWindowCloseGuard`), sets the edited dot. The zone's shape is merged back by id on Save (a zone drawn, replaced or deleted meanwhile wins); its sound goes through `SoundController.updateSound`.
 
 ## App lifecycle (`App/`)
 - `NotifyMotionApp` / `AppModel` wire the controllers. Menu-bar extra (`MenuBar.swift`, always inserted). `applicationShouldTerminateAfterLastWindowClosed` → false.

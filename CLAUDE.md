@@ -98,8 +98,8 @@ CPU: Debug is -Onone, so keep per-pixel/per-anchor loops in vImage/vDSP. Measure
 ```
 App/                 SwiftUI app: windows, Settings pages + chrome, controllers (Camera, Detection, Sound, Library, Tapo), overlays
 Sources/Capture/     RTSPSource, VideoDecoder, AnnexB, FrameHub, RTSPURL (SecuritySpy URL rules, redaction)
-Sources/Detection/   ModelRunner, Letterbox, YOLOPostprocess, PersonFilter, Tracker, Regions (ROI, second look, night), DetectionEngine, FrameProcessor, DetectionPipeline
-Sources/Zones/       Zone, Geometry, PolygonEditor, ZoneEngine
+Sources/Detection/   ModelRunner, Letterbox, YOLOPostprocess, Rejection, Regions (ROI, second look), DetectionEngine, FrameProcessor, DetectionPipeline
+Sources/Zones/       Zone, Geometry, PolygonEditor, ZoneState
 Sources/Audio/       AudioDeviceList, SoundPlayer, SoundLibrary, AlarmPolicy, TapoProtocol, TapoHubClient
 Sources/Library/     SnapshotStore, SnapshotModel, SnapshotRenderer, Retention
 Sources/Settings/    AppSettings (+ migration), FilterSettings, SoundSettings, LibrarySettings, TapoSettings, SettingsDraft, SettingsPages, TolerantDecoding

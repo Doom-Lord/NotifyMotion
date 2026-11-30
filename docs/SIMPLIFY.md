@@ -1,6 +1,6 @@
 # Simplification plan — target scope (temporary)
 
-**Status: approved by the owner 2026-11-30; Batch 0 done; Batch 1 next.** This file is the target. Where it differs from
+**Status: approved by the owner 2026-11-30; Batches 0–1 done; Batch 2 next.** This file is the target. Where it differs from
 PRD.md / ARCHITECTURE.md / DETECTION_AND_PIGEONS.md, this file wins; those docs keep describing the
 *current code* and are updated batch by batch as things change. Delete this file in the last batch.
 
@@ -83,7 +83,7 @@ decoding. Learned "Not a person" boxes are dropped; existing snapshots stay in t
 
 ## Batches (each: plan → small commits → build + full tests → owner checks in the app → docs updated)
 0. ✅ **Baseline** (done 2026-11-30, numbers in PROGRESS.md): tag `pre-simplify`; back up settings.json; record test count, CPU (`ps -o time=` deltas over 5 min, armed, window open and closed), memory footprint.
-1. **Detection core**: new chain (steps 1–3, 5, 6 for the zone), remove the listed layers/presets/Advanced/night/masks/second zone, settings schema 5 conversion, tests updated (delete tests of removed layers, keep/adapt zone, ROI, second look, cooldown, postprocess).
+1. ✅ **Detection core** (done 2026-11-30; 197 tests): new chain (steps 1–3, 5, 6 for the zone), remove the listed layers/presets/Advanced/night/masks/second zone, settings schema 5 conversion, tests updated (delete tests of removed layers, keep/adapt zone, ROI, second look, cooldown, postprocess).
 2. **Line crossing**: model + minimal tracker + engine, editor (two points, endpoint drag, direction arrow), overlay, snapshot rendering, alarm per trigger, settings. Tests: intersection geometry, direction, endpoint/touching cases, jitter, track loss, cooldown, second-look fail.
 3. **Alarm + permissions**: remove import, repeat N, snapshot Export (and the approved proposed items), entitlements → 2; verify Show in Finder still works sandboxed.
 4. **Capture/resources**: remove the detect-stream URL and its plumbing; pause preview drawing when hidden; measure vs baseline.

@@ -11,7 +11,7 @@ One line each; history is in git.
 - **Snapshots only for events whose sound actually plays** (disarmed/muted/already playing → none).
 - **Hub rings with the zone's sound, not instead of it**; per-zone switch (default on); duration is the hub's own timer, so a quit app can't leave it ringing > 5 min.
 - **Tapo H200 only, IP typed in**: discovery needs UDP broadcast replies (`network.server`); H100 is a different transport (backlog). MD5 "less secure" login not implemented (fake-hub hash harvest).
-- **Settings apply on Save** (owner chose Save over instant apply): one `SettingsDraft` per page; shapes, imported sounds, Arm/Mute/Stop, Connect/Forget, Calibrate are immediate actions, not draft fields.
+- **Settings apply on Save** (owner chose Save over instant apply): one `SettingsDraft` per page; the zone's shape and Delete Zone, imported sounds, Arm/Mute/Stop, Connect/Forget are immediate actions, not draft fields.
 
 ## Credentials
 - **Camera API key in the Keychain, opt-in, off by default**: an alarm stuck at the login sheet after a power cut is a real gap; off by default because the key opens the live video.
@@ -25,7 +25,11 @@ One line each; history is in git.
 - **Snapshot frame = main-stream frame nearest in time from a 0.4 s ring** (≤ 12 frames, ~3 MB each at 1080p, main hub only).
 
 ## Detection
-- **Sensitivity presets, Balanced default**: on the owner's clips no pigeon scored above 0.47 as a person, while stricter gates cost real people and time. Balanced = score 0.50, persistence 1, second look as the confirmation. Strict = the old v1.0 defaults.
+- **Short chain: score 0.50 + feet in the zone + second look 0.60 + cooldown** (owner, 2026-11-30, docs/SIMPLIFY.md): on the owner's clips no pigeon scored above 0.47 as a person, so the extra layers (tracker, persistence, size, bird veto, masks, night profile, learned boxes, presets) only cost real people and time.
+- **One zone, feet point only, always orange** (owner, 2026-11-30): "any overlap" let pigeons on the wall above count; the second zone was unused. Old files keep their first enabled zone.
+- **Second look must beat every other class** overlapping the person, not only birds (owner, decision F): a dog or a pigeon scored as both stays out.
+- **Cooldown is per trigger (the zone's own, default 30 s); re-arm after 5 s empty and the 3 s second-look retry are constants**: nobody tuned them, and the line crossing (Batch 2) gets its own cooldown.
+- **ROI and second-look sizes are constants** (margin 0.15, min 640 px; padding 0.3, min 160 px): never changed from the defaults.
 - **Model 640 on `.all` (Neural Engine)**; 320 not bundled (halves pixels on far people — exactly what separates people from pigeons); yolov9-t not needed (~5 ms CPU per inference at 640).
 - **Model scales pixels by 1/255 internally**; Swift feeds a 640×640 BGRA buffer directly.
 - **Conversion = custom trace + `coremltools.convert`** (the repo's export.py only writes legacy `.mlmodel`). Pinned torch 2.7.0 / coremltools 9.0 / Python 3.12; reproducibility checked via `weight.bin` hash.
@@ -33,10 +37,8 @@ One line each; history is in git.
 - **`ModelRunner` = actor on its own serial dispatch queue** calling synchronous Core ML (async variant needs sending non-Sendable `MLModel`; blocking a cooperative thread stalls others).
 - **Overlay = Core Animation layers fed directly**: SwiftUI invalidation re-laid-out the window at ~10 ms main-thread per update.
 - **ROI and second look use the main-stream frame** (≤ 0.5 s old); ROI headroom 35 % of frame height above zones (people stand up out of ground zones).
-- **Rejected boxes don't enter the tracker** (except Layer 7, which needs stillness); persistence = consecutive frames.
-- **Second look once per track**; a fail blocks it and retries after 3 s.
-- **Zone overrides are optional fields** (nil = Advanced value); a zone may lower min height.
-- **Night = chroma RMS from neutral** (thresholds 1.5 / 2.5, 10 s hold), not variance.
+- **Second look on the zone's best person only**; a fail blocks re-checks for 3 s while someone is still inside (a pigeon mustn't cost an extra inference every frame).
+- **The zone's min confidence is optional** (nil = the global one).
 - **Fixture rule**: best class per anchor, keep ≥ 0.25 if person/bird, class-wise NMS 0.45 (YOLO's own behaviour). Fixture images are CC0 Wikimedia photos, never `samples/`.
 - **`tools/replay` is an unsandboxed CLI target** sharing `FrameProcessor` (the sandboxed app can't read `samples/`); Settings imports nothing from Audio/Library so replay stays small.
 
@@ -52,11 +54,11 @@ One line each; history is in git.
 - **Export = one folder panel** for any selection.
 - **Render off the main actor; write files before the index**; `reconcile` at launch cleans either half.
 - **JPEG 0.8, no metadata**. Retention: either limit can be off, never both.
-- **"Not a person" stores snapshot id + zone** and is undoable; deleting the snapshot keeps the learned box.
+- **SwiftData `SnapshotRecord` keeps `notPerson` and `isNight`** (always false now, decision C): dropping them would need a store migration for no gain.
 - Large view is a sheet (accepted ~250 ms animation pause).
 
 ## Settings / app
-- **Tolerant per-field decoding**; a migration step only when a value's meaning changes; every step in `SettingsStore.migrate`; real fixture file per schema in Tests.
+- **Tolerant per-field decoding; old files are converted inside the decoder** (schema < 5 → `convertedZone`), with a `settings.v<N>.json` backup first. The step-by-step migrations of schemas 1–4 were removed (owner, 2026-11-30): only the owner's schema 4 file mattered.
 - **Settings saves go through one serial queue** (older snapshots used to win races).
 - **Debug test URL is session-only**: saves keep writing the real camera.
 - **Main-thread hang monitor opt-in** (`NOTIFYMOTION_DEBUG_HANGS=1`).

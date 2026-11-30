@@ -16,7 +16,7 @@ final class SnapshotRecord {
     var zoneID: UUID
     var zoneName: String
     var zoneColor: String
-    /// Track median score (Layer 3) when it fired (the second look's score is `secondLookScore`).
+    /// The person box's score when it fired (a track median before 2026-11-30); the second look's is `secondLookScore`.
     var score: Double
     var secondLookScore: Double?
     var boxX: Double
