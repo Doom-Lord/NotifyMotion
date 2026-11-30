@@ -8,7 +8,7 @@ App Sandbox, hardened runtime (Release). **Exactly three entitlements** (`tools/
 | `com.apple.security.network.client` | RTSP to SecuritySpy; HTTPS to the Tapo hub if set up | never (see Local Network) |
 | `com.apple.security.files.user-selected.read-write` | Sound import (open panel) and snapshot Export… (folder panel) | never (the panel is the consent) |
 
-Info.plist: `NSLocalNetworkUsageDescription` — "NotifyMotion connects to your IP camera, and to your Tapo hub
+Info.plist: `NSLocalNetworkUsageDescription` — "NotifyMotion connects to SecuritySpy, and to your Tapo hub
 if you set one up, on your local network." Denied → clear message + button to System Settings → Privacy &
 Security → Local Network.
 

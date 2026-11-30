@@ -5,7 +5,7 @@ import Foundation
 import Network
 import Synchronization
 
-/// IP camera over RTSP: FFmpeg demuxes (TCP by default), VideoToolbox decodes.
+/// A SecuritySpy re-stream over RTSP: FFmpeg demuxes (TCP only), VideoToolbox decodes.
 /// Runs on its own thread; reconnects with back-off (PRD §2.1).
 final class RTSPSource: VideoSource, @unchecked Sendable {
     struct Options: Sendable {
@@ -23,7 +23,7 @@ final class RTSPSource: VideoSource, @unchecked Sendable {
 
     let hub: FrameHub
     let options: Options
-    var displayName: String { RTSPURL.host(of: options.url) ?? "IP camera" }
+    var displayName: String { RTSPURL.host(of: options.url) ?? "SecuritySpy" }
 
     private let interrupt: InterruptContext
     private let startedOnce = Atomic<Bool>(false)
@@ -160,7 +160,7 @@ final class RTSPSource: VideoSource, @unchecked Sendable {
             }
         }
         guard videoIndex >= 0, let stream = ctx.pointee.streams[Int(videoIndex)] else {
-            return .failed(code: AVErr.invalidData, reason: "Camera stream is not H.264 or H.265", wasLive: false)
+            return .failed(code: AVErr.invalidData, reason: "The stream is not H.264 or H.265", wasLive: false)
         }
         let timeBase = stream.pointee.time_base
         var parameterSets = ParameterSets(codec: codec)
@@ -248,13 +248,13 @@ final class RTSPSource: VideoSource, @unchecked Sendable {
 
     private func describe(_ code: Int32, opening: Bool) -> String {
         switch code {
-        case AVErr.httpUnauthorized: "Wrong username or password"
-        case AVErr.httpForbidden: "Camera refused the login (403)"
-        case AVErr.httpNotFound: "Stream not found on the camera (404)"
-        case AVErr.exit: opening ? "Camera did not answer within \(Int(options.openTimeout)) s" : "Timed out"
-        case AVErr.posix(ECONNREFUSED): "Connection refused (is RTSP enabled on port \(port)?)"
-        case AVErr.posix(EHOSTUNREACH), AVErr.posix(ENETUNREACH): "Camera unreachable"
-        case AVErr.eof: "Camera closed the stream"
+        case AVErr.httpUnauthorized: "SecuritySpy rejected the API key"
+        case AVErr.httpForbidden: "SecuritySpy refused access (403)"
+        case AVErr.httpNotFound: "SecuritySpy has no such camera (404)"
+        case AVErr.exit: opening ? "SecuritySpy did not answer within \(Int(options.openTimeout)) s" : "Timed out"
+        case AVErr.posix(ECONNREFUSED): "Connection refused (is SecuritySpy's web server on port \(port)?)"
+        case AVErr.posix(EHOSTUNREACH), AVErr.posix(ENETUNREACH): "SecuritySpy unreachable"
+        case AVErr.eof: "SecuritySpy closed the stream"
         default: LogRedaction.redactCredentials(in: AVErr.describe(code))
         }
     }

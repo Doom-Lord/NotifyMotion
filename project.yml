@@ -44,7 +44,7 @@ targets:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         LSApplicationCategoryType: public.app-category.utilities
         NSHumanReadableCopyright: "Copyright © 2026 NotifyMotion contributors. GPL-3.0-or-later."
-        NSLocalNetworkUsageDescription: "NotifyMotion connects to your IP camera, and to your Tapo hub if you set one up, on your local network."
+        NSLocalNetworkUsageDescription: "NotifyMotion connects to SecuritySpy, and to your Tapo hub if you set one up, on your local network."
     entitlements:
       path: App/NotifyMotion.entitlements
       properties:
