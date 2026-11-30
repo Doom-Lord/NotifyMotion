@@ -9,6 +9,9 @@ struct Zone: Codable, Equatable, Sendable, Identifiable {
     /// Drawn in this colour on the preview and on snapshots.
     static let color = ZoneColor.orange
     static let cooldownRange: ClosedRange<Double> = 0...600
+    /// Re-arm when empty: 0 = off (the whole cooldown always runs).
+    static let rearmRange: ClosedRange<Double> = 0...60
+    static let defaultRearm = 5.0
 
     var id = UUID()
     var name: String
@@ -17,8 +20,11 @@ struct Zone: Codable, Equatable, Sendable, Identifiable {
     var points: [CGPoint]
     /// Own minimum person score; nil = the global one (`FilterSettings.minScore`).
     var minScore: Double?
-    /// Quiet time after it fires; it re-arms sooner once it has been empty for `ZoneState.rearmAfter`.
+    /// Quiet time after it fires; it re-arms sooner once it has been empty for `rearmAfterSeconds`.
     var cooldownSeconds = 30.0
+    /// The cooldown ends early once nobody has counted in the zone for this long; 0 = never early
+    /// (owner, 2026-11-30: was a fixed 5 s).
+    var rearmAfterSeconds = Zone.defaultRearm
     /// Sound, volume, playback mode and optional own output device (PRD §5).
     var sound = ZoneSound()
 
@@ -39,6 +45,8 @@ struct Zone: Codable, Equatable, Sendable, Identifiable {
         z.points = Array(z.points.prefix(Self.maxPoints)).map(Geometry.clampUnit)
         z.minScore = z.minScore.map(FilterSettings.clampScore)
         z.cooldownSeconds = z.cooldownSeconds.isFinite ? min(max(z.cooldownSeconds, Self.cooldownRange.lowerBound), Self.cooldownRange.upperBound) : 30
+        z.rearmAfterSeconds = z.rearmAfterSeconds.isFinite
+            ? min(max(z.rearmAfterSeconds, Self.rearmRange.lowerBound), Self.rearmRange.upperBound) : Self.defaultRearm
         z.sound = z.sound.sanitized()
         return z
     }
@@ -71,6 +79,7 @@ extension Zone {
         points = c.value(.points, [])
         minScore = c.optional(.minScore)
         cooldownSeconds = c.value(.cooldownSeconds, 30)
+        rearmAfterSeconds = c.value(.rearmAfterSeconds, Self.defaultRearm)
         sound = c.value(.sound, ZoneSound())
     }
 }

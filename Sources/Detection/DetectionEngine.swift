@@ -56,7 +56,7 @@ struct EngineOutput: Sendable {
     var roi: CGRect?
     var secondLooks: [SecondLook.Verdict] = []
     /// When the zone's / the line's cooldown ends (nil = armed), after this frame's triggers. The zone's can
-    /// end earlier: once it has been empty for `ZoneState.rearmAfter`.
+    /// end earlier: once it has been empty for `Zone.rearmAfterSeconds`.
     var zoneCooldownUntil: ContinuousClock.Instant?
     var lineCooldownUntil: ContinuousClock.Instant?
 }
@@ -110,7 +110,8 @@ struct DetectionEngine: Sendable {
             out.persons.append(a)
         }
 
-        zoneState.update(occupied: !inside.isEmpty, at: now)
+        let rearm = config.zone.map(\.rearmAfterSeconds).flatMap { $0 > 0 ? Duration.milliseconds(Int64($0 * 1000)) : nil }
+        zoneState.update(occupied: !inside.isEmpty, at: now, rearmAfter: rearm)
         for i in inside {
             if !zoneState.isArmed {
                 out.persons[i].note = "cooldown"

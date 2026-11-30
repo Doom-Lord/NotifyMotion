@@ -192,6 +192,8 @@ private struct CooldownBadges: View {
     private struct Badge: Identifiable, Equatable {
         var id: String { kind }
         let kind: String, name: String, color: Color, left: Int
+        /// The zone's re-arm-when-empty time (nil for the line, or when off).
+        var rearm: Int?
     }
 
     var body: some View {
@@ -199,7 +201,10 @@ private struct CooldownBadges: View {
                        detection.line.flatMap { l in detection.cooldownUntil[l.id].map { ("Line", l.name, Color(CrossingLine.color), $0) } }]
             .compactMap { $0 }
         let badges = running.compactMap { kind, name, color, until in
-            DetectionController.cooldownSecondsLeft(until: until, now: now).map { Badge(kind: kind, name: name, color: color, left: $0) }
+            DetectionController.cooldownSecondsLeft(until: until, now: now).map {
+                Badge(kind: kind, name: name, color: color, left: $0,
+                      rearm: kind == "Zone" ? detection.zone.map { Int($0.rearmAfterSeconds) }.flatMap { $0 > 0 ? $0 : nil } : nil)
+            }
         }
         HStack(spacing: 6) {
             ForEach(badges) { b in
@@ -209,7 +214,7 @@ private struct CooldownBadges: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 6).padding(.vertical, 1)
                     .background(b.color.opacity(0.85), in: Capsule())
-                    .help("\(b.name) fired: quiet for \(b.left) more s (its cooldown)\(b.kind == "Zone" ? ", or until the zone has been empty for 5 s" : "")")
+                    .help("\(b.name) fired: quiet for \(b.left) more s (its cooldown)\(b.rearm.map { ", or until the zone has been empty for \($0) s" } ?? "")")
             }
         }
         // restarts whenever a cooldown starts or ends; idle (no task) while none runs

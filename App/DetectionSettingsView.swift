@@ -226,7 +226,13 @@ private struct ZoneDetail: View {
         SettingsRow("Cooldown") {
             HStack(spacing: 6) {
                 StepperValue($zone.cooldownSeconds, in: Zone.cooldownRange, step: 5) { "\(Int($0)) s" }
-                InfoButton("Quiet time after a trigger. The zone re-arms sooner once it has been empty for \(Int(ZoneState.rearmAfter.seconds)) s.")
+                InfoButton("Quiet time after a trigger. It can end sooner: see Re-arm when empty.")
+            }
+        }
+        SettingsRow("Re-arm when empty") {
+            HStack(spacing: 6) {
+                StepperValue($zone.rearmAfterSeconds, in: Zone.rearmRange, step: 1) { $0 == 0 ? "Off" : "\(Int($0)) s" }
+                InfoButton("After a trigger, the zone can fire again once nobody has been in it for this long, even if the cooldown isn't over. Off: the whole cooldown always runs.")
             }
         }
     }

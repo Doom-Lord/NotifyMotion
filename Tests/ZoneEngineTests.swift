@@ -158,7 +158,7 @@ struct ZoneEngineTests {
     }
 
     @Test func rearmsOnceTheZoneHasBeenEmptyForFiveSeconds() {
-        var r = Runner(config()) // cooldown 30 s
+        var r = Runner(config()) // cooldown 30 s, re-arm 5 s (the default)
         r.frame([standing(0.1)])
         r.frames(20, []) // 4 s
         r.frame([standing(0.1)])
@@ -166,6 +166,28 @@ struct ZoneEngineTests {
         r.frames(26, []) // 5.2 s
         r.frame([standing(0.1)])
         #expect(r.events.count == 2)
+    }
+
+    @Test func rearmTimeIsTheZonesOwnAndOffKeepsTheWholeCooldown() {
+        var z = leftZone
+        z.rearmAfterSeconds = 2
+        var r = Runner(config(z))
+        r.frame([standing(0.1)])
+        r.frames(11, []) // 2.2 s
+        #expect(r.engine.zoneState.isArmed)   // ended early (the title-bar badge goes with it)
+        r.frame([standing(0.1)])
+        #expect(r.events.count == 2)
+
+        z.rearmAfterSeconds = 0 // off
+        z.cooldownSeconds = 10
+        var off = Runner(config(z))
+        off.frame([standing(0.1)])
+        off.frames(40, []) // 8 s empty
+        off.frame([standing(0.1)])
+        #expect(off.events.count == 1)
+        off.frames(10, []) // past 10 s
+        off.frame([standing(0.1)])
+        #expect(off.events.count == 2)
     }
 
     @Test func aFailedSecondLookIsRetriedAfterThreeSeconds() {
@@ -286,13 +308,17 @@ struct ZoneSettingsTests {
     @Test func badValuesAreClampedAndBadFieldsTakeDefaults() throws {
         let bad = #"""
         {"schemaVersion":5,"filters":{"minScore":7,"secondLookScore":"x"},
-         "zone":{"name":"A","enabled":"yes","cooldownSeconds":9999,"points":[[0,0],[2,0],[1,1]]}}
+         "zone":{"name":"A","enabled":"yes","cooldownSeconds":9999,"rearmAfterSeconds":-3,"points":[[0,0],[2,0],[1,1]]}}
         """#
         let t = try SettingsStore.decode(Data(bad.utf8))
         #expect(t.filters.minScore == 0.99 && t.filters.secondLookScore == 0.60)
         let z = try #require(t.zone)
         #expect(z.points[1] == CGPoint(x: 1, y: 0))    // clamped into the frame
         #expect(z.enabled && z.cooldownSeconds == Zone.cooldownRange.upperBound)
+        #expect(z.rearmAfterSeconds == 0)
         #expect(z.minScore == nil)
+        // a file from before the setting: 5 s, as before
+        let old = try SettingsStore.decode(Data(#"{"schemaVersion":5,"zone":{"name":"A","points":[[0,0],[1,0],[1,1]]}}"#.utf8))
+        #expect(old.zone?.rearmAfterSeconds == 5)
     }
 }

@@ -4,8 +4,6 @@ import Foundation
 /// The zone's cooldown and second-look retry (DETECTION_AND_PIGEONS.md). Pure value type; time comes
 /// from the frames, so it replays deterministically.
 struct ZoneState: Sendable, Equatable {
-    /// The cooldown ends early once nobody has counted in the zone for this long.
-    static let rearmAfter: Duration = .seconds(5)
     /// A failed second look is tried again after this, while someone is still in the zone (a pigeon
     /// shouldn't cost an extra inference every frame).
     static let secondLookRetry: Duration = .seconds(3)
@@ -17,8 +15,9 @@ struct ZoneState: Sendable, Equatable {
 
     var isArmed: Bool { cooldownUntil == nil }
 
-    /// Call once per detect frame: whether someone counts in the zone.
-    mutating func update(occupied: Bool, at now: ContinuousClock.Instant) {
+    /// Call once per detect frame: whether someone counts in the zone. `rearmAfter`: the cooldown ends
+    /// early once nobody has counted for this long (nil = never early; `Zone.rearmAfterSeconds`).
+    mutating func update(occupied: Bool, at now: ContinuousClock.Instant, rearmAfter: Duration?) {
         if occupied {
             emptySince = nil
         } else {
@@ -26,7 +25,7 @@ struct ZoneState: Sendable, Equatable {
             retryAt = nil // the next person gets a second look at once
         }
         if let until = cooldownUntil {
-            let emptyLongEnough = emptySince.map { now - $0 >= Self.rearmAfter } ?? false
+            let emptyLongEnough = rearmAfter.flatMap { r in emptySince.map { now - $0 >= r } } ?? false
             if now >= until || emptyLongEnough { cooldownUntil = nil }
         }
     }

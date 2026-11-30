@@ -17,7 +17,7 @@ time without stopping anything the second look didn't. The debug overlay shows w
    A fail is retried after **3 s** while someone is still in the zone (grey: `second look failed`, with the
    score); leaving the zone clears the wait.
 4. **Cooldown**: after a trigger the zone is quiet for its cooldown (default **30 s**), or until it has
-   been empty for **5 s**. Boxes in the zone meanwhile are green, noted `cooldown`.
+   been empty for its **re-arm** time (the zone's *Re-arm when empty*, default **5 s**, Off = never early). Boxes in the zone meanwhile are green, noted `cooldown`.
 
 ## Line crossing
 Only when a line is drawn. Persons scoring ≥ the line's min confidence (global unless set) go through a
@@ -42,7 +42,7 @@ second look 0.91 / 0.95) and stays quiet on `samples/pigeons` and `samples/empty
 `tools/replay/run.sh --settings … --verbose`: each box shows its feet point and side (`@x,y A|B`).
 
 Constants: ROI margin 0.15, headroom 0.35, min 640 px; second-look padding 0.3, min 160 px, retry 3 s;
-re-arm 5 s; line: track match IoU 0.3 / 10 % width, loss 1.5 s, ROI +10 % of the frame. Settings: min
+re-arm default 5 s (per zone); line: track match IoU 0.3 / 10 % width, loss 1.5 s, ROI +10 % of the frame. Settings: min
 confidence and second look (Settings → Detection), the zone's and the line's own min confidence and
 cooldown, the line's direction.
 
