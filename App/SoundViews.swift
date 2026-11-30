@@ -154,12 +154,6 @@ struct ZoneSoundRows<Source: AlarmSource>: View {
                 }
             }
         }
-        if sound.tapo.settings.enabled {
-            SettingsRow("Tapo hub") {
-                Toggle("Also ring the hub's siren", isOn: $zone.sound.ringsHub)
-                    .help("Also ring the Tapo hub's siren when this \(zone.kindName) triggers (Alarm → General).")
-            }
-        }
     }
 }
 

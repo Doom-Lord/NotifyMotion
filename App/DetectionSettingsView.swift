@@ -139,7 +139,7 @@ private struct SoundLinkRow: View {
                     model.goToSettings(.alarm)
                 }
                 .controlSize(.small)
-                .help("The sound, speaker and Tapo hub switch are on the Alarm page")
+                .help("The sound and speaker are on the Alarm page")
             }
         }
     }

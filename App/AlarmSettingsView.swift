@@ -2,8 +2,7 @@
 import SwiftUI
 
 // Settings → Alarm: tabs Zone | Line | General. The zone's and the line's sounds, the default output and
-// limits, and the Tapo hub. One draft and one Save for the whole page; Arm, Mute, Stop, Connect and
-// Forget act at once.
+// limits. One draft and one Save for the whole page; Arm, Mute and Stop act at once.
 
 struct AlarmSettingsView: View {
     @Environment(AppModel.self) private var model
@@ -20,7 +19,7 @@ struct AlarmSettingsView: View {
                 case .line: d.value.line != d.base.line
                 case .general:
                     d.value.outputDeviceUID != d.base.outputDeviceUID || d.value.loopMaxSeconds != d.base.loopMaxSeconds
-                        || d.value.oneAlarmAtATime != d.base.oneAlarmAtATime || d.value.hub != d.base.hub
+                        || d.value.oneAlarmAtATime != d.base.oneAlarmAtATime
                 }
             }
             SettingsForm {
@@ -45,11 +44,11 @@ struct AlarmSettingsView: View {
     }
 
     static let help = """
-        Zone and Line: the sound each one plays when it triggers, and whether it also rings the Tapo hub. \
-        General: the speaker they use unless they pick their own, the loop safety stop, and the hub.
+        Zone and Line: the sound each one plays when it triggers. \
+        General: the speaker they use unless they pick their own, and the loop safety stop.
 
         Everything on these tabs takes effect when you press Save; the speaker button plays a sound as \
-        set here, before you save. Arm, Disarm, Mute, Stop, Connect and Forget Hub act at once.
+        set here, before you save. Arm, Disarm, Mute and Stop act at once.
         """
 }
 
@@ -88,7 +87,7 @@ private struct MissingTriggerRow: View {
     }
 }
 
-/// Arm / Mute / Stop, the default output and limits, the Tapo hub.
+/// Arm / Mute / Stop, the default output and limits.
 private struct GeneralAlarmRows: View {
     @Environment(SoundController.self) private var sound
     @Binding var page: AlarmPage
@@ -118,8 +117,6 @@ private struct GeneralAlarmRows: View {
                 InfoButton("When on, the zone doesn't play while the line's sound is still playing, and the other way round. When off, both play (mixed). A trigger whose own sound is still playing never starts a second copy.")
             }
         }
-        SettingsSectionHeader("Tapo hub")
-        TapoHubRows(hub: $page.hub)
     }
 
     private var systemDefaultLabel: String {

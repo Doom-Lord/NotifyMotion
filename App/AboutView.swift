@@ -16,7 +16,7 @@ struct AboutView: View {
                     Text("Licensed under \(ThirdPartyComponents.appLicense)").foregroundStyle(.secondary)
                 }
             }
-            Text("On-device person detection for one camera. No recording, no cloud, no NotifyMotion account. It sends nothing anywhere: it only talks to your camera and, if you set one up, your Tapo hub, both on your local network.")
+            Text("On-device person detection for one camera. No recording, no cloud, no NotifyMotion account. It sends nothing anywhere: it only talks to your camera on your local network.")
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 16) {
                 Link("Source code", destination: ThirdPartyComponents.sourceCode)

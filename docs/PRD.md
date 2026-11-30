@@ -5,7 +5,7 @@ Section numbers are cited in code comments (`PRD §N`) — keep them stable.
 
 ## 1. One-liner
 A small, private Mac app that watches one camera through SecuritySpy and plays a sound I choose, on the
-speaker I choose (and optionally a Tapo hub siren), when a **person** (not a pigeon) walks into the area I
+speaker I choose, when a **person** (not a pigeon) walks into the area I
 draw.
 
 ## 2. Camera
@@ -38,15 +38,13 @@ draw.
 - Settings files from before 2026-11-30 (two zones, masks, many rules): the first enabled zone is kept with its name, shape, sound, confidence and cooldown; the rest is dropped. A copy of the old file is kept as `settings.v<N>.json`.
 
 ## 5. Sound
-- Per zone and per line (Settings → Alarm → Zone / Line tabs): sound (7 built-in tones), volume, output device override, playback **Play once / Loop until Stop** (fixed 1 s gap), "Ring the Tapo hub" switch, Test. Older settings with a spoken alert or an imported sound fall back to the doorbell; "repeat N" becomes Play once.
+- Per zone and per line (Settings → Alarm → Zone / Line tabs): sound (7 built-in tones), volume, output device override, playback **Play once / Loop until Stop** (fixed 1 s gap), Test. Older settings with a spoken alert or an imported sound fall back to the doorbell; "repeat N" becomes Play once.
 - Global (Alarm → General): default output (CoreAudio devices; missing device → system default + warning, back when it returns), loop safety stop (default 2 min), one alarm at a time.
 - Same zone (or line) already playing → no stacking; the other one mixes unless one-alarm-at-a-time.
 - Stop: Stop button, menu-bar bell, ⌘. ; Disarm and Mute also stop. Changing a zone's, the line's or the global output moves a playing alarm.
 - **Arm / Disarm** (⌘⇧A, title badge, menu bar, Settings → Alarm → General). Disarmed: detection, overlay and zone flashes continue, no sound, no snapshot. **Mute** 15 min / 1 h / until re-armed (not saved across launches).
 
-### 5.1 Tapo hub siren (optional)
-- Settings → Alarm → General, Tapo hub section: hub IP[:port], Tapo account email + password, "Remember the password in the Keychain" (on by default), Connect (status shows model/name), siren sound from the hub's list, volume 1–10, duration 5–300 s, Test Hub Alarm (5 s), Forget Hub.
-- When the zone's or the line's sound plays (armed, not muted, policy says play) and its "Ring the Tapo hub" is on (default), the hub rings too; Stop / Disarm / Mute stop it. H200 only, direct LAN HTTPS, no cloud.
+- Alerts are Mac audio outputs only (built-in, USB, Bluetooth, AirPlay…). The Tapo hub siren was removed 2026-11-30: older settings drop its block and its remembered password is deleted from the Keychain at launch.
 
 ## 6. Snapshot library (no video)
 - Each time the zone or the line **plays a sound**: full frame (the zone, or the line with its arrow, + green box + `person 87% · Zone · time` label, `· Line A→B ·` for a crossing) and a clean crop of the person, from the detected frame itself. Metadata: time, zone, scores, box, sound.
@@ -56,7 +54,7 @@ draw.
 ## 7. App behaviour
 - **Settings window**: sidebar (General, Camera, Detection, Alarm, Snapshots), card pages with "Label:" columns and ⓘ popovers. **Detection** has tabs **Zone | Line | Detector**, **Alarm** has **Zone | Line | General** (a segmented control at the top; a dot on a tab with unsaved edits; the last tab is remembered; Draw Zone… / Draw Line… and returning from the main-window editor show the matching Detection tab). Each page edits one draft for all its tabs: **Save (⌘S) / Revert**, a dot on pages with unsaved changes, Save / Don't Save / Cancel when leaving a page or closing the window. Actions (the shape and the line, Delete Zone / Line, Arm, Stop, Connect, Forget) apply at once.
 - **Detection page**: Zone and Line tabs (§4; the sound is a link to the Alarm page), Detector tab: min confidence (default 50 %), second look (default 60 %), detect rate (2–15 fps, default 5), debug overlay, live counts, model facts.
-- **Alarm page**: Zone and Line tabs (§5), General tab: Arm / Mute / Stop, default output, loop safety stop, one alarm at a time, the Tapo hub (§5.1).
+- **Alarm page**: Zone and Line tabs (§5), General tab: Arm / Mute / Stop, default output, loop safety stop, one alarm at a time.
 - **First run**: the login sheet asks for the SecuritySpy URL + API key at once (no Getting Started guide since 2026-11-30); the zone and the line are drawn from Settings → Detection.
 - **Menu-bar shield** always present (armed / disarmed / muted / bell while playing): status, camera line, Stop, Arm/Disarm, Mute, Open, Library, Settings, Quit. Closing the window keeps the app running.
 - Mac doesn't idle-sleep while armed (power assertion; display may sleep). **Start at login** (Settings → General, off by default).

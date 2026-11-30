@@ -79,13 +79,11 @@ struct TriggerSound: Equatable, Sendable, AlarmSource {
 }
 
 /// Settings → Alarm (tabs Zone | Line | General): the zone's and the line's sounds, the defaults and
-/// limits, and the Tapo hub's siren. Connecting the hub (address, account, password) is an action of
-/// its own.
+/// limits.
 struct AlarmPage: Equatable, Sendable {
     var outputDeviceUID: String?
     var loopMaxSeconds: Double
     var oneAlarmAtATime: Bool
-    var hub: TapoPage
     var zone: TriggerSound?
     var line: TriggerSound?
 
@@ -93,7 +91,6 @@ struct AlarmPage: Equatable, Sendable {
         outputDeviceUID = s.sound.outputDeviceUID
         loopMaxSeconds = s.sound.loopMaxSeconds
         oneAlarmAtATime = s.sound.oneAlarmAtATime
-        hub = TapoPage(s)
         zone = s.zone.map(TriggerSound.init)
         line = s.line.map(TriggerSound.init)
     }
@@ -105,20 +102,5 @@ struct AlarmPage: Equatable, Sendable {
         if p.zone?.id != live.zone?.id { p.zone = live.zone } else if let n = live.zone?.name { p.zone?.name = n }
         if p.line?.id != live.line?.id { p.line = live.line } else if let n = live.line?.name { p.line?.name = n }
         return p
-    }
-}
-
-/// The Tapo hub's siren (part of the Alarm page).
-struct TapoPage: Equatable, Sendable {
-    var enabled: Bool
-    var sound: String
-    var volume: Int
-    var durationSeconds: Int
-
-    init(_ s: AppSettings) {
-        enabled = s.tapo.enabled
-        sound = s.tapo.sound
-        volume = s.tapo.volume
-        durationSeconds = s.tapo.durationSeconds
     }
 }

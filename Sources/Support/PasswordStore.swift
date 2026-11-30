@@ -3,21 +3,31 @@ import Foundation
 import Security
 
 /// Where a password is remembered between launches when the user ticks "Remember" (owner-approved
-/// exception to CLAUDE.md rule 2, docs/DECISIONS.md): the Tapo account password and the SecuritySpy API key.
+/// exception to CLAUDE.md rule 2, docs/DECISIONS.md): the SecuritySpy API key.
 protocol PasswordStore: Sendable {
     func password(account: String) -> String?
     func save(_ password: String, account: String) throws
     func delete(account: String)
 }
 
-/// A generic-password item in the login keychain: service `com.doomlord.NotifyMotion.tapo` (account = the
-/// Tapo email) or `com.doomlord.NotifyMotion.camera` (account `login`, data = the API key, `CameraLoginItem`).
-/// Visible in Keychain Access. The calls can block, so callers run them off the main actor.
+/// A generic-password item in the login keychain: service `com.doomlord.NotifyMotion.camera` (account `login`,
+/// data = the API key, `CameraLoginItem`). Visible in Keychain Access. The calls can block, so callers run
+/// them off the main actor.
 struct KeychainPasswordStore: PasswordStore {
-    var service = "com.doomlord.NotifyMotion.tapo"
-    var label = "NotifyMotion Tapo hub"
+    var service: String
+    var label: String
 
     static let camera = KeychainPasswordStore(service: "com.doomlord.NotifyMotion.camera", label: "NotifyMotion camera login")
+
+    /// The Tapo hub siren was removed (2026-11-30): its remembered password (service
+    /// `com.doomlord.NotifyMotion.tapo`, any account) is deleted at launch, off the main actor. A no-op once gone.
+    static func forgetTapoHub() {
+        Task.detached(priority: .utility) {
+            let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                    kSecAttrService as String: "com.doomlord.NotifyMotion.tapo"]
+            if SecItemDelete(q as CFDictionary) == errSecSuccess { Log.app.notice("removed the old Tapo hub password from the Keychain") }
+        }
+    }
 
     private func query(_ account: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,

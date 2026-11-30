@@ -7,8 +7,8 @@ The repo stays public (GPL), but nothing is distributed: the owner builds Releas
 One camera, watched **only through SecuritySpy's RTSP re-stream** (one URL with `cameraNum=` + API key)
 → on-device **YOLOv9-s** person detection (Core ML, Neural Engine) → **one polygon zone** (feet inside) and
 **one crossing line** (Both / A→B / B→A) → a short chain: score ≥ 0.50 → **second look** ≥ 0.60 on a full-res
-crop → cooldown → per-trigger **built-in tone** on a chosen output (Play once / Loop until Stop), optionally
-also ringing a **Tapo H200 hub siren** (LAN, HTTPS) → a **snapshot library** of events that played a sound.
+crop → cooldown → per-trigger **built-in tone** on a chosen output (Play once / Loop until Stop)
+→ a **snapshot library** of events that played a sound.
 Main window = the live preview only (drawing pauses while it is hidden); everything else is in a **Settings
 window with a sidebar where each page edits a draft and applies on Save** (Detection and Alarm have
 Zone | Line tabs). Menu-bar shield, keeps running when the window closes.
@@ -19,7 +19,9 @@ has the old code): webcam / AVFoundation capture / UVC anti-flicker, direct came
 sub-stream probe and the detect-stream URL, RTSP over UDP, the side panel, the Enlarge / "Draw Shapes" window,
 the separate Settings picture; the second zone, ignore masks, size/shape filters, bird veto, persistence,
 "Not a person", night profile, Sensitivity presets, the Advanced page; sound import, spoken alerts, "repeat N",
-snapshot Export, Export Diagnostics and the file entitlement; the Getting Started guide; release/DMG tooling.
+snapshot Export, Export Diagnostics and the file entitlement; the Getting Started guide; release/DMG tooling;
+the Tapo H200 hub siren (2026-11-30: its DHCP address changed and the owner uses speakers only; old
+settings drop the `tapo` block, the Keychain item is deleted at launch).
 
 ## Tech stack (do not change without asking)
 - Swift 6 (strict concurrency), SwiftUI app lifecycle, AppKit where SwiftUI can't (preview, overlays, window chrome).
@@ -27,14 +29,14 @@ snapshot Export, Export Diagnostics and the file entitlement; the Getting Starte
 - **XcodeGen**: `project.yml` is the source of truth; `.xcodeproj` is git-ignored and regenerated.
 - Video: FFmpeg `libavformat` (RTSP demux only, **statically linked**, LGPL) + VideoToolbox decode. TCP only.
 - ML: `Resources/Models/yolov9-s.mlpackage` (FP16, 640×640), post-processing in Swift with vImage/vDSP.
-- Audio: AVAudioEngine per output device (CoreAudio device UID). Tapo: own Swift port of the SSL-AES protocol.
+- Audio: AVAudioEngine per output device (CoreAudio device UID).
 - Persistence: `settings.json` (Codable, tolerant decoding, schema 5) in Application Support; snapshots = JPEGs + SwiftData index.
-- Tests: Swift Testing. RTSP and Tapo integration suites skip unless their test servers run (commands below).
+- Tests: Swift Testing. The RTSP integration suite skips unless its test server runs (commands below).
 - `samples/` holds the owner's private camera snapshots/clips — read them, **never commit them** (git-ignored).
 
 ## Hard rules
 1. **Least permissions.** Exactly 2 entitlements (sandbox, network client). Never add an entitlement, Info.plist usage string or framework that triggers a permission prompt without asking first; record why in docs/DECISIONS.md. See docs/PERMISSIONS_AND_PRIVACY.md.
-2. **Credentials: memory by default, Keychain only when the user opts in, never in settings.json or logs.** SecuritySpy API key: memory unless the login sheet's "Remember" is ticked (off by default). Tapo password: memory unless "Remember the password in the Keychain" (on by default). Never print a URL containing credentials; log `auth=***` / `user:***@`. Tests never touch the real Keychain items (inject `MemoryPasswordStore`; the app as test host skips the remembered key and the hub, `Bundle.isUnitTestHost`).
+2. **Credentials: memory by default, Keychain only when the user opts in, never in settings.json or logs.** SecuritySpy API key: memory unless the login sheet's "Remember" is ticked (off by default). Never print a URL containing credentials; log `auth=***` / `user:***@`. Tests never touch the real Keychain items (inject `MemoryPasswordStore`; the app as test host skips the remembered key, `Bundle.isUnitTestHost`).
 3. **Everything bundled, LAN only.** Works with the internet unplugged.
 4. **Licence compliance.** docs/LICENSING.md; every third-party file gets an entry in `THIRD_PARTY_NOTICES.md`.
 5. **No recording.** Only still JPEG snapshots of events that played a sound.
@@ -80,7 +82,6 @@ NOTIFYMOTION_DEBUG_RTSP_URL='rtsp://127.0.0.1:8554/stream?cameraNum=0&auth=TESTK
 # Test clip with people + pigeons: add a photo as the 7th make_stream argument
 (cd tools/rtsp_test_server && swift make_stream.swift h264 1920 1080 25 10 work/people_main.264 ../../Tests/Fixtures/images/people_pigeons.jpg && python3 server.py --main work/people_main.264 --url-key TESTKEY123)
 # A real recording: make_stream's optional video argument, e.g. ../../samples/people/<clip>.m4v; second server: --port 8574 --control-port 8575
-python3 tools/tapo_test_hub/server.py                     # fake H200 on https://127.0.0.1:8443 (TEST password testpass, --md5 = older firmware)
 swift tools/fake_speaker/fake_speaker.swift add|remove    # "NM Test Speaker" aggregate output: unplug/replug without hardware
 tools/replay/run.sh --settings samples/replay-settings.json samples/pigeons samples/people   # detection chain over images/clips, per-layer rejects
 tools/replay/run.sh --whole-frame samples/pigeons          # --set key=value, --verbose, --dump <dir>
@@ -96,17 +97,17 @@ CPU: Debug is -Onone, so keep per-pixel/per-anchor loops in vImage/vDSP. Measure
 
 ## Repo layout
 ```
-App/                 SwiftUI app: windows, Settings pages + chrome, controllers (Camera, Detection, Sound, Library, Tapo), overlays
+App/                 SwiftUI app: windows, Settings pages + chrome, controllers (Camera, Detection, Sound, Library), overlays
 Sources/Capture/     RTSPSource, VideoDecoder, AnnexB, FrameHub, RTSPURL (SecuritySpy URL rules, redaction)
 Sources/Detection/   ModelRunner, Letterbox, YOLOPostprocess, Rejection, Regions (ROI, second look), DetectionEngine, FrameProcessor, DetectionPipeline, Detection
 Sources/Zones/       Zone, CrossingLine, Geometry, PolygonEditor, LineEditor, ZoneState, LineState
-Sources/Audio/       AudioDeviceList, SoundPlayer, SoundLibrary, AlarmPolicy, TapoProtocol, TapoHubClient
+Sources/Audio/       AudioDeviceList, SoundPlayer, SoundLibrary, AlarmPolicy
 Sources/Library/     SnapshotStore, SnapshotModel, SnapshotRenderer, Retention
-Sources/Settings/    AppSettings (+ migration), FilterSettings, SoundSettings, LibrarySettings, TapoSettings, SettingsDraft, SettingsPages, TolerantDecoding
+Sources/Settings/    AppSettings (+ migration), FilterSettings, SoundSettings, LibrarySettings, SettingsDraft, SettingsPages, TolerantDecoding
 Sources/Support/     Log, PasswordStore (Keychain), PowerAssertion, ThirdPartyComponents
 Resources/           Models/ (yolov9-s.mlpackage, coco80.txt), Sounds/ (7 tones)
 Vendor/FFmpeg/       static LGPL xcframework + build script
 Tests/               Swift Testing suites + Fixtures/ (CC0 images, model outputs, a schema 4 settings file)
-tools/               convert_model, bench_model, replay, rtsp_test_server, tapo_test_hub, fake_speaker, make_sounds
+tools/               convert_model, bench_model, replay, rtsp_test_server, fake_speaker, make_sounds
 docs/                PRD, ARCHITECTURE, DETECTION_AND_PIGEONS, DECISIONS, PERMISSIONS_AND_PRIVACY, LICENSING
 ```

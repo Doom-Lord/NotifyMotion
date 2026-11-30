@@ -3,7 +3,7 @@ import Foundation
 
 /// Everything the app remembers between launches. **Credentials are deliberately not a field**
 /// (CLAUDE.md rule 2): the RTSP URLs here are always stored without `user:pass@`; a remembered camera
-/// login and the Tapo password live in the Keychain only.
+/// login lives in the Keychain only.
 struct AppSettings: Codable, Equatable, Sendable {
     /// 5 = simplification (2026-11-30, tag `pre-simplify` = before): one zone, two thresholds. Older files are
     /// converted once, while decoding (`convertedZone`); `SettingsStore.load` keeps a copy of them first.
@@ -24,15 +24,14 @@ struct AppSettings: Codable, Equatable, Sendable {
     var sound = SoundSettings()
     /// Snapshot retention (PRD §6).
     var library = LibrarySettings()
-    /// Tapo hub siren (H200) on the LAN.
-    var tapo = TapoSettings()
 
     // Keys of older files that are no longer read: `zones` (converted, see `convertedZone`), `masks`,
-    // `falsePositives`, `source`, `webcam*`, most of `filters`, and `onboardingCompleted` (the
-    // Getting Started guide, removed in simplification Batch 5).
+    // `falsePositives`, `source`, `webcam*`, most of `filters`, `onboardingCompleted` (the
+    // Getting Started guide, removed in simplification Batch 5) and `tapo` (the Tapo hub siren, removed
+    // 2026-11-30; its Keychain item is deleted at launch, `KeychainPasswordStore.forgetTapoHub`).
     enum CodingKeys: String, CodingKey {
         case schemaVersion, cameraName, rtsp, detection, zone, line
-        case filters, sound, library, tapo
+        case filters, sound, library
     }
 
     struct RTSPSettings: Codable, Equatable, Sendable {
@@ -73,7 +72,6 @@ struct AppSettings: Codable, Equatable, Sendable {
         filters = c.value(.filters, d.filters)
         sound = c.value(.sound, d.sound)
         library = c.value(.library, d.library)
-        tapo = c.value(.tapo, d.tapo)
     }
 
     private enum LegacyKeys: String, CodingKey { case zones, filters }
@@ -118,7 +116,6 @@ struct AppSettings: Codable, Equatable, Sendable {
         s.line = s.line.map { $0.sanitized() }.flatMap { $0.isValid ? $0 : nil }
         s.sound = s.sound.sanitized()
         s.library = s.library.sanitized()
-        s.tapo = s.tapo.sanitized()
         return s
     }
 

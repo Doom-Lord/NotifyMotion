@@ -40,7 +40,7 @@ final class AppModel {
         self.camera = camera
         self.runner = runner
         let detection = DetectionController(camera: camera, runner: runner)
-        let sound = SoundController(camera: camera, tapo: TapoController(camera: camera))
+        let sound = SoundController(camera: camera)
         let library = LibraryController(camera: camera, detection: detection) { [weak sound] id in
             sound?.library.name(of: id) ?? id
         }
@@ -64,7 +64,7 @@ final class AppModel {
         Log.app.notice("NotifyMotion starting, version \(Bundle.main.appVersion, privacy: .public)")
         Log.capture.notice("\(FFmpegInfo.describe(), privacy: .public)")
         sound.start()
-        if !Bundle.isUnitTestHost { sound.tapo.start() } // tests must not ring the owner's real hub
+        if !Bundle.isUnitTestHost { KeychainPasswordStore.forgetTapoHub() }
         library.start()
         camera.startAtLaunch()
         modelStatus = .loading
@@ -81,7 +81,7 @@ final class AppModel {
 
 extension Bundle {
     /// The app is running as the host of the unit tests (xcodebuild test): it must not use the owner's
-    /// remembered camera login or Tapo hub, whose Keychain items it can read.
+    /// remembered camera login, whose Keychain item it can read.
     static let isUnitTestHost = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
     var appVersion: String {

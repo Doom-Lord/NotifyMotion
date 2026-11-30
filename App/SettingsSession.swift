@@ -105,11 +105,6 @@ final class SettingsSession {
             where [old.zone, old.line].contains(where: { $0?.id == t.id && $0?.sound != t.sound }) {
                 snd.updateSound(t.id) { $0 = t.sound }
             }
-            if new.hub != old.hub {
-                let hub = snd.tapo
-                hub.update { $0.sound = new.hub.sound; $0.volume = new.hub.volume; $0.durationSeconds = new.hub.durationSeconds }
-                if new.hub.enabled != old.hub.enabled { hub.setEnabled(new.hub.enabled) }
-            }
             return nil
         }
         snapshots = SliceEditor(read: { cam.settings.library }) { new, _ in

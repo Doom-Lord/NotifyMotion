@@ -11,7 +11,7 @@
               → second look → cooldown → [TriggerEvent]
                                                                      ▼
           DetectionController (main actor) ── overlay layers (≤ 10 Hz)
-              └─ for each event: SoundController.trigger ──▶ SoundPlayer (device X) + TapoController (hub siren)
+              └─ for each event: SoundController.trigger ──▶ SoundPlayer (device X)
                                      └─ if it plays: LibraryController.capture ──▶ SnapshotStore (JPEG + SwiftData)
 ```
 
@@ -44,8 +44,7 @@
 - **SoundPlayer** (own serial queue): one `AVAudioEngine` per device in use, `kAudioOutputUnitProperty_CurrentDevice` set before start, one player node per sounding zone; cached decoded buffers; `PlaybackSchedule` (once / loop with a fixed 1 s gap + safety stop); `updateRouting` + reroute on device or setting change; engines stop after 30 s idle; never touches input.
 - **AlarmPolicy** (pure): armed, snoozed, no stacking, one-at-a-time → play or why not.
 - **SoundLibrary**: the 7 bundled `builtin:` tones only (spoken alerts and imports removed 2026-11-30; `ZoneSound.sanitized` maps any other id to the doorbell).
-- **SoundController** (App, main actor): Arm/Disarm, snooze, Test/Stop, power assertion while armed, rings the hub via `TapoController`.
-- **Tapo**: `TapoProtocol` (pure SSL-AES port of python-kasa: two-step handshake, SHA-256/MD5 hash detection, AES-128-CBC, `Tapo_tag`/`Seq`, `multipleRequest`, deterministic `JSONValue`), `TapoHubClient` (actor, ephemeral URLSession, self-signed cert accepted for the hub's address only, email then `admin` as username, one re-login on session errors), `TapoController` (App: connect, ring, stop, test, forget, Keychain read off the main actor). `TapoSettings` owns host/volume/duration rules.
+- **SoundController** (App, main actor): Arm/Disarm, snooze, Test/Stop, power assertion while armed.
 
 ## Library (`Sources/Library`)
 - **SnapshotStore** (`ModelActor`, own SwiftData context): `Snapshots/<yyyy-MM-dd>/<uuid>.jpg` + `_crop.jpg`, index `Snapshots/index.store` (`SnapshotRecord`). `prepare` (VideoToolbox → CGImage → `SnapshotRenderer` drawing → ImageIO JPEG 0.8) runs off the actor and main actor; `add` writes files then the index; `reconcile` at launch drops entries missing either file and deletes unindexed files.
@@ -53,7 +52,7 @@
 - **LibraryController** (App): newest-first `[SnapshotInfo]`, delete, Show in Finder (and drag out from the view), thumbnails (`CGImageSourceCreateThumbnailAtIndex` 480 px, `NSCache`), retention job.
 
 ## Settings (`Sources/Settings`)
-- `AppSettings: Codable`, `settings.json`, atomic writes through one serial save queue. No credential fields (only `rtsp.rememberLogin`, `tapo.rememberPassword`).
+- `AppSettings: Codable`, `settings.json`, atomic writes through one serial save queue. No credential fields (only `rtsp.rememberLogin`).
 - **Tolerant per-field decoding** (`TolerantDecoding.swift`: `c.value` / `c.optional`), unknown keys dropped; `sanitized()` clamps and drops an invalid zone. Unreadable file → kept as `settings.unreadable.json`; newer schema → `settings.v<N>.json` before defaults; older schema → `settings.v<N>.json`, then converted while decoding.
 
 | Schema | Change |
@@ -62,7 +61,7 @@
 | 5 (current) | one optional `zone` (own `minScore`, `cooldownSeconds`), one optional `line` (added in Batch 2 without a version bump: tolerant decoding), `filters` = `minScore` + `secondLookScore`. Older files: `AppSettings.convertedZone` keeps the first enabled zone, the rest is dropped; non-SecuritySpy URLs reset to the default |
 
 Fixture: `Tests/Fixtures/settings/settings_v4.json` (a real schema 4 file), tested in `SettingsMigrationTests` with an inline file shaped like the owner's.
-- **Settings window** (App): `SettingsView` + `SettingsSidebar` (`SettingsPane` enum), `SettingsChrome` (`SettingsPage` card + Save bar, `SettingsForm` columns, `InfoButton`), `SettingsPanes`, `SettingsTabs` (segmented tabs; the selection lives in `AppModel.detectionTab` / `alarmTab`, remembered in UserDefaults), `DetectionSettingsView` (Zone | Line | Detector), `AlarmSettingsView` (Zone | Line | General, with `TapoHubRows`) and the other page views. **Save model**: `SettingsDraft<Value>` (pure: base vs edited, revert, markSaved, rebase on outside changes) per page via `SettingsPages`; `SettingsSession` (in `AppModel`) owns the editors, asks Save / Don't Save / Cancel on page switch or close (`SettingsWindowCloseGuard`), sets the edited dot. The Detection page's draft holds the zone and the line without shapes and sounds (merged back by id on Save; one drawn, replaced or deleted meanwhile wins); the Alarm page's `AlarmPage` holds their sounds as `TriggerSound`s (applied through `SoundController.updateSound`), the defaults and the hub's `TapoPage`.
+- **Settings window** (App): `SettingsView` + `SettingsSidebar` (`SettingsPane` enum), `SettingsChrome` (`SettingsPage` card + Save bar, `SettingsForm` columns, `InfoButton`), `SettingsPanes`, `SettingsTabs` (segmented tabs; the selection lives in `AppModel.detectionTab` / `alarmTab`, remembered in UserDefaults), `DetectionSettingsView` (Zone | Line | Detector), `AlarmSettingsView` (Zone | Line | General) and the other page views. **Save model**: `SettingsDraft<Value>` (pure: base vs edited, revert, markSaved, rebase on outside changes) per page via `SettingsPages`; `SettingsSession` (in `AppModel`) owns the editors, asks Save / Don't Save / Cancel on page switch or close (`SettingsWindowCloseGuard`), sets the edited dot. The Detection page's draft holds the zone and the line without shapes and sounds (merged back by id on Save; one drawn, replaced or deleted meanwhile wins); the Alarm page's `AlarmPage` holds their sounds as `TriggerSound`s (applied through `SoundController.updateSound`), and the defaults.
 
 ## App lifecycle (`App/`)
 - `NotifyMotionApp` / `AppModel` wire the controllers. Menu-bar extra (`MenuBar.swift`, always inserted). `applicationShouldTerminateAfterLastWindowClosed` → false.
@@ -70,7 +69,7 @@ Fixture: `Tests/Fixtures/settings/settings_v4.json` (a real schema 4 file), test
 - `PowerAssertion` (`PreventUserIdleSystemSleep`) while armed; `LoginItemController` (`SMAppService.mainApp`); `HangMonitor` (Debug, opt-in).
 
 ## Concurrency
-Capture/decode on their own threads → `FrameHub` single slot (drop older) → `DetectionPipeline` actor → main-actor controllers (`@Observable`), overlays via layers. Audio on `SoundPlayer`'s queue; Tapo commands serialised off the main thread; snapshot rendering on utility tasks.
+Capture/decode on their own threads → `FrameHub` single slot (drop older) → `DetectionPipeline` actor → main-actor controllers (`@Observable`), overlays via layers. Audio on `SoundPlayer`'s queue; snapshot rendering on utility tasks.
 
 ## Logging
 `os.Logger`, subsystem `com.doomlord.NotifyMotion`; categories app / capture / detect / zone / audio / library / hub / ffmpeg. Credentials redacted at the source.

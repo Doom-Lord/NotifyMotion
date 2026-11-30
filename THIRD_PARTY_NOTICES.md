@@ -27,16 +27,6 @@ components below. This list is also shown in the app's **About** window.
 - **Relinking:** NotifyMotion's full source is public (GPL-3.0-or-later). To relink with a modified
   FFmpeg, rebuild `Vendor/FFmpeg/FFmpeg.xcframework` with `build.sh` and rebuild the app; see `Vendor/FFmpeg/README.md`.
 
-## python-kasa (protocol logic ported to Swift)
-- **What:** `Sources/Audio/TapoProtocol.swift` and `Sources/Audio/TapoHubClient.swift` (the Tapo hub
-  siren) are a Swift port of python-kasa's `transports/sslaestransport.py` (HTTPS login handshake,
-  AES-128-CBC `securePassthrough`, `Tapo_tag`), `protocols/smartcamprotocol.py` (`multipleRequest`) and
-  `smartcam/modules/alarm.py` (siren commands). No python-kasa code or Python runtime ships in the app.
-  `tools/tapo_test_hub/server.py` (a fake hub for tests, not shipped) follows the same protocol.
-- **Source:** https://github.com/python-kasa/python-kasa (read 2026-11-29, `master`)
-- **Licence:** GNU General Public License v3.0 (https://github.com/python-kasa/python-kasa/blob/master/LICENSE).
-  © the python-kasa developers (originally pyHS100, © 2016 GadgetReactor). Compatible with NotifyMotion's GPL-3.0-or-later.
-
 ## Build/convert-time tools (not shipped in the app)
 | Tool | Licence | Use |
 |---|---|---|

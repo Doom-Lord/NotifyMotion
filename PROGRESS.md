@@ -6,9 +6,9 @@
 
 ## Status
 - Working app on `main`, in daily use on the owner's Mac (SecuritySpy, 1 zone + 1 line, 5 detect fps, armed).
-- **Simplification done** (2026-11-30, Batches 0–6; plan: `git show 790ade7:docs/SIMPLIFY.md`, old code: tag `pre-simplify`): personal use, one stream, 1 zone + 1 line, short chain, Mac tone + Tapo siren, 2 entitlements. Numbers below.
+- **Simplification done** (2026-11-30, Batches 0–6; plan: `git show 790ade7:docs/SIMPLIFY.md`, old code: tag `pre-simplify`): personal use, one stream, 1 zone + 1 line, short chain, Mac tone, 2 entitlements. Tapo hub siren removed afterwards (same day). Numbers below.
 - Mode: **polish and refactor**, personal use. v1.0.0 (build 9) was released on GitHub 2026-11-30; no more releases or DMGs (release tooling removed): build Release, copy to /Applications.
-- Tests: 219 in 46 suites (RTSP + Tapo integration suites skip without their test servers). CI: `.github/workflows/ci.yml` (macos-latest, no Neural Engine → CPU limits in `SteadyStateTests`).
+- Tests: 201 in 42 suites (the RTSP integration suite skips without its test server). CI: `.github/workflows/ci.yml` (macos-latest, no Neural Engine → CPU limits in `SteadyStateTests`).
 
 ## Simplification: baseline vs final (owner's Debug build from Xcode, live camera, armed, 5 fps, debug overlay on)
 | | Batch 0 (87b9be8) | Batch 6 (790ade7 + docs) |
@@ -62,7 +62,6 @@ Product:
 - Zone dwell / loitering and direction-of-travel triggers.
 - Stats view: triggers per day, per-reason reject counts.
 - Optional webhook / MQTT to Home Assistant (no new permission).
-- Tapo: H100 hub (KLAP over HTTP); ring only at night; per-zone siren sound; ring a Tapo camera's siren.
 - Library: search by time of day; large view as its own window; 2–3 frame sequence per event.
 - Replay more owner clips (moments SecuritySpy fired and NotifyMotion didn't).
 - Smooth box tracking between detections; bird trails in debug.
@@ -70,10 +69,11 @@ Product:
 - Per-zone Test from the Alarm menu; volume preview while dragging.
 Engineering:
 - Re-convert the model with an FP16 multi-array input (skip Core ML's CPU BGRA→float).
-- Remaining review cleanup: Regions crop dedup; CoreAudio `scalar<T>` helper (+ fake_speaker `/ 4`); `PolygonEditor.hitVertex` reuse; UI dedup (`ZoneColor`→`Color`, rounding helpers, About `DisclosureGroup`); `TapoController.closeClient()` reuse; test-helper consolidation (iou, bundle tokens, tempDir, polling loops).
-- 24 h soak on the current build with the hub set up.
+- Remaining review cleanup: Regions crop dedup; CoreAudio `scalar<T>` helper (+ fake_speaker `/ 4`); `PolygonEditor.hitVertex` reuse; UI dedup (`ZoneColor`→`Color`, rounding helpers, About `DisclosureGroup`); test-helper consolidation (iou, bundle tokens, tempDir, polling loops).
+- 24 h soak on the current build.
 
 ## Recent changes (last 10, newest first)
+- 2026-11-30 Tapo hub siren removed (H200 changed DHCP address, no reservation possible on the Jio router): speakers only; `tapo` settings dropped on load, its Keychain item deleted at launch, python-kasa credit and the fake hub tool removed.
 - 2026-11-30 Simplification Batch 6: docs brought up to the final state (CLAUDE.md, DECISIONS, DETECTION), SIMPLIFY.md deleted, final CPU/memory vs baseline.
 - 2026-11-30 Simplification Batch 5: Getting Started guide removed (first launch shows the login sheet), `tools/release` + `tools/make_icon` removed, README is a short project page (old screenshots removed).
 - 2026-11-30 Simplification Batch 4: one stream (detect-stream URL, probe and frame ring removed; replay detects on full frames; test server without `--sub`); preview and boxes pause while the main window is hidden; CPU/memory measured on the test server.
@@ -83,4 +83,3 @@ Engineering:
 - 2026-11-30 Simplification Batch 0: `pre-simplify` tag, settings backup, CPU/memory/test baseline; proposed items decided.
 - 2026-11-30 Simplification approved: docs/SIMPLIFY.md (target scope + batches).
 - 2026-11-30 v1.0.0 released on GitHub (DMG); README wording updated; Xcode 27.2 recommended settings (arm64 kept).
-- 2026-11-30 SecuritySpy is the only way to connect (URL + API key); `/102` probe removed.

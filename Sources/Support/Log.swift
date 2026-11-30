@@ -12,5 +12,4 @@ enum Log {
     static let zone = Logger(subsystem: subsystem, category: "zone")
     static let audio = Logger(subsystem: subsystem, category: "audio")
     static let library = Logger(subsystem: subsystem, category: "library")
-    static let hub = Logger(subsystem: subsystem, category: "hub")
 }

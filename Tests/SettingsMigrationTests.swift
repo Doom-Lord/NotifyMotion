@@ -36,10 +36,10 @@ struct SettingsMigrationTests {
         let z = try #require(s.zone)
         #expect(z.id == UUID(uuidString: "00000000-0000-4000-8000-000000000011") && z.name == "Outside" && z.enabled)
         #expect(z.points.count == 4 && z.minScore == 0.55 && z.cooldownSeconds == 30)
-        #expect(z.sound.soundID == "builtin:triple-beep" && z.sound.ringsHub)
+        #expect(z.sound.soundID == "builtin:triple-beep" && z.sound.volume == 0.8)
         #expect(s.filters == FilterSettings())
         let out = try #require(String(data: SettingsStore.encode(s), encoding: .utf8))
-        for gone in ["anyOverlap", "minHeight", "Gate", "Ledge", "masks", "\"zones\"", "persistenceFrames", "threshold"] {
+        for gone in ["anyOverlap", "minHeight", "Gate", "Ledge", "masks", "\"zones\"", "persistenceFrames", "threshold", "ringsHub"] {
             #expect(!out.contains(gone), "\(gone) should be gone")
         }
         #expect(try SettingsStore.decode(SettingsStore.encode(s)) == s) // stable after one save
@@ -62,7 +62,7 @@ struct SettingsMigrationTests {
 
     /// settings_v4.json was written by the app's own encoder at the last schema 4 commit: IP camera at
     /// 192.168.1.20 with the zone Desk, webcam zones Gate + Street and mask Tree, one learned box,
-    /// cooldown 45 s, armed, keep 14 days, Tapo hub at 192.168.1.30.
+    /// cooldown 45 s, armed, keep 14 days, Tapo hub at 192.168.1.30 (dropped since the hub was removed).
     @Test func realV4FileConverts() throws {
         let s = try SettingsStore.decode(fixture("settings_v4"))
         #expect(s.schemaVersion == AppSettings.currentSchemaVersion)
@@ -73,9 +73,9 @@ struct SettingsMigrationTests {
         #expect(z.name == "Desk" && z.minScore == nil && z.cooldownSeconds == 45 && z.sound.volume == 0.8)
         #expect(s.filters.minScore == 0.5 && s.filters.secondLookScore == 0.6)
         #expect(s.sound.armed && s.sound.loopMaxSeconds == 300 && s.library.keepDays == 14)
-        #expect(s.tapo.host == "192.168.1.30" && s.tapo.email == "someone@example.com" && s.tapo.enabled)
         let out = try #require(String(data: SettingsStore.encode(s), encoding: .utf8))
         #expect(!out.contains("webcam") && !out.contains("falsePositives") && !out.contains("Tree") && !out.contains("onboarding"))
+        #expect(!out.contains("tapo") && !out.contains("192.168.1.30") && !out.contains("someone@example.com") && !out.contains("ringsHub"))
         #expect(try SettingsStore.decode(SettingsStore.encode(s)) == s)
     }
 

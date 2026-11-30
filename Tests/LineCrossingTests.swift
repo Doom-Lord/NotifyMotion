@@ -230,7 +230,7 @@ struct LineEngineTests {
     @Test func settingsRoundTripKeepsTheLine() throws {
         var s = AppSettings()
         var l = midLine(.bToA)
-        l.sound.ringsHub = false
+        l.sound.volume = 0.4
         s.line = l
         let back = try SettingsStore.decode(SettingsStore.encode(s))
         #expect(back.line == l.sanitized())

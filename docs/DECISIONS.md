@@ -6,18 +6,17 @@ One line each; history is in git.
 ## Product / scope
 - **SecuritySpy re-stream only** (owner, 2026-11-30): the camera keeps one connection (SecuritySpy's). A URL without `cameraNum=` is refused; old direct-camera settings fall back to the default `localhost:8000` URL and an old camera login in the Keychain is deleted.
 - **No webcam** (owner, 2026-11-30): removes the Camera and USB entitlements entirely.
-- **Personal use, simplified** (owner, 2026-11-30; the plan ran in 6 batches, `git show 790ade7:docs/SIMPLIFY.md`; tag `pre-simplify` = before): one zone + one line, the short chain below, Mac sound + Tapo siren, 2 entitlements. No releases/DMG and no Getting Started guide (a first launch shows the login sheet); build Release and copy it to /Applications. The repo stays public, so LICENSE, notices, SPDX headers and the About credits stay.
+- **Personal use, simplified** (owner, 2026-11-30; the plan ran in 6 batches, `git show 790ade7:docs/SIMPLIFY.md`; tag `pre-simplify` = before): one zone + one line, the short chain below, Mac sound only, 2 entitlements. No releases/DMG and no Getting Started guide (a first launch shows the login sheet); build Release and copy it to /Applications. The repo stays public, so LICENSE, notices, SPDX headers and the About credits stay.
+- **Tapo hub siren removed** (owner, 2026-11-30): the H200 has no static-IP setting, the router (Jio) allows no DHCP reservation, so the hub's address changed and the siren silently stopped. Alerts are Mac speakers only. Old settings need no conversion (tolerant decoding ignores `tapo` / `ringsHub`); the Keychain item is deleted at launch. The code is in git history before this change.
 - **One stream, no detect stream** (removed 2026-11-30, simplification Batch 4): the ROI crop and second look need the full frame anyway, and a smaller second stream made SecuritySpy re-encode. Decode cost is set by the camera's frame rate instead (10–15 fps is enough).
 - **Disarmed = detection keeps running, no sound** (zones can be tuned silently). Arm state is saved; mute/snooze is memory only. Test Sound plays even when disarmed/muted.
 - **Snapshots only for events whose sound actually plays** (disarmed/muted/already playing → none).
 - **Hub rings with the zone's sound, not instead of it**; per-zone switch (default on); duration is the hub's own timer, so a quit app can't leave it ringing > 5 min.
-- **Tapo H200 only, IP typed in**: discovery needs UDP broadcast replies (`network.server`); H100 is a different transport (backlog). MD5 "less secure" login not implemented (fake-hub hash harvest).
 - **Settings apply on Save** (owner chose Save over instant apply): one `SettingsDraft` per page; the zone's shape and Delete Zone, Arm/Mute/Stop, Connect/Forget are immediate actions, not draft fields. Detection and Alarm use **tabs within one page** (one draft, one Save) rather than more sidebar pages (owner, 2026-11-30); the trigger sounds live on the Alarm page only.
 
 ## Credentials
 - **Camera API key in the Keychain, opt-in, off by default**: an alarm stuck at the login sheet after a power cut is a real gap; off by default because the key opens the live video.
-- **Tapo password in the Keychain, on by default**: a siren needing a retyped password after a restart fails silently. Login-keychain generic password, no entitlement (data-protection keychain needs a Team ID); ad-hoc updates may ask once to allow access.
-- No `.textContentType(.username/.password)` on the SecuritySpy login sheet (no AutoFill save offer for the API key); the Tapo account fields keep them.
+- No `.textContentType(.username/.password)` on the SecuritySpy login sheet (no AutoFill save offer for the API key).
 
 ## Capture
 - **FFmpeg statically linked**: ad-hoc builds have no Team ID, so hardened-runtime library validation rejects embedded dylibs; static keeps validation on. LGPL relinking covered by public source + `build.sh`.
