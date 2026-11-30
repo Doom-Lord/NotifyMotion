@@ -20,7 +20,7 @@ struct NotifyMotionApp: App {
             }
             AlarmCommands(sound: model.sound)
             LibraryCommands(library: model.library)
-            DiagnosticsCommands(camera: model.camera)
+            HelpCommands()
         }
 
         // Q5: always in the menu bar (armed state, Arm/Disarm, Stop); closing the window keeps the app running
@@ -90,4 +90,14 @@ private struct AboutMenuItem: View {
 /// Closing the last window doesn't quit (detection and alarms keep running, Q5); quit from the menu bar or ⌘Q.
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+}
+
+/// Help menu: the README (setup, privacy, uninstall). Logs: `log show` (CLAUDE.md); Export Diagnostics
+/// was removed with the file entitlement (2026-11-30).
+struct HelpCommands: Commands {
+    var body: some Commands {
+        CommandGroup(replacing: .help) {
+            Link("NotifyMotion Help (setup, privacy, uninstall)", destination: ThirdPartyComponents.readme)
+        }
+    }
 }

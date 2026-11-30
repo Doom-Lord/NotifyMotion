@@ -41,4 +41,4 @@ jobs:
           plutil -p ent.xml
           # Exactly the entitlements in docs/PERMISSIONS_AND_PRIVACY.md, nothing else.
           test "$(plutil -convert json -o - ent.xml | python3 -c 'import json,sys; print(",".join(sorted(json.load(sys.stdin))))')" = \
-            "com.apple.security.app-sandbox,com.apple.security.files.user-selected.read-write,com.apple.security.network.client"
+            "com.apple.security.app-sandbox,com.apple.security.network.client"

@@ -197,15 +197,4 @@ struct SettingsMigrationTests {
         s.cameraLive = false // camera drops later: step 1 is open again
         #expect(s.current == .camera)
     }
-
-    @Test func diagnosticsNeverContainAPassword() {
-        #expect(Diagnostics.redact("open rtsp://admin:s3cret@10.0.0.2:554/x and rtsp://u:***@h/y")
-                == "open rtsp://admin:***@10.0.0.2:554/x and rtsp://u:***@h/y")
-        var s = AppSettings()
-        // a username no other test logs in with (the URL's login is stripped from settings entirely)
-        s.rtsp.url = "rtsp://diaguser:s3cret@10.0.0.2:8000/stream?cameraNum=0&auth=API_s3cret"
-        let report = Diagnostics.report(settings: s, since: 60)
-        #expect(report.contains("10.0.0.2") && !report.contains("s3cret") && !report.contains("diaguser"))
-        #expect(report.contains("== Log"))
-    }
 }

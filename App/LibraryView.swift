@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Library window (PRD §6): thumbnails newest first, grouped by day, filter by zone and date,
 /// click = select (⌘/⇧ to extend), double-click / Return / Space = large view, Delete = delete
-/// (asks first), Export… / Show in Finder.
+/// (asks first), Show in Finder, drag out.
 struct LibraryView: View {
     @Environment(AppModel.self) private var model
     @State private var selection: Set<UUID> = []
@@ -174,7 +174,7 @@ struct LibraryView: View {
                     return .handled
                 }
                 .onAppear { gridFocused = true }
-                // a modal panel (Export…) or another window takes the focus away: take it back
+                // another window or a sheet takes the focus away: take it back
                 .onChange(of: activeState) { _, state in if state == .key, large == nil { gridFocused = true } }
             }
             .onChange(of: geo.size.width, initial: true) { _, w in
@@ -187,7 +187,6 @@ struct LibraryView: View {
         let targets = selection.contains(s.id) ? selection.compactMap(library.snapshot) : [s]
         Button("Open") { large = s.id }
         Divider()
-        Button("Export…") { library.export(targets) }
         Button("Show in Finder") { library.revealInFinder(targets) }
         Divider()
         Button(targets.count == 1 ? "Delete…" : "Delete \(targets.count) Snapshots…", role: .destructive) {
@@ -213,10 +212,6 @@ struct LibraryView: View {
         }
         ToolbarItemGroup(placement: .primaryAction) {
             let chosen = selection.compactMap(library.snapshot)
-            Button { library.export(chosen) } label: { Label("Export…", systemImage: "square.and.arrow.up") }
-                .keyboardShortcut("e", modifiers: .command)
-                .disabled(chosen.isEmpty)
-                .help("Copy the selected snapshots (full frame + crop) to a folder")
             Button { library.revealInFinder(chosen) } label: { Label("Show in Finder", systemImage: "folder") }
                 .help("Show the selected snapshots (or the library folder) in Finder")
             Button { confirmDelete = selection } label: { Label("Delete", systemImage: "trash") }
@@ -361,7 +356,6 @@ private struct SnapshotInspector: View {
                     SnapshotDetails(snapshot: s)
                     HStack {
                         Button("Open") { open(s) }
-                        Button("Export…") { lib.export([s]) }
                         Button("Show in Finder") { lib.revealInFinder([s]) }
                     }
                     Button("Delete…", role: .destructive) { delete([s.id]) }
@@ -374,7 +368,6 @@ private struct SnapshotInspector: View {
             VStack(spacing: 12) {
                 Text("\(selection.count) snapshots selected").font(.headline)
                 Text(LibraryController.megabytes(selection.reduce(0) { $0 + $1.bytes })).foregroundStyle(.secondary)
-                Button("Export \(selection.count)…") { lib.export(selection) }
                 Button("Delete \(selection.count)…", role: .destructive) { delete(Set(selection.map(\.id))) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -443,7 +436,6 @@ private struct LargeSnapshotView: View {
                         .keyboardShortcut(.rightArrow, modifiers: []).disabled(index == items.count - 1).help("Older")
                     Text("\(index + 1) of \(items.count)").foregroundStyle(.secondary).monospacedDigit()
                     Spacer()
-                    Button("Export…") { lib.export([s]) }
                     Button("Delete…", role: .destructive) { delete([s.id]) }
                         .keyboardShortcut(.delete, modifiers: [])
                     Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)

@@ -6,7 +6,7 @@ import Foundation
 import Observation
 
 /// Main-actor face of the snapshot library (PRD §6): saves a snapshot each time a zone plays a
-/// sound, keeps the newest-first list for the Library window, deletes / exports, runs retention
+/// sound, keeps the newest-first list for the Library window, deletes, shows in Finder, runs retention
 /// (launch, hourly, after saves).
 /// Rendering, file I/O and SwiftData run off the main actor.
 @MainActor
@@ -143,7 +143,7 @@ final class LibraryController {
         Task { await prune() }
     }
 
-    // MARK: - Delete / export
+    // MARK: - Delete / Show in Finder
 
     func delete(_ ids: Set<UUID>) {
         guard let store, !ids.isEmpty else { return }
@@ -158,66 +158,11 @@ final class LibraryController {
         }
     }
 
-    /// Asks for a folder (save panel = consent, `files.user-selected.read-write`) and copies the
-    /// annotated JPEG + crop of each snapshot there with readable names.
-    func export(_ items: [SnapshotInfo]) {
-        guard let store, !items.isEmpty else { return }
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.canCreateDirectories = true
-        panel.allowsMultipleSelection = false
-        panel.prompt = "Export"
-        panel.message = "Choose a folder for \(items.count == 1 ? "the snapshot" : "\(items.count) snapshots") (full frame + crop)."
-        guard panel.runModal() == .OK, let folder = panel.url else { return }
-        let root = store.root
-        Task.detached(priority: .userInitiated) { [weak self] in
-            var copied = 0
-            var failure: (any Error)?
-            for s in items {
-                let base = Self.exportName(s)
-                for (rel, suffix) in [(s.imagePath, ""), (s.cropPath, " crop")] {
-                    do {
-                        try FileManager.default.copyItem(at: root.appending(path: rel), to: Self.free(folder, base + suffix, "jpg"))
-                        copied += 1
-                    } catch {
-                        failure = error
-                    }
-                }
-            }
-            Log.library.notice("exported \(copied, privacy: .public) files")
-            if let failure { await self?.fail("export", failure) }
-        }
-    }
-
     func revealInFinder(_ items: [SnapshotInfo]) {
         let urls = items.compactMap(url)
         if urls.isEmpty, let folderURL { NSWorkspace.shared.activateFileViewerSelecting([folderURL]) } else {
             NSWorkspace.shared.activateFileViewerSelecting(urls)
         }
-    }
-
-    private nonisolated static let exportDateFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "yyyy-MM-dd HH.mm.ss"
-        return f
-    }()
-
-    nonisolated static func exportName(_ s: SnapshotInfo) -> String {
-        let f = exportDateFormatter
-        let zone = s.zoneName.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
-        return "\(f.string(from: s.date)) \(zone)"
-    }
-
-    /// `folder/name.ext`, or `name 2.ext`… if that exists.
-    nonisolated static func free(_ folder: URL, _ name: String, _ ext: String) -> URL {
-        var url = folder.appending(path: "\(name).\(ext)")
-        var n = 2
-        while FileManager.default.fileExists(atPath: url.path) {
-            url = folder.appending(path: "\(name) \(n).\(ext)")
-            n += 1
-        }
-        return url
     }
 
     func snapshot(_ id: UUID?) -> SnapshotInfo? {
