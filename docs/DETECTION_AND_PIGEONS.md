@@ -17,7 +17,7 @@ time without stopping anything the second look didn't. The debug overlay shows w
    A fail is retried after **3 s** while someone is still in the zone (grey: `second look failed`, with the
    score); leaving the zone clears the wait.
 4. **Cooldown**: after a trigger the zone is quiet for its cooldown (default **30 s**), or until it has
-   been empty for its **re-arm** time (the zone's *Re-arm when empty*, default **5 s**, Off = never early). Boxes in the zone meanwhile are green, noted `cooldown`.
+   been empty for its **re-arm** time (the zone's *Re-arm when empty*, default **5 s**, Off = never early). Boxes in the zone meanwhile are green (noted `cooldown` in replay; the preview shows cooldowns only as title-bar badges).
 
 ## Line crossing
 Only when a line is drawn. Persons scoring ≥ the line's min confidence (global unless set) go through a
@@ -29,7 +29,7 @@ segment P1P2 (sides by the sign of the cross product; through an end counts, bes
 when its direction matches the line's (Both / A → B / B → A) and the track hasn't fired that direction
 yet. The best crosser gets the same **second look** as the zone (one look if it is also the zone's
 person). Pass → the line fires (`Line A→B`) and its cooldown starts (default **10 s**: crossings
-meanwhile are green, noted `crossed A→B · line cooldown`); fail → no event, and that track isn't re-checked
+meanwhile are green, noted `crossed A→B · line cooldown` in replay, `crossed A→B` on the debug overlay); fail → no event, and that track isn't re-checked
 for **3 s**. Jitter on the line: the reverse crossing falls in the cooldown, the same direction is used up.
 Grey reason without a zone: `not crossing the line`.
 

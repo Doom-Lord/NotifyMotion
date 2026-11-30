@@ -40,10 +40,17 @@ struct DetectionOverlay: View {
 
     /// Green = counts (zone or line crossing); grey = ignored. Low-score boxes and reasons only in the debug overlay.
     static func style(for a: PersonAnnotation, debug: Bool) -> Style? {
-        guard let why = a.rejection else { return Style(color: .systemGreen, note: debug ? a.note : nil) }
+        let note = boxNote(a.note)
+        guard let why = a.rejection else { return Style(color: .systemGreen, note: debug ? note : nil) }
         if why == .lowScore { return debug ? Style(color: .systemGray, dashed: true, note: why.label) : nil }
         guard debug else { return Style(color: .systemGray) }
-        return Style(color: .systemGray, note: a.note.map { "\(why.label) (\($0))" } ?? why.label)
+        return Style(color: .systemGray, note: note.map { "\(why.label) (\($0))" } ?? why.label)
+    }
+
+    /// The engine's note without its cooldown parts: the title-bar badges show cooldowns (owner, 2026-11-30).
+    static func boxNote(_ note: String?) -> String? {
+        let parts = (note ?? "").components(separatedBy: " · ").filter { !$0.isEmpty && $0 != "cooldown" && $0 != "line cooldown" }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     static func birdStyle(debug: Bool) -> Style? {
