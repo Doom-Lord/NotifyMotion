@@ -1,12 +1,12 @@
 # Architecture
 
 ```
- SecuritySpy RTSP ──▶ RTSPSource ──▶ FrameHub (main) ──────────────▶ PreviewView (AVSampleBufferDisplayLayer)
-   (main + optional        │          (latest frame, 0.4 s ring)
-    detect URL)            └────▶ FrameHub (detect, if a detect URL) ─┐ (else the main hub)
-                                                                     ▼
+ SecuritySpy RTSP ──▶ RTSPSource ──▶ FrameHub (main, latest frame) ──▶ PreviewView (AVSampleBufferDisplayLayer,
+   (one URL)                                     │                        paused while the window is hidden)
+                                                 └──────────────────────┐
+                                                                        ▼
           DetectionPipeline (actor, throttled, never queues) → FrameProcessor:
-            ROI crop (main frame) → ModelRunner (Core ML) → YOLOPostprocess
+            ROI crop → ModelRunner (Core ML) → YOLOPostprocess
             → DetectionEngine: score + feet in the zone (ZoneState) / feet crossing the line (LineState)
               → second look → cooldown → [TriggerEvent]
                                                                      ▼
@@ -18,10 +18,10 @@
 ## Capture (`Sources/Capture`)
 - `RTSPSource` (`start(onState:)`, `stop()`) publishes decoded frames into the `FrameHub` it was created with; state (connecting / live / reconnecting / failed(reason)) via callback.
 - `Frame { pixelBuffer (NV12 420v, IOSurface), receivedAt }` — all timing uses `receivedAt`.
-- `FrameHub`: latest-frame slot + fps meter; `observe {}` (synchronous, preview) and `frames()` (1-frame-buffer `AsyncStream`, detection); optional `FrameRing` (~0.4 s) on the main hub for snapshots.
+- `FrameHub`: latest-frame slot + fps meter; `observe {}` (synchronous, preview) and `frames()` (1-frame-buffer `AsyncStream`, detection). One hub: the snapshot is the detected frame itself.
 - **RTSPSource**: generic RTSP client. FFmpeg `libavformat` (TCP interleaved, video track only) → Annex-B access units → AVCC → `VideoDecoder` (VideoToolbox, format description from SDP or in-band SPS/PPS/VPS, rebuilt on change). Own thread; interrupt callback enforces 5 s open / 5 s silence; back-off 1/2/5/10/30 s; auth failure on a never-working key → login sheet at once; Local Network denial via `NWPath.unsatisfiedReason`. FFmpeg log lines go through a redacting callback.
 - **RTSPURL**: SecuritySpy rules (`sanitizeSecuritySpy`: `cameraNum=` required, `auth=` key extracted, `user:pass@` dropped), credential injection in memory, redaction (`redacted(url, credentials)`, compiled regex), back-off table.
-- **CameraController** (App, main actor): owns sources/hubs, login sheet flow, detect-stream start/stop (`detectHub` = detect hub or main hub), Debug test URL (session only).
+- **CameraController** (App, main actor): owns the source and its hub (`previewHub`), login sheet flow, Debug test URL (session only).
 
 ## Detection (`Sources/Detection`)
 - **ModelRunner**: actor on its own serial dispatch queue; loads the bundled `yolov9-s.mlpackage` (`.all` compute units); `detect(_:crop:)` returns full-frame normalised boxes; postprocessor built from the label count; output written into a reused FP16 IOSurface `MLMultiArray`.
@@ -30,7 +30,7 @@
 - **Regions**: ROI crop (the zone's bounds and the line's bounds + 10 % of the frame on each side, + 15 % margin + 35 % frame-height headroom, min 640 px, none when it covers ≥ 90 %), second-look crop (box + 30 %, min 160 px) and verdict (person ≥ threshold and above every other class overlapping it). Constants, not settings.
 - **DetectionEngine** (pure Swift, unit-tested, details in DETECTION_AND_PIGEONS.md): `update` judges each person box (`Rejection`: low score / outside the zone / not crossing the line / second look failed), picks the zone's best person and the line's best crosser, `secondLookRequests` says what to re-check (one look when both are the same box), `resolve` takes the verdicts and returns the events (a line event carries its `crossing`). `ZoneState` holds the zone's cooldown, the 5 s re-arm and the 3 s second-look retry; `LineState` the line's tracker, crossings, per-track used directions and cooldown. Time comes from frames, so `tools/replay` is deterministic.
 - **FrameProcessor** (shared with `tools/replay`): ROI → detect → engine → second-look detects → events; logs second looks, triggers and once-a-minute reject counts.
-- **DetectionPipeline** (actor): reads `detectHub.frames()`, `DetectThrottle` (2–15 fps, default 5, steady cadence, drops frames > 1 s old), attaches the main-stream frame nearest in time to events, EMA stats.
+- **DetectionPipeline** (actor): reads `previewHub.frames()`, `DetectThrottle` (2–15 fps, default 5, steady cadence, drops frames > 1 s old), attaches the detected frame to events (snapshot source), EMA stats.
 - **DetectionController** (App, main actor): pushes `EngineConfig` when settings change, feeds the overlay (`BoxesNSView`, Core Animation) directly, sends events to the main actor unthrottled (flash, last trigger, sound, snapshot); `updateZone` / `updateLine` for shape edits.
 
 ## Zone, line (`Sources/Zones`) and editing UI
@@ -66,7 +66,7 @@ Fixture: `Tests/Fixtures/settings/settings_v4.json` (a real schema 4 file), test
 
 ## App lifecycle (`App/`)
 - `NotifyMotionApp` / `AppModel` wire the controllers. Menu-bar extra (`MenuBar.swift`, always inserted). `applicationShouldTerminateAfterLastWindowClosed` → false.
-- Main window (`MainView`, `MainWindowChrome`): preview + overlays, `WindowAspectLock` (`contentAspectRatio` from the stream size), title + badges + edit toolbar.
+- Main window (`MainView`, `MainWindowChrome`): preview + overlays (`PreviewNSView` and `BoxesNSView` stop drawing while `WindowVisibility` reports the window not on screen: `NSWindow.occlusionState`), `WindowAspectLock` (`contentAspectRatio` from the stream size), title + badges + edit toolbar.
 - `PowerAssertion` (`PreventUserIdleSystemSleep`) while armed; `LoginItemController` (`SMAppService.mainApp`); `Onboarding` (Getting Started); `HangMonitor` (Debug, opt-in).
 
 ## Concurrency

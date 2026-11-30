@@ -6,7 +6,7 @@ One line each; history is in git.
 ## Product / scope
 - **SecuritySpy re-stream only** (owner, 2026-11-30): the camera keeps one connection (SecuritySpy's). A URL without `cameraNum=` is refused; old direct-camera settings fall back to the default `localhost:8000` URL and an old camera login in the Keychain is deleted.
 - **No webcam** (owner, 2026-11-30): removes the Camera and USB entitlements entirely.
-- **Detect stream is an optional second SecuritySpy URL**, empty by default: the ROI crop already uses the main frame, and a smaller stream would make SecuritySpy re-encode.
+- **One stream, no detect stream** (removed 2026-11-30, simplification Batch 4): the ROI crop and second look need the full frame anyway, and a smaller second stream made SecuritySpy re-encode. Decode cost is set by the camera's frame rate instead (10–15 fps is enough).
 - **Disarmed = detection keeps running, no sound** (zones can be tuned silently). Arm state is saved; mute/snooze is memory only. Test Sound plays even when disarmed/muted.
 - **Snapshots only for events whose sound actually plays** (disarmed/muted/already playing → none).
 - **Hub rings with the zone's sound, not instead of it**; per-zone switch (default on); duration is the hub's own timer, so a quit app can't leave it ringing > 5 min.
@@ -22,7 +22,8 @@ One line each; history is in git.
 - **FFmpeg statically linked**: ad-hoc builds have no Team ID, so hardened-runtime library validation rejects embedded dylibs; static keeps validation on. LGPL relinking covered by public source + `build.sh`.
 - **RTSP over TCP only**: RTP over UDP needs bound ports → `network.server`.
 - **`RTSPSource` publishes into a `FrameHub`** (sink-based) so preview and detection share one decode. Frames are NV12 (420v).
-- **Snapshot frame = main-stream frame nearest in time from a 0.4 s ring** (≤ 12 frames, ~3 MB each at 1080p, main hub only).
+- **Snapshot frame = the detected frame itself** (the 0.4 s main-stream ring went with the detect stream: ~10 decoder buffers fewer held).
+- **Preview pause by `NSWindow.occlusionState`** (closed, minimised and fully covered all report not visible): frames are dropped before a sample buffer is made; the boxes skip redraws and catch up when the window shows.
 
 ## Detection
 - **Short chain: score 0.50 + feet in the zone + second look 0.60 + cooldown** (owner, 2026-11-30, docs/SIMPLIFY.md): on the owner's clips no pigeon scored above 0.47 as a person, so the extra layers (tracker, persistence, size, bird veto, masks, night profile, learned boxes, presets) only cost real people and time.

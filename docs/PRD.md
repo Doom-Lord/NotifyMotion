@@ -13,12 +13,13 @@ draw.
 - Only SecuritySpy RTSP URLs (`cameraNum=` required; otherwise refused with a pointer to SecuritySpy's URL Generator). Default: `rtsp://localhost:8000/stream?cameraNum=0&vcodec=h264&acodec=none`.
 - Login sheet at launch: **URL + API key** (secure field; a pasted URL Generator link's `auth=<key>` moves into it). "Remember the API key in the Keychain" (off by default) → later launches connect without the sheet. The key is appended in memory only, never saved in a URL or settings.json.
 - TCP only. Auto-reconnect 1, 2, 5, 10, then 30 s with a "Reconnecting…" banner. A rejected key stops and re-shows the sheet. Local Network denial → message + button to System Settings.
-- **Detect stream** (optional): a second SecuritySpy URL for the same camera (Settings → Camera); detection runs on it, preview shows the main stream, boxes mapped by normalised coords. Empty (default) or failing → detection uses the main stream.
+- **One stream**: preview, detection, ROI crop, second look and snapshots all use the one URL (Settings → Camera → Stream URL). No separate detect stream (removed 2026-11-30; an old file's `detectStreamURL` is ignored). Tip: ~10–15 fps on the camera / in SecuritySpy is enough (detection needs 5) and halves decoding.
 - **Camera name** (optional, ≤ 40 chars): shown in the window title, menu bar and "Connecting to …" instead of the address.
 - Old settings with a direct-camera URL fall back to the default URL; the zone and sounds are kept.
 
 ## 3. Main window (live preview)
 - The picture only, resizable, locked to the video's aspect ratio (no bars; 16:9 before the first frame).
+- The picture and the boxes stop drawing while the window is closed, minimised or fully covered; detection, sounds and snapshots keep running.
 - Title: camera name/address + preview/detect fps, or the connection state. Title-bar badges: last trigger (opens Library), Armed (click toggles), sound playing (click stops), speaker missing, snooze, model failure, Snapshot Library button, ⓘ details popover, ⚙ Settings.
 - Overlay: box per person with `person 87%`; green = counts (feet in the zone, or crossing the line this frame), grey = ignored. The zone as a semi-transparent orange polygon with its name; the line in blue with its name, a direction arrow and "A" / "B" on its two sides. Each flashes 3 s when it triggers.
 - **Debug overlay** (toggle): birds, low-score and rejected boxes with the reason, inference fps/latency.
@@ -48,7 +49,7 @@ draw.
 - When the zone's or the line's sound plays (armed, not muted, policy says play) and its "Ring the Tapo hub" is on (default), the hub rings too; Stop / Disarm / Mute stop it. H200 only, direct LAN HTTPS, no cloud.
 
 ## 6. Snapshot library (no video)
-- Each time the zone or the line **plays a sound**: full frame (the zone, or the line with its arrow, + green box + `person 87% · Zone · time` label, `· Line A→B ·` for a crossing) and a clean crop of the person, from the main-stream frame nearest in time. Metadata: time, zone, scores, box, sound.
+- Each time the zone or the line **plays a sound**: full frame (the zone, or the line with its arrow, + green box + `person 87% · Zone · time` label, `· Line A→B ·` for a crossing) and a clean crop of the person, from the detected frame itself. Metadata: time, zone, scores, box, sound.
 - Library window (⌘L): thumbnails grouped by day, newest first; filter by trigger (zone or line) and date; inspector; large view (←/→); delete / multi-delete; Show in Finder; drag out (no Export: it needed the file entitlement).
 - Retention: 30 days and/or 2,000 snapshots by default (at least one limit on), at launch, hourly and after saves.
 

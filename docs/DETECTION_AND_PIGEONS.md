@@ -12,7 +12,7 @@ time without stopping anything the second look didn't. The debug overlay shows w
    **0.50** unless the zone sets its own) and the **bottom-centre of the box** (the feet) is inside the zone.
    Grey reasons: `low score`, `outside the zone`.
 3. **Second look** on the zone's best person: the model runs again on a crop of the full-resolution
-   main frame (box + 30 % on every side, at least 160 px). It passes when the best person overlapping
+   frame (box + 30 % on every side, at least 160 px). It passes when the best person overlapping
    the box (IoU ≥ 0.3) scores ≥ **0.60** and beats every other class overlapping it (a pigeon, a dog…).
    A fail is retried after **3 s** while someone is still in the zone (grey: `second look failed`, with the
    score); leaving the zone clears the wait.
@@ -39,7 +39,7 @@ confidence and second look (Settings → Detection), the zone's and the line's o
 cooldown, the line's direction.
 
 ## ROI crop
-Detection crops the newest main-stream frame to the zone's bounds and the line's bounds (+10 % of the
+Detection crops the frame to the zone's bounds and the line's bounds (+10 % of the
 frame on each side of the line, which has no height of its own) (+15 % margin, +35 % frame-height
 headroom above, min 640 px) before letterboxing to 640, so far people get more pixels. No crop when the
 zone covers ≥ 90 % of the frame.
