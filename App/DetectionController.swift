@@ -24,26 +24,10 @@ final class DetectionController {
     static let staleAfter: Duration = .milliseconds(1500)
     /// How long a zone flashes after it fires.
     static let flashDuration: Duration = .seconds(3)
-    static let calibrationDuration: Duration = .seconds(5)
 
     struct ZoneActivity: Equatable {
         var lastEvent: Date?
         var count = 0
-    }
-
-    enum Calibration: Equatable {
-        case idle
-        case measuring(zoneID: UUID?, samples: Int)
-        /// Median person height (fraction of the frame) and the suggested minimum (half of it).
-        case done(zoneID: UUID?, height: Double, suggested: Double, samples: Int)
-        case failed(zoneID: UUID?, String)
-
-        var zoneID: UUID? {
-            switch self {
-            case .idle: nil
-            case .measuring(let z, _), .done(let z, _, _, _), .failed(let z, _): z
-            }
-        }
     }
 
     /// Latest overlay data (≤ 10 Hz). Not observed by SwiftUI on purpose: the overlay gets it
@@ -63,7 +47,6 @@ final class DetectionController {
     /// Zones flashing right now (fired in the last 3 s).
     private(set) var flashing: Set<UUID> = []
     private(set) var recentEvents: [TriggerEvent] = []
-    private(set) var calibration: Calibration = .idle
 
     @ObservationIgnored private let camera: CameraController
     @ObservationIgnored private let runner: ModelRunner
@@ -74,8 +57,6 @@ final class DetectionController {
     @ObservationIgnored private var flushTask: Task<Void, Never>?
     @ObservationIgnored private var staleTask: Task<Void, Never>?
     @ObservationIgnored private var flashTasks: [UUID: Task<Void, Never>] = [:]
-    @ObservationIgnored private var calibrationHeights: [Double] = []
-    @ObservationIgnored private var calibrationTask: Task<Void, Never>?
     @ObservationIgnored private var pushedConfig: EngineConfig?
     /// Plays the zone's sound (`SoundController.trigger`), called at once for every event.
     @ObservationIgnored var onTrigger: ((TriggerEvent) -> AlarmPolicy.Decision)?
@@ -172,50 +153,6 @@ final class DetectionController {
         Log.zone.notice("config: \(config.zones.count, privacy: .public) zones, \(config.masks.count, privacy: .public) masks")
     }
 
-    // MARK: - Calibrate size (DETECTION_AND_PIGEONS.md Layer 2)
-
-    /// Measures people standing in `zoneID` (or anywhere when nil) for 5 s; suggests minHeight = ½ × their median height.
-    func startCalibration(zoneID: UUID?) {
-        calibrationTask?.cancel()
-        calibrationHeights = []
-        calibration = .measuring(zoneID: zoneID, samples: 0)
-        calibrationTask = Task { [weak self] in
-            try? await Task.sleep(for: Self.calibrationDuration)
-            guard !Task.isCancelled else { return }
-            self?.finishCalibration()
-        }
-    }
-
-    func cancelCalibration() {
-        calibrationTask?.cancel()
-        calibration = .idle
-    }
-
-    private func finishCalibration() {
-        let zoneID = calibration.zoneID
-        guard calibrationHeights.count >= 3 else {
-            calibration = .failed(zoneID: zoneID, "No person seen\(zoneID == nil ? "" : " in the zone"). Stand in it and try again.")
-            return
-        }
-        let h = Double(median(calibrationHeights.map(Float.init)))
-        calibration = .done(zoneID: zoneID, height: h, suggested: (h * 0.5 * 1000).rounded() / 1000, samples: calibrationHeights.count)
-        Log.zone.notice("calibrate size: median person height \(String(format: "%.3f", h), privacy: .public) from \(self.calibrationHeights.count, privacy: .public) boxes")
-    }
-
-    private func collectCalibration(_ f: OverlayFrame) {
-        guard case .measuring(let zoneID, _) = calibration else { return }
-        let zone = zoneID.flatMap { id in zones.first { $0.id == id } }
-        let minScore = Float(filters.minScore)
-        let candidates = f.result.persons.filter { d in
-            d.score >= minScore && (zone.map { Geometry.contains(d.feetPoint, polygon: $0.points) } ?? true)
-        }
-        // the most confident one: the person calibrating
-        if let best = candidates.max(by: { $0.score < $1.score }) {
-            calibrationHeights.append(Double(best.rect.height))
-            calibration = .measuring(zoneID: zoneID, samples: calibrationHeights.count)
-        }
-    }
-
     // MARK: - Private
 
     private func run(on hub: FrameHub) {
@@ -228,7 +165,6 @@ final class DetectionController {
     private func receive(_ frame: OverlayFrame, _ stats: DetectionPipeline.Stats, snapshot: Frame?) {
         for e in frame.output.events { handle(e, snapshot: snapshot) }
         if frame.output.isNight != isNight { isNight = frame.output.isNight }
-        collectCalibration(frame)
         pending = (frame, stats)
         let now = ContinuousClock.now
         if let last = lastApplied, now - last < Self.uiInterval {

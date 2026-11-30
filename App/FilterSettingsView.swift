@@ -75,7 +75,7 @@ struct FilterSettingsView: View {
         SettingsSectionHeader("Size & shape (Layer 2)")
         row("Min box area", f.minArea, 0...0.05, 0.001, pct1)
         row("Max box area", f.maxArea, 0.1...1, 0.05, pct)
-        row("Min person height", f.minHeight, 0...0.5, 0.01, pct, help: "Use Calibrate Size in a zone's rules to measure yours.")
+        row("Min person height", f.minHeight, 0...0.5, 0.01, pct, help: "Smaller boxes are ignored in a zone's rules to measure yours.")
         row("Min height ÷ width", f.minAspect, 0.1...3, 0.1, dec1, help: "Standing people are tall; pigeons are wide or square.")
         row("Max height ÷ width", f.maxAspect, 1...10, 0.1, dec1)
         SettingsSectionHeader("Bird overlap veto (Layer 5)")

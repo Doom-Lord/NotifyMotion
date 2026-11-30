@@ -219,14 +219,11 @@ private struct ZoneDetail: View {
             }
         }
         SettingsRow("Min person height") {
-            VStack(alignment: .leading, spacing: 6) {
-                rule(custom: zone.minHeight != nil,
-                     help: "Smaller boxes are ignored (pigeons far away look small). Use Calibrate Size.") {
-                    StepperValue(binding(\.minHeight, f.minHeight), in: 0...0.5, step: 0.01, width: 130) {
-                        "\(Int(($0 * 100).rounded())) % of picture"
-                    }
+            rule(custom: zone.minHeight != nil,
+                 help: "Smaller boxes are ignored (pigeons far away look small).") {
+                StepperValue(binding(\.minHeight, f.minHeight), in: 0...0.5, step: 0.01, width: 130) {
+                    "\(Int(($0 * 100).rounded())) % of picture"
                 }
-                CalibrateView(zone: $zone)
             }
         }
         SettingsRow("Persistence") {
@@ -287,44 +284,6 @@ private struct ZoneDetail: View {
     private func intBinding(_ key: WritableKeyPath<Zone, Int?>, _ fallback: Int) -> Binding<Int> {
         Binding(get: { zone[keyPath: key] ?? fallback }, set: { v in zone[keyPath: key] = v })
     }
-}
-
-/// "Calibrate size" (DETECTION_AND_PIGEONS.md Layer 2): stand in the zone for 5 s → suggested minimum height.
-private struct CalibrateView: View {
-    @Environment(DetectionController.self) private var detection
-    @Binding var zone: Zone
-
-    var body: some View {
-        let mine = detection.calibration.zoneID == zone.id
-        VStack(alignment: .leading, spacing: 4) {
-            switch mine ? detection.calibration : .idle {
-            case .idle:
-                Button("Calibrate Size…") { detection.startCalibration(zoneID: zone.id) }
-                    .help("Stand in the zone for 5 seconds. NotifyMotion measures your height in the picture and suggests half of it as the minimum.")
-            case .measuring(_, let n):
-                HStack {
-                    ProgressView().controlSize(.small)
-                    Text("Stand in \(zone.name)… \(n) measurements").font(.callout)
-                    Button("Cancel") { detection.cancelCalibration() }
-                }
-            case .done(_, let h, let suggested, let n):
-                SettingsNote("You are \(pct(h)) of the picture (\(n) measurements). Suggested minimum: \(pct(suggested)).", color: .primary)
-                HStack {
-                    Button("Use \(pct(suggested))") {
-                        zone.minHeight = suggested
-                        detection.cancelCalibration()
-                    }
-                    .help("Puts it in the field above; press Save to keep it")
-                    Button("Dismiss") { detection.cancelCalibration() }
-                }
-            case .failed(_, let why):
-                SettingsNote(why, color: .orange)
-                Button("Try Again") { detection.startCalibration(zoneID: zone.id) }
-            }
-        }
-    }
-
-    private func pct(_ v: Double) -> String { "\(Int((v * 100).rounded())) %" }
 }
 
 // MARK: - Ignore masks
