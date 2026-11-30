@@ -73,6 +73,7 @@ Engineering:
 - 24 h soak on the current build.
 
 ## Recent changes (last 10, newest first)
+- 2026-11-30 Sound queue at Default QoS (was User-initiated): `AVAudioPlayerNode.stop()` waits on AVAudioEngine's Default-QoS timer queue, which Xcode flagged as a priority inversion (Hang Risk).
 - 2026-11-30 v1.1.0 (build 10) released on GitHub with a DMG (owner asked); README has a Download section.
 - 2026-11-30 New built-in tone "Modern buzzer" (the owner's WAV, converted to 48 kHz mono CAF, 2.7 s): 8 tones; no import, no entitlement.
 - 2026-11-30 Crossing line back (the removal was reverted the same hour: replay showed it is what catches people at the gate); detection now always runs on the whole frame (no ROI crop or "detect region" box): a zone-only crop had hidden everyone at the gate and on the street.
@@ -82,4 +83,3 @@ Engineering:
 - 2026-11-30 Debug builds: drop a video clip on the main window to play it through the whole chain instead of the camera (`ClipSource`, loops with a 2 s gap; right-click → Back to Camera). No new entitlement.
 - 2026-11-30 Line not firing on the gate clips: the line sat on the gate threshold, where feet are never seen on the far side (gate leaf / bars hide them); replay shows a line ~1 m inside fires on entry and exit. Replay `--verbose` prints feet point + side; placement note in DETECTION_AND_PIGEONS.md.
 - 2026-11-30 Keychain dropped: the SecuritySpy URL is saved whole in settings.json (`auth=<resource token>`, never logged); launch connects without the sheet; one URL field in the login sheet and Settings → Camera; a remembered key is moved out of the Keychain once.
-- 2026-11-30 Tapo hub siren removed (H200 changed DHCP address, no reservation possible on the Jio router): speakers only; `tapo` settings dropped on load, its Keychain item deleted at launch, python-kasa credit and the fake hub tool removed.

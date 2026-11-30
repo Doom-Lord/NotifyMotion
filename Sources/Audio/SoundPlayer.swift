@@ -37,7 +37,10 @@ final class SoundPlayer: @unchecked Sendable {
     /// An engine stays running this long after its last sound (a restart costs a few tens of ms).
     static let idleStopAfter: Double = 30
 
-    private let queue = DispatchQueue(label: "com.doomlord.NotifyMotion.audio", qos: .userInitiated)
+    /// Default QoS, the same as AVAudioEngine's internal timer queue: `AVAudioPlayerNode.stop()` waits on
+    /// that queue (`AVAEDispatchQueueTimer::CancelTimer`), so a higher QoS here was a priority inversion
+    /// (Xcode "Hang Risk"). Rendering runs on CoreAudio's real-time thread; this queue only schedules.
+    private let queue = DispatchQueue(label: "com.doomlord.NotifyMotion.audio", qos: .default)
     private let onEvent: @Sendable (Event) -> Void
     private var outputs: [String: Output] = [:]
     private var active: [UUID: Playback] = [:]
