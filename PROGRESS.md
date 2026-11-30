@@ -6,7 +6,7 @@
 
 ## Status
 - Working app on `main`, in daily use on the owner's Mac (SecuritySpy, 2 zones, 5 detect fps, armed).
-- Mode: **polish and refactor**. No GitHub release yet — the owner asks for one when ready (`tools/release/README.md`).
+- Mode: **polish and refactor**. Released **v1.0.0** (build 9) on GitHub 2026-11-30; new releases only when the owner asks (`tools/release/README.md`).
 - Tests: ~228 (RTSP + Tapo integration suites skip without their test servers). CI: `.github/workflows/ci.yml` (macos-latest, no Neural Engine → CPU limits in `SteadyStateTests`).
 
 ## Known issues
@@ -23,11 +23,10 @@
 - Not yet checked by eye after the Settings redesign: dark mode, VoiceOver.
 - A system framework makes a silent Accessibility TCC preflight at launch (no prompt; not our code).
 - A leftover test server can hold port 8554: start another with `--port 8574 --control-port 8575`.
-- README links `NotifyMotion-1.0.0.dmg` on the latest release, which doesn't exist until the first release.
 
 ## Backlog (only when the owner asks)
 Product:
-- GitHub release (DMG, fresh-account test) — when the owner asks.
+- Fresh-account install test of the v1.0.0 DMG (the owner runs it; not done before the release).
 - Arm schedule (e.g. 22:00–07:00) / away mode.
 - Opt-in macOS notification with a snapshot thumbnail (asks for permission only when enabled).
 - Zone dwell / loitering and direction-of-travel triggers.
@@ -46,6 +45,7 @@ Engineering:
 - 24 h soak on the current build with the hub set up.
 
 ## Recent changes (last 10, newest first)
+- 2026-11-30 v1.0.0 released on GitHub (DMG); README wording updated; Xcode 27.2 recommended settings (arm64 kept).
 - 2026-11-30 Leftover cleanup: CI entitlement check fixed (3), dead code and `VideoSource` protocol removed, SecuritySpy wording in messages, RTSP tests on SecuritySpy URLs.
 - 2026-11-30 Docs trimmed to current state; PHASES/QUESTIONS/FRESH_INSTALL_TEST removed, DECISIONS.md added.
 - 2026-11-30 SecuritySpy is the only way to connect (URL + API key); `/102` probe removed.
@@ -55,4 +55,3 @@ Engineering:
 - 2026-11-29 External code review: bug fixes, migration moved into `SettingsStore.migrate`, replay decoupled, dead code removed.
 - 2026-11-29 Camera name; Snapshot Library button in the title bar; zones as tabs.
 - 2026-11-29 Debug test URL no longer overwrites the real camera; settings saves serialised.
-- 2026-11-29 UI redesign: preview-only main window, Settings window; Sensitivity presets (Balanced default).
