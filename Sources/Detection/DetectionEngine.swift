@@ -55,6 +55,10 @@ struct EngineOutput: Sendable {
     /// Normalised region the model looked at (nil = whole frame).
     var roi: CGRect?
     var secondLooks: [SecondLook.Verdict] = []
+    /// When the zone's / the line's cooldown ends (nil = armed), after this frame's triggers. The zone's can
+    /// end earlier: once it has been empty for `ZoneState.rearmAfter`.
+    var zoneCooldownUntil: ContinuousClock.Instant?
+    var lineCooldownUntil: ContinuousClock.Instant?
 }
 
 /// A second look the frame processor must run before the zone or the line may fire.

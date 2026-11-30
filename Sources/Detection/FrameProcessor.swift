@@ -55,6 +55,8 @@ final class FrameProcessor {
                 """)
         }
         out.events = engine.resolve(out.secondLooks, at: now, date: date)
+        out.zoneCooldownUntil = engine.zoneState.cooldownUntil
+        out.lineCooldownUntil = engine.lineState.cooldownUntil
         for e in out.events {
             Log.zone.notice("""
                 TRIGGER \(e.zoneName, privacy: .public)\(e.crossing.map { " " + $0.label } ?? "", privacy: .public): score \(String(format: "%.2f", e.score), privacy: .public), \

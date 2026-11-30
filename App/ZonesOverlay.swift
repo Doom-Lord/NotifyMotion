@@ -105,14 +105,17 @@ final class ZoneEditorModel {
     }
 }
 
-/// The zone (semi-transparent, named, flashing when it fires) and the line (blue, with its direction
-/// arrow and A / B sides) over the preview, plus the interactive editor. Clicks pass through unless
+/// The zone (semi-transparent, flashing when it fires) and the line (blue, with its direction arrow and
+/// A / B sides) over the preview, each with a "Cooldown 27 s" countdown after it fires (no names: owner,
+/// 2026-11-30), plus the interactive editor. Clicks pass through unless
 /// something is being edited.
 struct ZonesOverlay: NSViewRepresentable {
     let zone: Zone?
     let flashing: Bool
     let line: CrossingLine?
     let lineFlashing: Bool
+    let zoneCooldownUntil: ContinuousClock.Instant?
+    let lineCooldownUntil: ContinuousClock.Instant?
     let contentSize: CGSize
     let editorModel: ZoneEditorModel
     let detection: DetectionController
@@ -125,7 +128,8 @@ struct ZonesOverlay: NSViewRepresentable {
     }
 
     func updateNSView(_ view: ZonesNSView, context: Context) {
-        view.update(zone: zone, flashing: flashing, line: line, lineFlashing: lineFlashing, contentSize: contentSize,
+        view.update(zone: zone, flashing: flashing, line: line, lineFlashing: lineFlashing,
+                    cooldowns: (zoneCooldownUntil, lineCooldownUntil), contentSize: contentSize,
                     target: editorModel.target, editor: editorModel.editor, lineEditor: editorModel.lineEditor)
     }
 }
@@ -143,14 +147,23 @@ final class ZonesNSView: NSView {
     private var lineEditor = LineEditor()
     private var flashTimer: Timer?
     private var flashOn = false
+    /// When the zone's / the line's cooldown ends; redrawn twice a second while one is running.
+    private var cooldowns: (zone: ContinuousClock.Instant?, line: ContinuousClock.Instant?) = (nil, nil)
+    private var cooldownTimer: Timer?
     private var trackingArea: NSTrackingArea?
 
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { target != nil }
 
-    func update(zone: Zone?, flashing: Bool, line: CrossingLine?, lineFlashing: Bool, contentSize: CGSize,
+    func update(zone: Zone?, flashing: Bool, line: CrossingLine?, lineFlashing: Bool,
+                cooldowns: (zone: ContinuousClock.Instant?, line: ContinuousClock.Instant?), contentSize: CGSize,
                 target: ZoneEditorModel.Target?, editor: PolygonEditor, lineEditor: LineEditor) {
         let startedEditing = target != nil && self.target == nil
+        if cooldowns != self.cooldowns {
+            self.cooldowns = cooldowns
+            updateCooldownTimer()
+            needsDisplay = true
+        }
         guard zone != self.zone || flashing != self.flashing || line != self.line || lineFlashing != self.lineFlashing
                 || contentSize != self.contentSize || target != self.target || editor != self.editor
                 || lineEditor != self.lineEditor else { return }
@@ -184,6 +197,25 @@ final class ZonesNSView: NSView {
                 }
             }
         }
+    }
+
+    private func updateCooldownTimer() {
+        if cooldowns.zone == nil && cooldowns.line == nil {
+            cooldownTimer?.invalidate()
+            cooldownTimer = nil
+        } else if cooldownTimer == nil {
+            cooldownTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.needsDisplay = true }
+            }
+        }
+    }
+
+    /// "Cooldown 27 s" while `until` is in the future, else nil.
+    static func cooldownText(until: ContinuousClock.Instant?, now: ContinuousClock.Instant = .now) -> String? {
+        guard let until else { return nil }
+        let left = (until - now).seconds
+        guard left > 0 else { return nil }
+        return "Cooldown \(Int(left.rounded(.up))) s"
     }
 
     /// Clicks pass through unless the zone is being edited.
@@ -276,12 +308,12 @@ final class ZonesNSView: NSView {
             let c = NSColor(Zone.color)
             let fill: CGFloat = flashing ? (flashOn ? 0.55 : 0.2) : (z.enabled ? 0.18 : 0.06)
             drawShape(z.points, color: c, fillAlpha: fill, dashed: !z.enabled, lineWidth: flashing ? 4 : 2,
-                      label: z.enabled ? (flashing ? "\(z.name) · TRIGGERED" : z.name) : "\(z.name) (off)")
+                      label: z.enabled ? Self.cooldownText(until: cooldowns.zone) : nil)
         }
         if let l = line, target != .line(l.id) {
             drawLine(l.start, l.end, direction: l.direction, dashed: !l.enabled,
                      lineWidth: lineFlashing ? (flashOn ? 5 : 3) : 3,
-                     label: l.enabled ? (lineFlashing ? "\(l.name) · TRIGGERED" : l.name) : "\(l.name) (off)")
+                     label: l.enabled ? Self.cooldownText(until: cooldowns.line) : nil)
         }
         if let target {
             if target.isLine { drawLineEditor() } else { drawEditor(target) }
@@ -356,7 +388,7 @@ final class ZonesNSView: NSView {
     }
 
     private func drawShape(_ points: [CGPoint], color: NSColor, fillAlpha: CGFloat, dashed: Bool,
-                           lineWidth: CGFloat = 2, label: String) {
+                           lineWidth: CGFloat = 2, label: String?) {
         guard points.count >= 3 else { return }
         let path = NSBezierPath()
         path.move(to: view(points[0]))
@@ -368,7 +400,8 @@ final class ZonesNSView: NSView {
         path.lineWidth = lineWidth
         if dashed { path.setLineDash([6, 4], count: 2, phase: 0) }
         path.stroke()
-        // name at the top-most point
+        // cooldown at the top-most point
+        guard let label else { return }
         let top = points.min { $0.y < $1.y || ($0.y == $1.y && $0.x < $1.x) }!
         drawLabel(label, at: view(top), color: color)
     }

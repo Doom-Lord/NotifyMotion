@@ -133,6 +133,12 @@ struct FrameProcessorTests {
         #expect(outs[0].engine.roi != nil)  // cropped around the zone
         #expect(outs[1].engine.persons.contains { $0.rejection == nil && $0.note == "cooldown" })
         #expect(outs[0].engine.persons.contains { $0.rejection == .outsideZone })
+        // the preview's countdown: the cooldown end travels with every frame until it is over
+        let fired = outs[0].engine
+        let t0 = events[0].at
+        #expect(fired.zoneCooldownUntil == t0 + .seconds(zone.cooldownSeconds))
+        #expect(outs[5].engine.zoneCooldownUntil == fired.zoneCooldownUntil)
+        #expect(fired.lineCooldownUntil == nil)
     }
 
     @Test func pigeonPhotoNeverTriggers() async throws {
@@ -147,5 +153,18 @@ struct FrameProcessorTests {
         let sky = rectZone("Sky", 0, 0, 1, 0.12)
         let outs = try await run("people_pigeons.jpg", zone: sky, frames: 8)
         #expect(outs.flatMap(\.engine.events).isEmpty)
+    }
+}
+
+@Suite("Cooldown countdown")
+@MainActor
+struct CooldownTextTests {
+    @Test func roundsUpAndHidesWhenOver() {
+        let now = ContinuousClock.now
+        #expect(ZonesNSView.cooldownText(until: nil, now: now) == nil)
+        #expect(ZonesNSView.cooldownText(until: now + .milliseconds(26_200), now: now) == "Cooldown 27 s")
+        #expect(ZonesNSView.cooldownText(until: now + .milliseconds(300), now: now) == "Cooldown 1 s")
+        #expect(ZonesNSView.cooldownText(until: now, now: now) == nil)
+        #expect(ZonesNSView.cooldownText(until: now - .seconds(1), now: now) == nil)
     }
 }

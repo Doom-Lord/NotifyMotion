@@ -46,6 +46,8 @@ final class DetectionController {
     /// The zone and / or line flashing right now (fired in the last 3 s).
     private(set) var flashing: Set<UUID> = []
     private(set) var recentEvents: [TriggerEvent] = []
+    /// Per zone / line in cooldown: when it ends (the preview shows a countdown). Assigned only when it changes.
+    private(set) var cooldownUntil: [UUID: ContinuousClock.Instant] = [:]
 
     @ObservationIgnored private let camera: CameraController
     @ObservationIgnored private let runner: ModelRunner
@@ -187,6 +189,10 @@ final class DetectionController {
         pending = nil
         let now = ContinuousClock.now
         setLatest(frame)
+        var cooldowns: [UUID: ContinuousClock.Instant] = [:]
+        if let id = zone?.id, let t = frame.output.zoneCooldownUntil { cooldowns[id] = t }
+        if let id = line?.id, let t = frame.output.lineCooldownUntil { cooldowns[id] = t }
+        setCooldowns(cooldowns)
         let minScore = Float(filters.minScore)
         setCounts(persons: frame.result.persons.filter { $0.score >= minScore }.count,
                   counting: frame.output.persons.filter { $0.rejection == nil }.count,
@@ -202,7 +208,12 @@ final class DetectionController {
             guard !Task.isCancelled else { return }
             self?.setLatest(nil)
             self?.setCounts(persons: 0, counting: 0, birds: 0)
+            self?.setCooldowns([:])
         }
+    }
+
+    private func setCooldowns(_ c: [UUID: ContinuousClock.Instant]) {
+        if c != cooldownUntil { cooldownUntil = c }
     }
 
     private func setCounts(persons: Int, counting: Int, birds: Int) {
@@ -218,6 +229,7 @@ final class DetectionController {
         pending = nil
         setLatest(nil)
         setCounts(persons: 0, counting: 0, birds: 0)
+        setCooldowns([:])
     }
 
     private func setLatest(_ f: OverlayFrame?) {

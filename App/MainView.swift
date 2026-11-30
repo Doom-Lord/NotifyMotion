@@ -190,6 +190,8 @@ private struct ZonesLayer: View {
         let size = CGSize(width: camera.previewStats.width, height: camera.previewStats.height)
         ZonesOverlay(zone: detection.zone, flashing: detection.zone.map { detection.flashing.contains($0.id) } ?? false,
                      line: detection.line, lineFlashing: detection.line.map { detection.flashing.contains($0.id) } ?? false,
+                     zoneCooldownUntil: detection.zone.flatMap { detection.cooldownUntil[$0.id] },
+                     lineCooldownUntil: detection.line.flatMap { detection.cooldownUntil[$0.id] },
                      contentSize: camera.state.isLive ? size : .zero, editorModel: editor, detection: detection)
     }
 }
