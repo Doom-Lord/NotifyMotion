@@ -3,7 +3,7 @@ import SwiftUI
 
 // Settings → Camera (a SecuritySpy-style page with a Save button).
 
-/// Settings → Camera: name, SecuritySpy streams and API key.
+/// Settings → Camera: name and the SecuritySpy URL (with its token, shown hidden).
 struct CameraSettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
@@ -47,24 +47,18 @@ private struct SecuritySpyRows: View {
         if camera.previewStats.width > 0 {
             SettingsRow("Stream") { Text("\(camera.previewStats.width)×\(camera.previewStats.height)") }
         }
-        SettingsRow("API key") {
-            HStack {
-                Button("Enter Key Again…") {
-                    camera.showLoginSheet()
-                    openWindow(id: WindowID.main)   // the login sheet is on the main window
-                }
-                if camera.settings.rtsp.rememberLogin {
-                    Button("Forget Saved Key", role: .destructive) { camera.forgetRememberedLogin() }
-                    InfoButton("The API key is saved in the Keychain. Forgetting it keeps this session connected; the login sheet asks again at the next launch.")
-                }
-            }
-        }
         SettingsRow("Stream URL") {
             HStack(spacing: 6) {
-                TextField("", text: $editor.draft.value.mainURL, prompt: Text(RTSPURL.defaultMain))
+                TextField("", text: $editor.draft.value.mainURL, prompt: Text(RTSPURL.defaultMain + "&auth=…"))
                     .autocorrectionDisabled()
                     .frame(width: 360)
-                InfoButton("From SecuritySpy's URL Generator. Preview, detection and snapshots all use this one stream; a pasted auth=<key> is taken out before saving.")
+                InfoButton("From SecuritySpy's URL Generator, auth= included. Paste a new link and press Save to replace it; auth=*** keeps the saved token. Preview, detection and snapshots all use this one stream. The URL is saved in the settings file; the token is never shown or logged.")
+            }
+        }
+        SettingsRow("") {
+            Button("Connect…") {
+                camera.showLoginSheet()
+                openWindow(id: WindowID.main)   // the login sheet is on the main window
             }
         }
     }

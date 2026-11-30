@@ -8,11 +8,12 @@ import Foundation
 /// Settings → Camera.
 struct CameraPage: Equatable, Sendable {
     var cameraName: String
+    /// The URL with its token hidden (`auth=***`); typed back unchanged it keeps the token.
     var mainURL: String
 
     init(_ s: AppSettings) {
         cameraName = s.cameraName
-        mainURL = s.rtsp.url
+        mainURL = RTSPURL.redacted(s.rtsp.url, s.rtsp.key)
     }
 }
 

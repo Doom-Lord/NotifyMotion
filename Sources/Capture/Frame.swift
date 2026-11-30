@@ -21,7 +21,7 @@ struct Frame: @unchecked Sendable {
 
 /// Why a source stopped for good (until the user does something).
 enum SourceFailure: Error, Equatable, Sendable {
-    /// SecuritySpy rejected the API key → show the login sheet again.
+    /// SecuritySpy rejected the token (auth=) → show the login sheet again.
     case authenticationFailed
     /// macOS Local Network privacy blocks us from reaching a LAN host.
     case localNetworkDenied(host: String)

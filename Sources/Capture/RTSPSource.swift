@@ -244,7 +244,7 @@ final class RTSPSource: @unchecked Sendable {
 
     private func describe(_ code: Int32, opening: Bool) -> String {
         switch code {
-        case AVErr.httpUnauthorized: "SecuritySpy rejected the API key"
+        case AVErr.httpUnauthorized: "SecuritySpy rejected the token (auth=)"
         case AVErr.httpForbidden: "SecuritySpy refused access (403)"
         case AVErr.httpNotFound: "SecuritySpy has no such camera (404)"
         case AVErr.exit: opening ? "SecuritySpy did not answer within \(Int(options.openTimeout)) s" : "Timed out"

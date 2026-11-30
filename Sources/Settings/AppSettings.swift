@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import Foundation
 
-/// Everything the app remembers between launches. **Credentials are deliberately not a field**
-/// (CLAUDE.md rule 2): the RTSP URLs here are always stored without `user:pass@`; a remembered camera
-/// login lives in the Keychain only.
+/// Everything the app remembers between launches. The SecuritySpy URL is saved whole, `auth=<token>`
+/// included (owner decision 2026-11-30, CLAUDE.md rule 2, DECISIONS.md): a localhost URL with a resource
+/// token scoped to this one stream. In memory the token is kept apart (`RTSPSettings.key`) so the URL can
+/// be shown and logged as it is; it is never logged (`auth=***`). A `user:pass@` part is never stored.
 struct AppSettings: Codable, Equatable, Sendable {
     /// 5 = simplification (2026-11-30, tag `pre-simplify` = before): one zone, two thresholds. Older files are
     /// converted once, while decoding (`convertedZone`); `SettingsStore.load` keeps a copy of them first.
@@ -28,24 +29,53 @@ struct AppSettings: Codable, Equatable, Sendable {
     // Keys of older files that are no longer read: `zones` (converted, see `convertedZone`), `masks`,
     // `falsePositives`, `source`, `webcam*`, most of `filters`, `onboardingCompleted` (the
     // Getting Started guide, removed in simplification Batch 5) and `tapo` (the Tapo hub siren, removed
-    // 2026-11-30; its Keychain item is deleted at launch, `KeychainPasswordStore.forgetTapoHub`).
+    // 2026-11-30).
     enum CodingKeys: String, CodingKey {
         case schemaVersion, cameraName, rtsp, detection, zone, line
         case filters, sound, library
     }
 
     struct RTSPSettings: Codable, Equatable, Sendable {
-        /// The one stream (preview, detection, snapshots): a SecuritySpy re-stream URL (`cameraNum=`), without its key.
+        /// The one stream (preview, detection, snapshots): a SecuritySpy re-stream URL (`cameraNum=`), without
+        /// its `auth=` parameter (that is `key`). settings.json holds the two as one URL.
         var url = RTSPURL.defaultMain
+        /// The `auth=` value (SecuritySpy resource token or API key; `.urlKey`). nil = none yet: the login
+        /// sheet asks.
+        var key: RTSPCredentials?
         // No transport setting: RTP over the RTSP TCP connection only. UDP would need the
         // app to bind receive ports, which the sandbox allows only with network.server
         // (not used, docs/PERMISSIONS_AND_PRIVACY.md). TCP is also more reliable over Wi-Fi.
         // (`useSubStreamForDetection`, the Hikvision `…/102` guess, was dropped with direct camera
         // connections on 2026-11-30; old files' key is ignored. `detectStreamURL`, an optional second
         // SecuritySpy URL for detection, went in simplification Batch 4; old files' key is ignored too.)
-        /// The SecuritySpy API key is in the Keychain (login sheet "Remember", off by default;
-        /// owner-approved 2026-11-29). The key itself is never in this file.
-        var rememberLogin = false
+        /// Files written before 2026-11-30 said `rememberLogin: true` when the key was in the Keychain. Read
+        /// only for the one-time move into this file (`CameraController.migrateRememberedKey`), never written.
+        var legacyRememberLogin = false
+
+        enum CodingKeys: String, CodingKey {
+            case url
+            case legacyRememberLogin = "rememberLogin"
+        }
+
+        func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(RTSPURL.withCredentials(url, key), forKey: .url)
+        }
+
+        /// `url` without `user:pass@` and with its `auth=` value moved into `key`. A URL that isn't a
+        /// SecuritySpy re-stream goes back to the default (and the login sheet asks).
+        func sanitized() -> Self {
+            var s = self
+            if let (clean, embedded) = try? RTSPURL.sanitizeSecuritySpy(url) {
+                s.url = clean
+                if let embedded { s.key = embedded }
+            } else {
+                s.url = RTSPURL.defaultMain
+                s.key = nil
+            }
+            if let k = s.key, k.kind != .urlKey || k.password.isEmpty { s.key = nil }
+            return s
+        }
     }
 
     struct DetectionSettings: Codable, Equatable, Sendable {
@@ -109,7 +139,7 @@ struct AppSettings: Codable, Equatable, Sendable {
         s.cameraName = Self.sanitized(cameraName: s.cameraName)
         // SecuritySpy re-streams only (2026-11-30): a direct camera URL from an older file can't be used any
         // more, so it goes back to the default (SecuritySpy on this Mac) and the login sheet asks.
-        s.rtsp.url = (try? RTSPURL.sanitizeSecuritySpy(s.rtsp.url).url) ?? RTSPURL.defaultMain
+        s.rtsp = s.rtsp.sanitized()
         s.detection.fps = min(max(s.detection.fps, DetectionSettings.fpsRange.lowerBound), DetectionSettings.fpsRange.upperBound)
         s.filters = s.filters.sanitized()
         s.zone = s.zone.map { $0.sanitized() }.flatMap { $0.isValid ? $0 : nil }
@@ -133,7 +163,8 @@ extension AppSettings.RTSPSettings {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = Self()
         url = c.value(.url, d.url)
-        rememberLogin = c.value(.rememberLogin, d.rememberLogin)
+        legacyRememberLogin = c.value(.legacyRememberLogin, d.legacyRememberLogin)
+        self = sanitized()
     }
 }
 

@@ -1,0 +1,12 @@
+{
+  "cameraName" : "Gate",
+  "detection" : {
+    "fps" : 5,
+    "showDebugOverlay" : false
+  },
+  "rtsp" : {
+    "rememberLogin" : true,
+    "url" : "rtsp:\/\/127.0.0.1:9\/stream?cameraNum=0&vcodec=h264&acodec=none"
+  },
+  "schemaVersion" : 5
+}

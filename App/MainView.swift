@@ -139,7 +139,7 @@ private struct FailureView: View {
                 Button("Open Local Network Settings") { NSWorkspace.shared.open(CameraController.localNetworkSettingsURL) }
                 Button("Try Again") { camera.retry() }
             case .authenticationFailed:
-                Button("Enter API Key…") { camera.showLoginSheet() }
+                Button("Paste a New URL…") { camera.showLoginSheet() }
             }
         }
         .foregroundStyle(.secondary)
@@ -147,7 +147,7 @@ private struct FailureView: View {
 
     private var title: String {
         switch failure {
-        case .authenticationFailed: "API key rejected"
+        case .authenticationFailed: "Token rejected"
         case .localNetworkDenied: "Local Network access is off"
         }
     }
@@ -162,7 +162,7 @@ private struct FailureView: View {
     private var message: String {
         switch failure {
         case .authenticationFailed:
-            "SecuritySpy rejected the API key."
+            "SecuritySpy rejected the URL's token (auth=)."
         case .localNetworkDenied(let host):
             "macOS is blocking NotifyMotion from reaching \(host) on your network. Turn NotifyMotion on in System Settings → Privacy & Security → Local Network, then click Try Again."
         }

@@ -2,7 +2,7 @@
 import Foundation
 import Observation
 
-/// Owns the one camera stream, the persisted camera settings and the in-memory SecuritySpy API key.
+/// Owns the one camera stream and the persisted camera settings (the SecuritySpy URL with its token).
 /// The app connects only through SecuritySpy's re-stream (owner request 2026-11-30): one connection to
 /// each camera, SecuritySpy's own.
 /// Main-actor UI state only; capture and decode run on the sources' own threads.
@@ -19,14 +19,13 @@ final class CameraController {
     }
     private(set) var previewStats = FrameHub.Stats()
 
-    // Login sheet (SecuritySpy URL + API key)
+    // Login sheet (the SecuritySpy URL with its auth= token)
     var showLogin = false
     private(set) var loginError: String?
 
     /// The one stream: preview, detection, crops and snapshots all read it.
     let previewHub = FrameHub(name: "main")
 
-    @ObservationIgnored private var credentials: RTSPCredentials?
     @ObservationIgnored private var source: RTSPSource?
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var statsTask: Task<Void, Never>?
@@ -34,12 +33,18 @@ final class CameraController {
     @ObservationIgnored private let saveQueue = DispatchQueue(label: "com.doomlord.NotifyMotion.settings", qos: .utility)
     /// Debug test URL only: the camera as settings.json had it. Saves write this back instead of the
     /// session's test stream, until the user picks a camera themselves (login sheet, Settings → Camera).
-    @ObservationIgnored private var savedURL: String?
-    @ObservationIgnored private let logins: PasswordStore
+    @ObservationIgnored private var savedRTSP: AppSettings.RTSPSettings?
+    @ObservationIgnored private let legacyKey: LegacyCameraKey
+    /// False for the app as unit-test host: it must not connect with (or migrate) the owner's saved URL, and
+    /// shows no login sheet.
+    @ObservationIgnored private let useSavedLogin: Bool
 
-    init(store: SettingsStore = SettingsStore(), logins: PasswordStore = KeychainPasswordStore.camera) {
+    init(store: SettingsStore = SettingsStore(),
+         legacyKey: LegacyCameraKey = Bundle.isUnitTestHost ? .none : .keychain,
+         useSavedLogin: Bool = !Bundle.isUnitTestHost) {
         self.store = store
-        self.logins = logins
+        self.legacyKey = legacyKey
+        self.useSavedLogin = useSavedLogin
         self.settings = store.load()
     }
 
@@ -53,13 +58,14 @@ final class CameraController {
             Log.capture.error("NOTIFYMOTION_DEBUG_RTSP_URL is not a SecuritySpy URL (cameraNum=): ignored")
             return false
         }
-        credentials = embedded
-        if savedURL == nil { savedURL = settings.rtsp.url }
-        updateSettings { $0.rtsp.url = clean }
+        if savedRTSP == nil { savedRTSP = settings.rtsp }
+        updateSettings { $0.rtsp.url = clean; $0.rtsp.key = embedded }
         return true
     }
     #endif
 
+    /// Connects at once with the saved URL; the login sheet asks only when there is no token (or SecuritySpy
+    /// rejects it, `mainStateChanged`).
     func startAtLaunch() {
         startStatsLoop()
         #if DEBUG
@@ -71,51 +77,53 @@ final class CameraController {
             return
         }
         #endif
-        if settings.rtsp.rememberLogin && !Bundle.isUnitTestHost {
-            // "Remember" was ticked: read the Keychain (off the main actor), else ask
+        // The app as unit-test host: no connection and no login sheet (its focus-ring animation allocates in
+        // the middle of SteadyStateTests' process-wide count).
+        guard useSavedLogin else { return }
+        if settings.rtsp.legacyRememberLogin {
             Task {
-                if await loadRememberedLogin() { startRTSP() } else { showLogin = true }
+                if await migrateRememberedKey() { startRTSP() } else { showLogin = true }
             }
+        } else if settings.rtsp.key != nil {
+            startRTSP()
         } else {
-            showLogin = true // login not remembered: ask every launch
+            showLogin = true
         }
     }
 
-    /// Reads the remembered API key from the Keychain into memory. False = none (or it can't be read).
-    /// An item from before SecuritySpy-only (a camera's own username + password) is deleted.
-    func loadRememberedLogin() async -> Bool {
-        guard settings.rtsp.rememberLogin else { return false }
-        let logins = logins
-        let item = await Task.detached(priority: .userInitiated) { logins.password(account: CameraLoginItem.account) }.value
-        guard let c = item.flatMap(CameraLoginItem.decode), c.kind == .urlKey else {
-            if item != nil {
-                Log.capture.notice("remembered camera login is not a SecuritySpy API key: deleted")
-                updateSettings { $0.rtsp.rememberLogin = false }
-                saveRememberedLogin(nil)
-            } else {
-                Log.capture.notice("no remembered API key in the Keychain")
-            }
-            return false
+    /// One-time move (2026-11-30) of a key an older build remembered in the Keychain into settings.json.
+    /// Runs only while the file still says `rememberLogin: true`; that flag is gone after the first save, so
+    /// the Keychain is read at most once. The item is deleted after the settings are saved. True = a key.
+    func migrateRememberedKey() async -> Bool {
+        guard settings.rtsp.legacyRememberLogin else { return settings.rtsp.key != nil }
+        let legacy = legacyKey
+        let item = await Task.detached(priority: .userInitiated) { legacy.read() }.value
+        let key = item.flatMap(LegacyCameraKey.decode)
+        updateSettings {
+            $0.rtsp.legacyRememberLogin = false
+            if $0.rtsp.key == nil { $0.rtsp.key = key }
         }
-        credentials = c
-        Log.capture.notice("SecuritySpy API key read from the Keychain")
-        return true
+        saveQueue.async { legacy.delete() }   // after the save above (same serial queue)
+        if key != nil {
+            Log.capture.notice("remembered key moved from the Keychain into settings: \(RTSPURL.redacted(self.settings.rtsp.url, self.settings.rtsp.key), privacy: .public)")
+        } else if item != nil {
+            Log.capture.notice("remembered camera login is not a SecuritySpy key: deleted from the Keychain")
+        } else {
+            Log.capture.notice("no remembered key in the Keychain")
+        }
+        return settings.rtsp.key != nil
     }
 
-    /// Login sheet "Connect": SecuritySpy re-stream URL + API key (a key left in the pasted URL counts too).
-    /// `remember` = keep the key in the Keychain for the next launch.
-    func login(url: String, apiKey: String, remember: Bool = false) {
+    /// Login sheet "Connect": the SecuritySpy URL Generator link with its `auth=<token>`.
+    func login(url: String) {
         do {
             let (clean, embedded) = try RTSPURL.sanitizeSecuritySpy(url)
-            let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard let newCredentials = key.isEmpty ? embedded : RTSPCredentials(username: "", password: key, kind: .urlKey) else {
-                loginError = "Enter the API key. In SecuritySpy's URL Generator choose Authentication type: API key."
+            guard let key = resolvedKey(embedded) else {
+                loginError = "This URL has no auth= token. In SecuritySpy's URL Generator choose an authentication type (resource token or API key) and copy the whole Result."
                 return
             }
-            credentials = newCredentials
-            savedURL = nil   // the user picked this camera: keep it
-            updateSettings { $0.rtsp.url = clean; $0.rtsp.rememberLogin = remember }
-            saveRememberedLogin(remember ? newCredentials : nil)
+            savedRTSP = nil   // the user picked this camera: keep it
+            updateSettings { $0.rtsp.url = clean; $0.rtsp.key = key }
             loginError = nil
             showLogin = false
             startRTSP()
@@ -124,45 +132,29 @@ final class CameraController {
         }
     }
 
-    /// Settings → Camera "Forget Saved Key": deletes the Keychain item; the current session keeps running.
-    func forgetRememberedLogin() {
-        updateSettings { $0.rtsp.rememberLogin = false }
-        saveRememberedLogin(nil)
-    }
-
-    /// nil = delete the item. Off the main actor (Keychain calls can block).
-    private func saveRememberedLogin(_ c: RTSPCredentials?) {
-        let logins = logins
-        let value = c.map(CameraLoginItem.encode)
-        Task.detached(priority: .utility) {
-            if let value {
-                do { try logins.save(value, account: CameraLoginItem.account) } catch {
-                    Log.capture.error("saving the API key in the Keychain failed: \(error.localizedDescription, privacy: .public)")
-                }
-            } else {
-                logins.delete(account: CameraLoginItem.account)
-            }
-        }
-        if c == nil { Log.capture.notice("API key not remembered") } else { Log.capture.notice("API key saved in the Keychain") }
-    }
-
     func showLoginSheet() {
         loginError = nil
         showLogin = true
     }
 
     func retry() {
-        credentials == nil ? showLoginSheet() : startRTSP()
+        settings.rtsp.key == nil ? showLoginSheet() : startRTSP()
     }
 
-    /// Settings → Camera: a new SecuritySpy re-stream URL. Reconnects when there is a key.
+    /// Settings → Camera: a new SecuritySpy URL. Reconnects when there is a token.
     func applyStreamURL(_ url: String) throws {
         let (clean, embedded) = try RTSPURL.sanitizeSecuritySpy(url)
-        // A pasted `auth=<key>` replaces the session key (the key is for that server).
-        if let embedded { credentials = embedded }
-        savedURL = nil   // the user picked this URL: keep it
-        updateSettings { $0.rtsp.url = clean }
-        if credentials != nil { startRTSP() }
+        let key = resolvedKey(embedded)
+        savedRTSP = nil   // the user picked this URL: keep it
+        updateSettings { $0.rtsp.url = clean; $0.rtsp.key = key }
+        if key != nil { startRTSP() }
+    }
+
+    /// A pasted `auth=<token>` replaces the current one; `auth=***` (the redacted URL typed back) or no
+    /// `auth=` keeps it.
+    private func resolvedKey(_ embedded: RTSPCredentials?) -> RTSPCredentials? {
+        guard let embedded, embedded.password != RTSPURL.hiddenKey else { return settings.rtsp.key }
+        return embedded
     }
 
     // MARK: - Sources
@@ -170,7 +162,7 @@ final class CameraController {
     private func startRTSP() {
         stopSources()
         let gen = generation
-        let options = RTSPSource.Options(url: settings.rtsp.url, credentials: credentials, role: "main")
+        let options = RTSPSource.Options(url: settings.rtsp.url, credentials: settings.rtsp.key, role: "main")
         let rtsp = RTSPSource(options: options, hub: previewHub)
         source = rtsp
         sourceName = rtsp.displayName
@@ -193,7 +185,7 @@ final class CameraController {
         guard gen == generation else { return } // late callback from a source we already replaced
         state = newState
         if case .failed(.authenticationFailed) = newState {
-            loginError = "SecuritySpy rejected the API key. Check it in SecuritySpy → Settings → Web → Accounts (the account needs Live permission)."
+            loginError = "SecuritySpy rejected the URL's token. Make a new link in SecuritySpy → Window → URL Generator (the account needs Live permission) and paste it here."
             showLogin = true
         }
     }
@@ -208,7 +200,7 @@ final class CameraController {
         settings = s
         let store = self.store
         var snapshot = s
-        if let savedURL { snapshot.rtsp.url = savedURL }
+        if let savedRTSP { snapshot.rtsp = savedRTSP }
         // one serial queue: two quick changes must reach the file in order (detached tasks don't keep it)
         let file = snapshot
         saveQueue.async {

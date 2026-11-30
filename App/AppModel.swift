@@ -64,7 +64,6 @@ final class AppModel {
         Log.app.notice("NotifyMotion starting, version \(Bundle.main.appVersion, privacy: .public)")
         Log.capture.notice("\(FFmpegInfo.describe(), privacy: .public)")
         sound.start()
-        if !Bundle.isUnitTestHost { KeychainPasswordStore.forgetTapoHub() }
         library.start()
         camera.startAtLaunch()
         modelStatus = .loading
@@ -80,8 +79,8 @@ final class AppModel {
 }
 
 extension Bundle {
-    /// The app is running as the host of the unit tests (xcodebuild test): it must not use the owner's
-    /// remembered camera login, whose Keychain item it can read.
+    /// The app is running as the host of the unit tests (xcodebuild test): it must not connect with the
+    /// owner's saved SecuritySpy URL (it reads the real settings.json) or touch the old Keychain item.
     static let isUnitTestHost = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
     var appVersion: String {

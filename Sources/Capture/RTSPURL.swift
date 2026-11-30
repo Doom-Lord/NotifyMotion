@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import Foundation
 
-/// RTSP login. Lives in memory for the app session (CLAUDE.md rule 2; saved only in the Keychain when the
-/// user ticks "Remember", `CameraLoginItem`): never Codable, and every textual representation hides the password.
-/// `.urlKey` is a SecuritySpy API key (or resource token): the URL Generator puts it in the URL as `auth=<key>`.
-/// It is a secret like a password, so it is taken out of the URL and handled as one (username empty); it goes
-/// back into the URL only at connect time, just before the URL is handed to FFmpeg.
+/// RTSP login. Never Codable, and every textual representation hides the password (CLAUDE.md rule 2: never
+/// in logs, About or error text).
+/// `.urlKey` is a SecuritySpy resource token or API key: the URL Generator puts it in the URL as `auth=<key>`.
+/// It is kept apart from the URL in memory (username empty) so the URL can be shown and logged as it is; it
+/// goes back into the URL only to save settings.json (`RTSPSettings.encode`) and at connect time, just before
+/// the URL is handed to FFmpeg.
 struct RTSPCredentials: Sendable, Equatable, CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
     enum Kind: String, Sendable, Equatable { case login, urlKey }
 
@@ -34,14 +35,18 @@ enum RTSPURLError: Error, Equatable, LocalizedError {
     }
 }
 
-/// Helpers for camera URLs. Stored/displayed URLs never contain credentials; the credentialed
-/// form is built only at connect time and passed straight to FFmpeg.
+/// Helpers for camera URLs. Displayed and logged URLs never contain credentials; the form with the key
+/// is built only for settings.json and at connect time (passed straight to FFmpeg).
 enum RTSPURL {
     /// SecuritySpy on this Mac, its first camera (the URL Generator's H.264 RTSP form, no audio).
     static let defaultMain = "rtsp://localhost:8000/stream?cameraNum=0&vcodec=h264&acodec=none"
 
     /// The query parameter SecuritySpy's URL Generator uses for an API key / resource token.
     static let keyParameter = "auth"
+
+    /// What a redacted URL shows instead of the key. A URL typed back with `auth=***` (the login sheet and
+    /// Settings → Camera show it that way) means "keep the current key".
+    static let hiddenKey = "***"
 
     /// Validates a user-typed URL and removes any `user:pass@` part and any `auth=<key>` query
     /// parameter (so it can be saved). Returns the clean URL and, if the user typed them, the
@@ -92,7 +97,7 @@ enum RTSPURL {
         switch credentials.kind {
         case .urlKey:
             guard !credentials.password.isEmpty else { return redacted(url) }
-            return redacted(appendingKey(url, "***"))
+            return redacted(appendingKey(url, hiddenKey))
         case .login:
             guard !credentials.username.isEmpty else { return redacted(url) }
             return replacingUserInfo(url, user: encodeUserInfo(credentials.username), pass: "***")

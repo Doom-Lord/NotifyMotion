@@ -2,12 +2,21 @@
 import Foundation
 @testable import NotifyMotion
 
-/// Tests: nothing touches the real keychain.
-final class MemoryPasswordStore: PasswordStore, @unchecked Sendable {
+/// Stands in for the old Keychain item (`LegacyCameraKey`): tests never touch the real one.
+final class FakeLegacyKey: @unchecked Sendable {
     private let lock = NSLock()
-    private var items: [String: String] = [:]
+    private var item: String?
+    private var reads = 0
+    private var deletes = 0
 
-    func password(account: String) -> String? { lock.withLock { items[account] } }
-    func save(_ password: String, account: String) throws { lock.withLock { items[account] = password } }
-    func delete(account: String) { _ = lock.withLock { items.removeValue(forKey: account) } }
+    init(_ item: String? = nil) { self.item = item }
+
+    var stored: String? { lock.withLock { item } }
+    var readCount: Int { lock.withLock { reads } }
+    var deleteCount: Int { lock.withLock { deletes } }
+
+    var key: LegacyCameraKey {
+        LegacyCameraKey(read: { self.lock.withLock { self.reads += 1; return self.item } },
+                        delete: { self.lock.withLock { self.deletes += 1; self.item = nil } })
+    }
 }

@@ -267,17 +267,21 @@ struct SettingsTests {
     @Test func defaults() {
         let s = AppSettings()
         #expect(s.rtsp.url == "rtsp://localhost:8000/stream?cameraNum=0&vcodec=h264&acodec=none")
-        #expect(!s.rtsp.rememberLogin)
+        #expect(s.rtsp.key == nil && !s.rtsp.legacyRememberLogin)
     }
 
-    @Test func roundTripsAndNeverStoresCredentials() throws {
+    /// The SecuritySpy URL is saved whole, `auth=` included (2026-11-30); a `user:pass@` part never is.
+    @Test func roundTripsTheTokenButNoLogin() throws {
         var s = AppSettings()
         s.rtsp.url = "rtsp://admin:hunter2@192.168.31.65:8000/stream?cameraNum=2&auth=API_SeCrEt"
         let data = try SettingsStore.encode(s)
         let text = String(decoding: data, as: UTF8.self)
-        #expect(!text.contains("hunter2") && !text.contains("admin") && !text.contains("SeCrEt") && !text.contains("auth"))
+        #expect(!text.contains("hunter2") && !text.contains("admin") && !text.contains("rememberLogin"))
+        #expect(text.contains(#""url" : "rtsp:\/\/192.168.31.65:8000\/stream?cameraNum=2&auth=API_SeCrEt""#))
         let back = try SettingsStore.decode(data)
         #expect(back.rtsp.url == "rtsp://192.168.31.65:8000/stream?cameraNum=2")
+        #expect(back.rtsp.key == RTSPCredentials(username: "", password: "API_SeCrEt", kind: .urlKey))
+        #expect(try SettingsStore.decode(SettingsStore.encode(back)) == back)
     }
 
     @Test func missingAndUnknownKeysUseDefaults() throws {
@@ -293,9 +297,9 @@ struct SettingsTests {
         let store = SettingsStore(fileURL: dir.appending(path: "settings.json"))
         #expect(store.load() == AppSettings()) // missing file → defaults
         var s = AppSettings()
-        s.rtsp.rememberLogin = true
+        s.rtsp.key = RTSPCredentials(username: "", password: "tok", kind: .urlKey)
         try store.save(s)
-        #expect(store.load().rtsp.rememberLogin)
+        #expect(store.load() == s)
     }
 
     @Test func detectionSettingsDefaultClampAndTolerateOldFiles() throws {

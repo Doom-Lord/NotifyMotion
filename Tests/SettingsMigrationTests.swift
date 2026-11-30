@@ -67,7 +67,8 @@ struct SettingsMigrationTests {
         let s = try SettingsStore.decode(fixture("settings_v4"))
         #expect(s.schemaVersion == AppSettings.currentSchemaVersion)
         #expect(s.cameraName == "Shop")
-        #expect(s.rtsp.url == RTSPURL.defaultMain && s.rtsp.rememberLogin) // direct camera URLs → SecuritySpy default
+        #expect(s.rtsp.url == RTSPURL.defaultMain && s.rtsp.key == nil) // direct camera URLs → SecuritySpy default
+        #expect(s.rtsp.legacyRememberLogin) // the Keychain is checked once at launch (RememberedKeyMigrationTests)
         #expect(s.detection.fps == 7)
         let z = try #require(s.zone) // the IP camera's zone; the webcam's are gone
         #expect(z.name == "Desk" && z.minScore == nil && z.cooldownSeconds == 45 && z.sound.volume == 0.8)
@@ -75,8 +76,12 @@ struct SettingsMigrationTests {
         #expect(s.sound.armed && s.sound.loopMaxSeconds == 300 && s.library.keepDays == 14)
         let out = try #require(String(data: SettingsStore.encode(s), encoding: .utf8))
         #expect(!out.contains("webcam") && !out.contains("falsePositives") && !out.contains("Tree") && !out.contains("onboarding"))
+        #expect(!out.contains("rememberLogin"))
         #expect(!out.contains("tapo") && !out.contains("192.168.1.30") && !out.contains("someone@example.com") && !out.contains("ringsHub"))
-        #expect(try SettingsStore.decode(SettingsStore.encode(s)) == s)
+        var back = try SettingsStore.decode(SettingsStore.encode(s))
+        #expect(!back.rtsp.legacyRememberLogin) // never written back
+        back.rtsp.legacyRememberLogin = true
+        #expect(back == s)
     }
 
     @Test func aFileWithoutAVersionIsConvertedToo() throws {
@@ -171,11 +176,12 @@ struct SettingsMigrationTests {
         #expect(try String(contentsOf: copy, encoding: .utf8) == json)
     }
 
-    @Test func credentialsInAnOldFileAreStrippedOnLoad() throws {
-        let json = #"{"schemaVersion":4,"rtsp":{"url":"rtsp://admin:secret@192.168.1.20:8000/stream?cameraNum=0&auth=API_secret","detectStreamURL":"rtsp://admin:secret@192.168.1.20:8000/stream?cameraNum=0&width=640"}}"#
+    /// A `user:pass@` login in an old file is dropped on load; an `auth=` token is kept (the URL is saved whole).
+    @Test func loginsInAnOldFileAreStrippedOnLoad() throws {
+        let json = #"{"schemaVersion":4,"rtsp":{"url":"rtsp://admin:secret@192.168.1.20:8000/stream?cameraNum=0&auth=API_tok","detectStreamURL":"rtsp://admin:secret@192.168.1.20:8000/stream?cameraNum=0&width=640"}}"#
         let s = try SettingsStore.decode(Data(json.utf8))
-        #expect(s.rtsp.url == "rtsp://192.168.1.20:8000/stream?cameraNum=0")
+        #expect(s.rtsp.url == "rtsp://192.168.1.20:8000/stream?cameraNum=0" && s.rtsp.key?.password == "API_tok")
         let out = try #require(String(data: SettingsStore.encode(s), encoding: .utf8))
-        #expect(!out.contains("secret") && !out.contains("admin"))
+        #expect(!out.contains("secret") && !out.contains("admin") && !out.contains("detectStreamURL"))
     }
 }
