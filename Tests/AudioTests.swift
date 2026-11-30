@@ -67,14 +67,6 @@ private func dev(_ uid: String, _ id: AudioDeviceID = 1, transport: UInt32 = kAu
         #expect(PlaybackSchedule(mode: .once).next(completed: 1, elapsed: 1) == .done)
     }
 
-    @Test func repeatPlaysNTimesWithGap() {
-        let s = PlaybackSchedule(mode: .repeatCount, count: 3, gap: 1.5)
-        #expect(s.next(completed: 1, elapsed: 1) == .again(after: 1.5))
-        #expect(s.next(completed: 2, elapsed: 4) == .again(after: 1.5))
-        #expect(s.next(completed: 3, elapsed: 7) == .done)
-        #expect(s.hardStopAfter == nil)
-    }
-
     @Test func loopRunsUntilTheSafetyLimit() {
         let s = PlaybackSchedule(mode: .loop, gap: 0.5, maxDuration: 120)
         #expect(s.next(completed: 50, elapsed: 100) == .again(after: 0.5))
@@ -82,10 +74,13 @@ private func dev(_ uid: String, _ id: AudioDeviceID = 1, transport: UInt32 = kAu
         #expect(s.hardStopAfter == 120)
     }
 
-    @Test func fromZoneSound() {
+    @Test func fromZoneSoundLoopsWithAFixedOneSecondGap() {
         var z = ZoneSound()
-        z.mode = .repeatCount; z.repeatCount = 4; z.gapSeconds = 2
-        #expect(PlaybackSchedule(z, loopMax: 60) == PlaybackSchedule(mode: .repeatCount, count: 4, gap: 2, maxDuration: 60))
+        z.mode = .loop
+        let s = PlaybackSchedule(z, loopMax: 60)
+        #expect(s == PlaybackSchedule(mode: .loop, gap: 1, maxDuration: 60))
+        #expect(s.next(completed: 1, elapsed: 2) == .again(after: 1))
+        #expect(PlaybackSchedule(mode: .once).hardStopAfter == nil)
     }
 }
 
@@ -115,13 +110,12 @@ private func dev(_ uid: String, _ id: AudioDeviceID = 1, transport: UInt32 = kAu
 }
 
 @Suite struct SoundLibraryTests {
-    let tmp = FileManager.default.temporaryDirectory.appending(path: "nm-sounds-\(UUID().uuidString)")
-    var library: SoundLibrary { SoundLibrary(folder: tmp) }
+    let library = SoundLibrary()
 
     @Test func builtinsAreBundled48kHz() throws {
         #expect(SoundLibrary.builtins.count == 7)
         for b in SoundLibrary.builtins {
-            let url = try #require(library.url(for: "builtin:\(b.file)", imported: []), "\(b.file) missing")
+            let url = try #require(library.url(for: "builtin:\(b.file)"), "\(b.file) missing")
             let f = try AVAudioFile(forReading: url)
             #expect(f.fileFormat.sampleRate == 48_000)
             let seconds = Double(f.length) / f.fileFormat.sampleRate
@@ -130,54 +124,13 @@ private func dev(_ uid: String, _ id: AudioDeviceID = 1, transport: UInt32 = kAu
     }
 
     @Test func entriesAndIDs() {
-        let imp = ImportedSound(name: "Bark", fileName: "x.wav", duration: 1)
-        let e = library.entries(imported: [imp])
-        #expect(e.count == 7 + 3 + 1)
+        let e = library.entries
+        #expect(e.count == 7)
         #expect(e.contains { $0.id == ZoneSound.defaultSoundID })
-        #expect(SoundLibrary.kind(of: "spoken:zone-one") == .spoken)
-        #expect(SoundLibrary.kind(of: SoundLibrary.importedID(imp)) == .imported)
-        #expect(SoundLibrary.kind(of: "nonsense") == nil)
-        #expect(library.url(for: "builtin:../../etc/passwd", imported: []) == nil)
-        #expect(library.url(for: "spoken:zone-one", imported: []) == nil) // not rendered yet
-        #expect(library.spokenText(of: "spoken:person-detected") == "Person detected")
-    }
-
-    @Test func importCopiesIntoTheContainer() throws {
-        let src = try writeTone(seconds: 1, ext: "wav")
-        let imp = try library.importSound(from: src)
-        #expect(imp.name == src.deletingPathExtension().lastPathComponent)
-        #expect(abs(imp.duration - 1) < 0.01)
-        let url = try #require(library.url(for: SoundLibrary.importedID(imp), imported: [imp]))
-        #expect(url.deletingLastPathComponent().standardizedFileURL == tmp.standardizedFileURL)
-        try FileManager.default.removeItem(at: src) // the copy no longer needs the original
-        #expect(FileManager.default.fileExists(atPath: url.path))
-        library.deleteFile(of: imp)
-        #expect(library.url(for: SoundLibrary.importedID(imp), imported: [imp]) == nil)
-    }
-
-    @Test func importRejectsBadFiles() throws {
-        let long = try writeTone(seconds: 31, ext: "caf")
-        #expect(throws: SoundLibrary.ImportError.self) { try library.importSound(from: long) }
-        let txt = tmp.appending(path: "notes.txt")
-        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
-        try Data("hi".utf8).write(to: txt)
-        #expect(throws: SoundLibrary.ImportError.unsupportedType("txt")) { try library.importSound(from: txt) }
-        let fake = tmp.appending(path: "fake.mp3")
-        try Data(repeating: 7, count: 1000).write(to: fake)
-        #expect(throws: SoundLibrary.ImportError.self) { try library.importSound(from: fake) }
-    }
-
-    private func writeTone(seconds: Double, ext: String) throws -> URL {
-        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
-        let url = tmp.appending(path: "tone-\(UUID().uuidString.prefix(4)).\(ext)")
-        let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1)!
-        let n = AVAudioFrameCount(seconds * 44_100)
-        let buf = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: n)!
-        buf.frameLength = n
-        for i in 0..<Int(n) { buf.floatChannelData![0][i] = 0.1 * sin(Float(i) * 0.05) }
-        let file = try AVAudioFile(forWriting: url, settings: format.settings)
-        try file.write(from: buf)
-        return url
+        #expect(library.name(of: "builtin:bell-ding") == "Bell ding")
+        #expect(library.url(for: "builtin:../../etc/passwd") == nil)
+        #expect(library.url(for: "spoken:zone-one") == nil)
+        #expect(library.url(for: "imported:9D1C2B3A-4E5F-4A6B-8C7D-0E1F2A3B4C5D") == nil)
     }
 }
 
@@ -195,25 +148,28 @@ private func dev(_ uid: String, _ id: AudioDeviceID = 1, transport: UInt32 = kAu
         var z = Zone(name: "A", points: [CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 0), CGPoint(x: 1, y: 1)])
         z.sound.soundID = "builtin:siren-sweep"
         z.sound.volume = 3
-        z.sound.mode = .repeatCount
-        z.sound.repeatCount = 50
-        z.sound.gapSeconds = -1
+        z.sound.mode = .loop
         z.sound.outputDeviceUID = "usb-1"
         z.sound.outputDeviceName = "USB speaker"
         s.zone = z
         s.sound.armed = true
         s.sound.outputDeviceUID = "airplay"
         s.sound.loopMaxSeconds = 1
-        s.sound.imported = [ImportedSound(name: "ok", fileName: "a.wav", duration: 1),
-                            ImportedSound(name: "evil", fileName: "../x.wav", duration: 1)]
         let back = try SettingsStore.decode(SettingsStore.encode(s))
         let bz = try #require(back.zone).sound
         #expect(bz.soundID == "builtin:siren-sweep")
-        #expect(bz.volume == 1 && bz.repeatCount == 10 && bz.gapSeconds == 0)
-        #expect(bz.mode == .repeatCount && bz.outputDeviceUID == "usb-1" && bz.outputDeviceName == "USB speaker")
+        #expect(bz.volume == 1)
+        #expect(bz.mode == .loop && bz.outputDeviceUID == "usb-1" && bz.outputDeviceName == "USB speaker")
         #expect(back.sound.armed && back.sound.outputDeviceUID == "airplay")
         #expect(back.sound.loopMaxSeconds == SoundSettings.loopMaxRange.lowerBound)
-        #expect(back.sound.imported.map(\.name) == ["ok"])
+    }
+
+    @Test func removedSoundsAndModesFallBack() throws {
+        // spoken / imported sounds and "repeat N" (removed 2026-11-30) → the doorbell, played once
+        let json = #"{"schemaVersion":5,"zone":{"name":"Gate","points":[[0,0],[1,0],[1,1]],"sound":{"soundID":"spoken:zone-one","mode":"repeatCount","repeatCount":4,"gapSeconds":2}},"line":{"name":"L","start":[0.1,0.5],"end":[0.9,0.5],"sound":{"soundID":"imported:9D1C2B3A-4E5F-4A6B-8C7D-0E1F2A3B4C5D","mode":"loop"}},"sound":{"imported":[{"name":"Bark","fileName":"x.wav","duration":1}]}}"#
+        let s = try SettingsStore.decode(Data(json.utf8))
+        #expect(s.zone?.sound.soundID == ZoneSound.defaultSoundID && s.zone?.sound.mode == .once)
+        #expect(s.line?.sound.soundID == ZoneSound.defaultSoundID && s.line?.sound.mode == .loop)
     }
 
     @Test func badSoundFieldsDontDropTheZone() throws {
@@ -261,15 +217,15 @@ struct SoundPlayerTests {
 
     var beepSeconds: Double { (try? AVAudioFile(forReading: beep)).map { Double($0.length) / $0.fileFormat.sampleRate } ?? 0 }
 
-    @Test func repeatPlaysTheRightNumberOfTimes() async throws {
+    @Test func oncePlaysOneTime() async throws {
         let p = player
         let start = Date()
-        p.play(request(1, PlaybackSchedule(mode: .repeatCount, count: 2, gap: 0.3)))
+        p.play(request(1, PlaybackSchedule(mode: .once)))
         let done = try #require(await wait(1, timeout: 8))
         let took = done.timeIntervalSince(start)
-        // 2 plays + 1 gap (+ engine start)
-        #expect(took >= 2 * beepSeconds + 0.3 - 0.05, "took \(took)")
-        #expect(took < 2 * beepSeconds + 0.3 + 1.5, "took \(took)")
+        // one play (+ engine start)
+        #expect(took >= beepSeconds - 0.05, "took \(took)")
+        #expect(took < beepSeconds + 1.5, "took \(took)")
         #expect(events.started(1).first == AudioDeviceList.defaultOutput())
     }
 
@@ -325,17 +281,5 @@ struct SoundPlayerTests {
         p.play(r)
         p.sync()
         #expect(events.all.contains { if case .failed(_, 5, _) = $0.1 { true } else { false } })
-    }
-}
-
-@Suite struct SpeechRendererTests {
-    @Test @MainActor func rendersSpokenAlertToAPlayableFile() async throws {
-        let url = FileManager.default.temporaryDirectory.appending(path: "nm-speech-\(UUID().uuidString)/zone-one.caf")
-        try await SpeechRenderer.render("Zone one", to: url)
-        let f = try AVAudioFile(forReading: url)
-        let seconds = Double(f.length) / f.fileFormat.sampleRate
-        #expect(seconds > 0.3 && seconds < 5, "\(seconds) s")
-        let leftovers = try FileManager.default.contentsOfDirectory(atPath: url.deletingLastPathComponent().path)
-        #expect(leftovers == ["zone-one.caf"])
     }
 }

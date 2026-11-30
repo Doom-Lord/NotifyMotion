@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import SwiftUI
-import UniformTypeIdentifiers
 
 // MARK: - Settings → Sounds: Alarm rows
 
@@ -101,25 +100,13 @@ struct DevicePicker: View {
 struct ZoneSoundRows<Source: AlarmSource>: View {
     @Environment(SoundController.self) private var sound
     @Binding var zone: Source
-    @State private var importing = false
 
     var body: some View {
         let s = zone.sound
         SettingsRow("Sound") {
             HStack(spacing: 8) {
-                Picker("", selection: Binding(get: { s.soundID }, set: { id in
-                    if id == Self.importTag { importing = true } else { zone.sound.soundID = id }
-                })) {
-                    ForEach(SoundLibrary.Kind.allCases, id: \.self) { kind in
-                        let items = sound.entries.filter { $0.kind == kind }
-                        if !items.isEmpty {
-                            Section(kind.title) {
-                                ForEach(items) { Text($0.name).tag($0.id) }
-                            }
-                        }
-                    }
-                    Divider()
-                    Text("Import…").tag(Self.importTag)
+                Picker("", selection: $zone.sound.soundID) {
+                    ForEach(sound.entries) { Text($0.name).tag($0.id) }
                 }
                 .labelsHidden()
                 .fixedSize()
@@ -151,19 +138,8 @@ struct ZoneSoundRows<Source: AlarmSource>: View {
                 .labelsHidden()
                 .fixedSize()
                 if s.mode == .loop {
-                    SettingsNote("Plays until you press Stop (⌘.), or for at most \(LoopLimit.text(sound.settings.loopMaxSeconds)) (Settings → Sounds).")
+                    SettingsNote("Plays with a 1 s gap until you press Stop (⌘.), or for at most \(LoopLimit.text(sound.settings.loopMaxSeconds)).")
                 }
-            }
-        }
-        if s.mode == .repeatCount {
-            SettingsRow("Times") {
-                StepperValue($zone.sound.repeatCount, in: ZoneSound.repeatRange, width: 44) { "\($0)" }
-            }
-        }
-        if s.mode != .once {
-            SettingsRow("Gap between plays") {
-                StepperValue(Binding(get: { s.gapSeconds }, set: { zone.sound.gapSeconds = ($0 * 10).rounded() / 10 }),
-                             in: ZoneSound.gapRange, step: 0.5, width: 70) { String(format: "%.1f s", $0) }
             }
         }
         SettingsRow("Output device") {
@@ -183,25 +159,6 @@ struct ZoneSoundRows<Source: AlarmSource>: View {
                 Toggle("Also ring the hub's siren", isOn: $zone.sound.ringsHub)
                     .help("Also ring the Tapo hub's siren when this \(Source.kindName) triggers (Settings → Tapo Hub).")
             }
-        }
-        EmptyView()
-            .fileImporter(isPresented: $importing, allowedContentTypes: [.audio]) { result in
-                if case .success(let url) = result, let imp = sound.importSound(from: url) {
-                    zone.sound.soundID = SoundLibrary.importedID(imp)
-                }
-            }
-    }
-
-    private static var importTag: String { "\u{0}import" }
-}
-
-extension SoundLibrary.Kind: CaseIterable {
-    static var allCases: [SoundLibrary.Kind] { [.builtin, .spoken, .imported] }
-    var title: String {
-        switch self {
-        case .builtin: "Alerts"
-        case .spoken: "Spoken"
-        case .imported: "Imported"
         }
     }
 }
@@ -264,7 +221,6 @@ struct AlarmCommands: Commands {
 
 struct SoundSettingsView: View {
     @Environment(AppModel.self) private var model
-    @State private var importing = false
 
     var body: some View {
         let sound = model.sound
@@ -296,30 +252,7 @@ struct SoundSettingsView: View {
                         InfoButton("When on, a zone doesn't play while another zone's sound is still playing. When off, both play (mixed). A zone that triggers again while its own sound is still playing never starts a second copy.")
                     }
                 }
-                SettingsSectionHeader("Imported sounds")
-                if sound.settings.imported.isEmpty {
-                    SettingsRow("Sounds") { Text("No imported sounds.").foregroundStyle(.secondary) }
-                }
-                ForEach(Array(sound.settings.imported.enumerated()), id: \.element.id) { i, imp in
-                    SettingsRow(i == 0 ? "Sounds" : "") {
-                        HStack {
-                            TextField("", text: Binding(get: { imp.name }, set: { sound.renameImported(imp.id, to: $0) }))
-                                .frame(width: 220)
-                            Text(String(format: "%.1f s", imp.duration)).foregroundStyle(.secondary).monospacedDigit()
-                            Button("Delete", role: .destructive) { sound.deleteImported(imp) }
-                        }
-                    }
-                }
-                SettingsRow("") {
-                    HStack(spacing: 6) {
-                        Button("Import Sound…") { importing = true }
-                        InfoButton("WAV, AIFF, MP3, M4A or CAF, up to \(Int(SoundLibrary.maxImportSeconds)) s. NotifyMotion keeps its own copy, so you can move or delete the original. Spoken alerts are made with your Mac's voice the first time they're used.")
-                    }
-                }
             }
-        }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.audio]) { result in
-            if case .success(let url) = result { _ = sound.importSound(from: url) }
         }
     }
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import Foundation
 
-/// How many times a sound plays and with what gap (PRD §5: once / repeat N / loop until Stop).
+/// Once, or loop until Stop with a fixed gap (PRD §5; decision D: the gap is not a setting).
 /// Pure: the player asks it after every play.
 struct PlaybackSchedule: Equatable, Sendable {
     enum Next: Equatable, Sendable {
@@ -9,22 +9,22 @@ struct PlaybackSchedule: Equatable, Sendable {
         case done
     }
 
+    /// Silence between plays when looping.
+    static let loopGap = 1.0
+
     var mode: PlaybackMode
-    /// Total plays for `.repeatCount` (2–10).
-    var count: Int
     var gap: Double
     /// Safety auto-stop for `.loop`.
     var maxDuration: Double
 
-    init(mode: PlaybackMode, count: Int = 1, gap: Double = 0, maxDuration: Double = 120) {
+    init(mode: PlaybackMode, gap: Double = PlaybackSchedule.loopGap, maxDuration: Double = 120) {
         self.mode = mode
-        self.count = count
         self.gap = max(0, gap)
         self.maxDuration = max(0, maxDuration)
     }
 
     init(_ sound: ZoneSound, loopMax: Double) {
-        self.init(mode: sound.mode, count: sound.repeatCount, gap: sound.gapSeconds, maxDuration: loopMax)
+        self.init(mode: sound.mode, maxDuration: loopMax)
     }
 
     /// After `completed` plays, `elapsed` seconds since the first one started.
@@ -32,8 +32,6 @@ struct PlaybackSchedule: Equatable, Sendable {
         switch mode {
         case .once:
             return .done
-        case .repeatCount:
-            return completed < max(1, count) ? .again(after: gap) : .done
         case .loop:
             // the next play would start after the safety limit: stop now (a timer also stops
             // a long sound mid-play at the limit)

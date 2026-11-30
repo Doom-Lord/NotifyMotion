@@ -62,7 +62,7 @@ struct GettingStartedSection: View {
                 .disabled(editor.isEditing)
             }
             step(.sounds, steps, title: "Pick a sound and arm",
-                 detail: "Try the zone's sound, then arm NotifyMotion. More options (volume, repeat, speaker) are on the Detection page.") {
+                 detail: "Try the zone's sound, then arm NotifyMotion. More options (volume, loop, speaker) are on the Alarm page.") {
                 VStack(alignment: .leading, spacing: 6) {
                     if let zone = model.detection.zone { ZoneQuickSound(zone: zone) }
                     Button("Arm") { model.sound.setArmed(true) }
@@ -108,7 +108,7 @@ struct GettingStartedSection: View {
     }
 }
 
-/// Step 3: the zone's sound (built-in and spoken alerts) + Test.
+/// Step 3: the zone's sound (built-in tones) + Test.
 private struct ZoneQuickSound: View {
     @Environment(SoundController.self) private var sound
     let zone: Zone

@@ -25,10 +25,8 @@ final class SoundController {
     private(set) var snooze: Snooze = .off
     /// Result of the latest trigger per zone ("played", "disarmed", "muted"…).
     private(set) var lastDecision: [UUID: AlarmPolicy.Decision] = [:]
-    /// Shown in Settings → Sounds (import errors, playback failures).
+    /// Shown in Settings → Alarm (playback failures).
     var message: String?
-    /// Spoken alerts being rendered (no view shows it).
-    @ObservationIgnored private var rendering: Set<String> = []
 
     @ObservationIgnored let library: SoundLibrary
     @ObservationIgnored private let camera: CameraController
@@ -57,7 +55,7 @@ final class SoundController {
     /// A zone's sound plays or the Tapo hub siren we rang is on (Stop button, menu-bar bell).
     var isPlaying: Bool { !playing.isEmpty || tapo.isRinging }
     var isMuted: Bool { snooze.isActive(at: Date()) }
-    var entries: [SoundLibrary.Entry] { library.entries(imported: settings.imported) }
+    var entries: [SoundLibrary.Entry] { library.entries }
 
     func start() {
         guard watcher == nil else { return }
@@ -120,9 +118,9 @@ final class SoundController {
     @discardableResult
     func trigger(_ e: TriggerEvent) -> AlarmPolicy.Decision {
         guard let zone = sources.first(where: { $0.id == e.zoneID }) else { return .noSound }
-        let url = library.url(for: zone.sound.soundID, imported: settings.imported)
+        let url = library.url(for: zone.sound.soundID)
         let decision = AlarmPolicy.decide(zoneID: zone.id, armed: armed, snooze: snooze, now: Date(), playing: playing,
-                                          oneAlarmAtATime: settings.oneAlarmAtATime, hasSound: url != nil || isSpoken(zone.sound.soundID))
+                                          oneAlarmAtATime: settings.oneAlarmAtATime, hasSound: url != nil)
         lastDecision[zone.id] = decision
         Log.audio.notice("trigger \(zone.name, privacy: .public): \(decision.label, privacy: .public)")
         if decision.plays {
@@ -159,29 +157,15 @@ final class SoundController {
 
     private func play(_ zone: any AlarmSource, label: String = "") {
         let sound = zone.sound
-        guard let url = library.url(for: sound.soundID, imported: settings.imported) else {
-            if isSpoken(sound.soundID) {
-                // first use: render with the system voice, then play
-                playing.insert(zone.id)
-                Task {
-                    await renderSpoken(sound.soundID)
-                    guard playing.contains(zone.id), library.url(for: sound.soundID, imported: settings.imported) != nil else {
-                        markStopped(zone.id)
-                        return
-                    }
-                    playing.remove(zone.id)
-                    play(zone, label: label)
-                }
-            } else {
-                message = "\(zone.name): its sound is missing. Pick another one."
-                Log.audio.error("\(zone.name, privacy: .public): sound \(sound.soundID, privacy: .public) missing")
-            }
+        guard let url = library.url(for: sound.soundID) else {
+            message = "\(zone.name): its sound is missing. Pick another one."
+            Log.audio.error("\(zone.name, privacy: .public): sound \(sound.soundID, privacy: .public) missing")
             return
         }
         nextToken += 1
         tokens[zone.id] = nextToken
         playing.insert(zone.id)
-        let name = library.name(of: sound.soundID, imported: settings.imported) ?? sound.soundID
+        let name = library.name(of: sound.soundID) ?? sound.soundID
         player.play(SoundPlayer.Request(
             key: zone.id, token: nextToken, url: url, volume: Float(sound.volume),
             schedule: PlaybackSchedule(sound, loopMax: settings.loopMaxSeconds),
@@ -312,69 +296,12 @@ final class SoundController {
 
     func setLoopMax(_ seconds: Double) { camera.updateSettings { $0.sound.loopMaxSeconds = seconds; $0.sound = $0.sound.sanitized() } }
 
-    // MARK: - Library
-
-    func importSound(from url: URL) -> ImportedSound? {
-        do {
-            let imp = try library.importSound(from: url)
-            camera.updateSettings { $0.sound.imported.append(imp) }
-            Log.audio.notice("imported sound \(imp.fileName, privacy: .public) (\(String(format: "%.1f", imp.duration), privacy: .public) s)")
-            message = nil
-            return imp
-        } catch {
-            message = error.localizedDescription
-            Log.audio.error("import failed: \(error.localizedDescription, privacy: .public)")
-            return nil
-        }
-    }
-
-    func deleteImported(_ sound: ImportedSound) {
-        let id = SoundLibrary.importedID(sound)
-        for z in sources where z.sound.soundID == id {
-            stop(z.id)
-            updateSound(z.id) { $0.soundID = ZoneSound.defaultSoundID }
-        }
-        camera.updateSettings { $0.sound.imported.removeAll { $0.id == sound.id } }
-        library.deleteFile(of: sound)
-    }
-
-    func renameImported(_ id: UUID, to name: String) {
-        camera.updateSettings { s in
-            if let i = s.sound.imported.firstIndex(where: { $0.id == id }) { s.sound.imported[i].name = name }
-        }
-    }
-
-    private func isSpoken(_ id: String) -> Bool { SoundLibrary.kind(of: id) == .spoken }
-
-    /// Decodes the zones' sounds ahead of the first trigger and renders missing spoken alerts.
+    /// Decodes the zone's and the line's sounds ahead of the first trigger.
     private func prepareZoneSounds() {
         for z in sources { prepare(z.sound.soundID) }
     }
 
     private func prepare(_ soundID: String) {
-        if let url = library.url(for: soundID, imported: settings.imported) {
-            player.preload([url])
-        } else if isSpoken(soundID) {
-            Task { await renderSpoken(soundID) }
-        }
-    }
-
-    private func renderSpoken(_ soundID: String) async {
-        guard let text = library.spokenText(of: soundID), !rendering.contains(soundID) else {
-            while rendering.contains(soundID) { try? await Task.sleep(for: .milliseconds(50)) }
-            return
-        }
-        guard library.url(for: soundID, imported: []) == nil else { return }
-        rendering.insert(soundID)
-        defer { rendering.remove(soundID) }
-        let url = library.spokenURL(SoundLibrary.key(of: soundID))
-        do {
-            try await SpeechRenderer.render(text, to: url)
-            Log.audio.notice("rendered spoken alert “\(text, privacy: .public)”")
-            player.preload([url])
-        } catch {
-            message = "Couldn't make the spoken alert: \(error.localizedDescription)"
-            Log.audio.error("speech render failed: \(error.localizedDescription, privacy: .public)")
-        }
+        if let url = library.url(for: soundID) { player.preload([url]) }
     }
 }

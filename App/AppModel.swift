@@ -34,8 +34,8 @@ final class AppModel {
         self.runner = runner
         let detection = DetectionController(camera: camera, runner: runner)
         let sound = SoundController(camera: camera, tapo: TapoController(camera: camera))
-        let library = LibraryController(camera: camera, detection: detection) { [weak sound, weak camera] id in
-            sound?.library.name(of: id, imported: camera?.settings.sound.imported ?? []) ?? id
+        let library = LibraryController(camera: camera, detection: detection) { [weak sound] id in
+            sound?.library.name(of: id) ?? id
         }
         detection.onTrigger = { [weak sound] e in sound?.trigger(e) ?? .noSound }
         detection.onSnapshot = { [weak library] e, frame in library?.capture(e, frame: frame) }
