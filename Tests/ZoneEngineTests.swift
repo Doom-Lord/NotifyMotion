@@ -218,7 +218,7 @@ struct ZoneEngineTests {
     }
 
     @Test func rejectionsAreOrderedLikeTheChain() {
-        #expect(Rejection.allCases.sorted() == [.lowScore, .outsideZone, .secondLookFailed])
+        #expect(Rejection.allCases.sorted() == [.lowScore, .outsideZone, .outsideLine, .secondLookFailed])
         #expect(Rejection.outsideZone.label == "outside the zone")
     }
 }

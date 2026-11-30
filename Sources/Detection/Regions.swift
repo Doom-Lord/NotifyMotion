@@ -53,6 +53,20 @@ enum RegionOfInterest {
     /// Crops are at least this many pixels per side (smaller adds no detail).
     static let minPixels = 640
 
+    /// Extra room around the line's bounding box on every side (fraction of the frame): a near-horizontal
+    /// line has no height of its own, and the people crossing it stand beside it (SIMPLIFY.md E).
+    static let lineMargin = 0.10
+
+    /// The shapes the crop must cover: the zone's bounding box, the line's (+ `lineMargin`).
+    static func boxes(zone: Zone?, line: CrossingLine?) -> [CGRect] {
+        var out: [CGRect] = []
+        if let zone { out.append(Geometry.boundingRect(zone.points)) }
+        if let line {
+            out.append(Geometry.boundingRect([line.start, line.end]).insetBy(dx: -lineMargin, dy: -lineMargin))
+        }
+        return out
+    }
+
     /// Normalised region around `boxes` (+ margin, + headroom), nil without boxes.
     static func rect(around boxes: [CGRect], margin: Double = RegionOfInterest.margin) -> CGRect? {
         guard var r = boxes.first else { return nil }

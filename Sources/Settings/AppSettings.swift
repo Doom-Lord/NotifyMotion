@@ -16,9 +16,11 @@ struct AppSettings: Codable, Equatable, Sendable {
     var detection = DetectionSettings()
     /// The detection zone (PRD §4), normalised coordinates; nil = none drawn yet.
     var zone: Zone?
+    /// The crossing line (PRD §4), normalised; nil = none drawn yet (never triggers).
+    var line: CrossingLine?
     /// Confidence and second-look thresholds (Settings → Detection).
     var filters = FilterSettings()
-    /// Arm state, output device, imported sounds (PRD §5, §7). The zone's own sound is on `Zone`.
+    /// Arm state, output device, imported sounds (PRD §5, §7). The zone's and the line's own sounds are on them.
     var sound = SoundSettings()
     /// Snapshot retention (PRD §6).
     var library = LibrarySettings()
@@ -30,7 +32,7 @@ struct AppSettings: Codable, Equatable, Sendable {
     // Keys of older files that are no longer read: `zones` (converted, see `convertedZone`), `masks`,
     // `falsePositives`, `source`, `webcam*`, and most of `filters`.
     enum CodingKeys: String, CodingKey {
-        case schemaVersion, cameraName, rtsp, detection, zone
+        case schemaVersion, cameraName, rtsp, detection, zone, line
         case filters, sound, library, tapo, onboardingCompleted
     }
 
@@ -69,6 +71,7 @@ struct AppSettings: Codable, Equatable, Sendable {
         rtsp = c.value(.rtsp, d.rtsp)
         detection = c.value(.detection, d.detection)
         zone = schemaVersion < 5 ? Self.convertedZone(decoder) : c.optional(.zone)
+        line = c.optional(.line)
         filters = c.value(.filters, d.filters)
         sound = c.value(.sound, d.sound)
         library = c.value(.library, d.library)
@@ -116,6 +119,7 @@ struct AppSettings: Codable, Equatable, Sendable {
         s.detection.fps = min(max(s.detection.fps, DetectionSettings.fpsRange.lowerBound), DetectionSettings.fpsRange.upperBound)
         s.filters = s.filters.sanitized()
         s.zone = s.zone.map { $0.sanitized() }.flatMap { $0.isValid ? $0 : nil }
+        s.line = s.line.map { $0.sanitized() }.flatMap { $0.isValid ? $0 : nil }
         s.sound = s.sound.sanitized()
         s.library = s.library.sanitized()
         s.tapo = s.tapo.sanitized()

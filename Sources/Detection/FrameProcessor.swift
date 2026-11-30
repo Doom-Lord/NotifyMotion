@@ -33,11 +33,11 @@ final class FrameProcessor {
         let now = frame.receivedAt
         let big = Self.usable(fullRes, for: frame)
 
-        // Region of interest: crop around the zone, preferably from the main stream (more pixels).
+        // Region of interest: crop around the zone and the line, preferably from the main stream (more pixels).
         var source = frame
         var crop: CGRect?
         var roi: CGRect?
-        if let z = engine.config.zone, let r = RegionOfInterest.rect(around: [Geometry.boundingRect(z.points)]) {
+        if let r = RegionOfInterest.rect(around: RegionOfInterest.boxes(zone: engine.config.zone, line: engine.config.line)) {
             let candidate = big ?? frame
             if let c = RegionOfInterest.cropPixels(r, frameWidth: candidate.width, frameHeight: candidate.height) {
                 source = candidate
@@ -67,7 +67,7 @@ final class FrameProcessor {
         out.events = engine.resolve(out.secondLooks, at: now, date: date)
         for e in out.events {
             Log.zone.notice("""
-                TRIGGER \(e.zoneName, privacy: .public): score \(String(format: "%.2f", e.score), privacy: .public), \
+                TRIGGER \(e.zoneName, privacy: .public)\(e.crossing.map { " " + $0.label } ?? "", privacy: .public): score \(String(format: "%.2f", e.score), privacy: .public), \
                 second look \(String(format: "%.2f", e.secondLookScore), privacy: .public), \
                 box \(String(format: "%.3f,%.3f %.3fx%.3f", e.rect.minX, e.rect.minY, e.rect.width, e.rect.height), privacy: .public)
                 """)
