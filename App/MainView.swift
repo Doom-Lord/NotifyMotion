@@ -17,6 +17,14 @@ struct MainView: View {
         PreviewArea()
             .frame(minWidth: 400, minHeight: 225)
             .contextMenu { PreviewContextMenu() }
+            #if DEBUG
+            // Debug only: drop a video file to play it instead of the camera (ClipSource).
+            .dropDestination(for: URL.self) { urls, _ in
+                guard let url = urls.first(where: \.isVideoClip) else { return false }
+                model.camera.playClip(url)
+                return true
+            }
+            #endif
             .background(WindowAspectLock(ratio: liveRatio ?? lastRatio))
             .navigationTitle(editor.isEditing ? editor.title(model.detection)
                                               : mainWindowTitle(camera: model.camera, detection: model.detection))
@@ -53,6 +61,9 @@ private struct PreviewContextMenu: View {
         Divider()
         Button("Zone and Line…") { open(.detection) }
         Button("Camera…") { open(.camera) }
+        #if DEBUG
+        if model.camera.clip != nil { Button("Back to Camera") { model.camera.retry() } }
+        #endif
         Button("Settings…") { openSettings() }
         Divider()
         Button("Snapshot Library") { openWindow(id: WindowID.library) }
@@ -182,3 +193,12 @@ private struct ZonesLayer: View {
                      contentSize: camera.state.isLive ? size : .zero, editorModel: editor, detection: detection)
     }
 }
+
+#if DEBUG
+private extension URL {
+    /// A file a dropped-clip test can play (ClipSource).
+    var isVideoClip: Bool {
+        isFileURL && ["mp4", "m4v", "mov"].contains(pathExtension.lowercased())
+    }
+}
+#endif

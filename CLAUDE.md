@@ -91,7 +91,7 @@ tools/convert_model/convert.sh                            # only to regenerate t
 Vendor/FFmpeg/build.sh                                    # only to rebuild the static FFmpeg.xcframework
 swift tools/make_sounds/make_sounds.swift Resources/Sounds   # only to regenerate the 7 built-in tones
 ```
-Debug extras: ⌥⌘⇧E = simulate 100 snapshot events; `NOTIFYMOTION_DEBUG_HANGS=1` logs main-thread stalls > 100 ms.
+Debug extras: drop a .mp4/.m4v/.mov on the main window = play it instead of the camera (loops; right-click → Back to Camera); ⌥⌘⇧E = simulate 100 snapshot events; `NOTIFYMOTION_DEBUG_HANGS=1` logs main-thread stalls > 100 ms.
 Snapshots live in `~/Library/Containers/com.doomlord.NotifyMotion/Data/Library/Application Support/NotifyMotion/Snapshots/`.
 Release builds get hardened runtime; ad-hoc Debug builds don't (needed to inject the test bundle).
 CPU: Debug is -Onone, so keep per-pixel/per-anchor loops in vImage/vDSP. Measure optimised code by building into a scratch derived-data folder with `SWIFT_OPTIMIZATION_LEVEL=-O`; measure app CPU with `ps -o time=` deltas over ≥ 60 s (this Mac runs other camera software: ±2 points of noise).

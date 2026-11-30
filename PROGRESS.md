@@ -8,7 +8,7 @@
 - Working app on `main`, in daily use on the owner's Mac (SecuritySpy, 1 zone + 1 line, 5 detect fps, armed).
 - **Simplification done** (2026-11-30, Batches 0–6; plan: `git show 790ade7:docs/SIMPLIFY.md`, old code: tag `pre-simplify`): personal use, one stream, 1 zone + 1 line, short chain, Mac tone, 2 entitlements. Tapo hub siren removed afterwards (same day). Numbers below.
 - Mode: **polish and refactor**, personal use. v1.0.0 (build 9) was released on GitHub 2026-11-30; no more releases or DMGs (release tooling removed): build Release, copy to /Applications.
-- Tests: 203 in 43 suites (the RTSP integration suite skips without its test server). CI: `.github/workflows/ci.yml` (macos-latest, no Neural Engine → CPU limits in `SteadyStateTests`).
+- Tests: 205 in 44 suites (the RTSP integration suite skips without its test server). CI: `.github/workflows/ci.yml` (macos-latest, no Neural Engine → CPU limits in `SteadyStateTests`).
 
 ## Simplification: baseline vs final (owner's Debug build from Xcode, live camera, armed, 5 fps, debug overlay on)
 | | Batch 0 (87b9be8) | Batch 6 (790ade7 + docs) |
@@ -43,6 +43,7 @@
 - Not comparable 1:1 with the baseline (no debugger, 25 fps clip, nobody in the picture); see the table above.
 
 ## Known issues
+- **Dropped clip not yet tried by eye**: the sandbox read on a drop from Finder is untested in the app (unit tests cover playback); if it fails, the log says `can't play the clip`.
 - **CoreAudio listener leak**: `leaks` grows ~150 small blocks (≈ 10 KB) per 45 min, CoreAudio `ListenerBinding`s from AVAudioEngine start/stop (engines stop after 30 s idle). Harmless in size; could keep/reuse the engine.
 - **Frame pipeline not allocation-free**: vImage scalers allocate 4 transient shear buffers per inference (second looks included); footprint is flat. `SteadyStateTests` guards it with a small margin (process-wide counter, can flake under load).
 - **Sheet animations pause main-queue work ~250 ms** (Library large view, login sheet): a trigger then sounds up to 0.25 s later.
@@ -73,6 +74,7 @@ Engineering:
 - 24 h soak on the current build.
 
 ## Recent changes (last 10, newest first)
+- 2026-11-30 Debug builds: drop a video clip on the main window to play it through the whole chain instead of the camera (`ClipSource`, loops with a 2 s gap; right-click → Back to Camera). No new entitlement.
 - 2026-11-30 Line not firing on the gate clips: the line sat on the gate threshold, where feet are never seen on the far side (gate leaf / bars hide them); replay shows a line ~1 m inside fires on entry and exit. Replay `--verbose` prints feet point + side; placement note in DETECTION_AND_PIGEONS.md.
 - 2026-11-30 Keychain dropped: the SecuritySpy URL is saved whole in settings.json (`auth=<resource token>`, never logged); launch connects without the sheet; one URL field in the login sheet and Settings → Camera; a remembered key is moved out of the Keychain once.
 - 2026-11-30 Tapo hub siren removed (H200 changed DHCP address, no reservation possible on the Jio router): speakers only; `tapo` settings dropped on load, its Keychain item deleted at launch, python-kasa credit and the fake hub tool removed.
@@ -82,4 +84,3 @@ Engineering:
 - 2026-11-30 Simplification Batch 3: built-in tones only, Play once / Loop until Stop (1 s gap); no import, spoken alerts, Export or Export Diagnostics; 2 entitlements; Alarm page (Zone | Line | General) replaces Sounds + Tapo Hub; Detection tabs (Zone | Line | Detector).
 - 2026-11-30 Simplification Batch 2: one crossing line (two points, Both / A→B / B→A, blue with arrow and A/B), minimal tracker, own sound / confidence / 10 s cooldown, shared second look, line snapshots; Library filter by trigger.
 - 2026-11-30 Simplification Batch 1: one zone (feet only), chain = score → second look (beats every other class) → cooldown; Not a person, Calibrate, masks, Advanced, presets, tracker, night profile removed; Detection page; settings schema 5 with backup.
-- 2026-11-30 Simplification Batch 0: `pre-simplify` tag, settings backup, CPU/memory/test baseline; proposed items decided.

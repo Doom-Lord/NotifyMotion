@@ -64,6 +64,7 @@ One line each; history is in git.
 - **Tolerant per-field decoding; old files are converted inside the decoder** (schema < 5 → `convertedZone`), with a `settings.v<N>.json` backup first. The step-by-step migrations of schemas 1–4 were removed (owner, 2026-11-30): only the owner's schema 4 file mattered.
 - **Settings saves go through one serial queue** (older snapshots used to win races).
 - **Debug test URL is session-only**: saves keep writing the real camera.
+- **Debug-only clip playback by drag and drop, no file entitlement** (owner, 2026-11-30): to test the zone and the line on recordings in the real app. A drop is the user's own choice of file, so the sandbox hands the app read access with the drop; an Open panel would need `files.user-selected.read-only` (a 3rd entitlement, declined). AVAssetReader reads the file (AVFoundation *file* decoding, not capture, so no camera prompt). Compiled out of Release. Settings and the saved camera are untouched; triggers do play and save snapshots, like the camera.
 - **Main-thread hang monitor opt-in** (`NOTIFYMOTION_DEBUG_HANGS=1`).
 
 ## Build / signing

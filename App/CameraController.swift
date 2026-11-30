@@ -14,6 +14,9 @@ final class CameraController {
     private(set) var sourceName = "none"
     /// The name the user gave the camera (Settings → Camera), else the address.
     var displayName: String {
+        #if DEBUG
+        if let clip { return "Clip: \(clip.displayName)" }
+        #endif
         let name = AppSettings.sanitized(cameraName: settings.cameraName)
         return name.isEmpty ? sourceName : name
     }
@@ -27,6 +30,10 @@ final class CameraController {
     let previewHub = FrameHub(name: "main")
 
     @ObservationIgnored private var source: RTSPSource?
+    #if DEBUG
+    /// Debug only: a dropped video clip playing instead of the camera (`playClip`).
+    private(set) var clip: ClipSource?
+    #endif
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var statsTask: Task<Void, Never>?
     @ObservationIgnored private let store: SettingsStore
@@ -61,6 +68,20 @@ final class CameraController {
         if savedRTSP == nil { savedRTSP = settings.rtsp }
         updateSettings { $0.rtsp.url = clean; $0.rtsp.key = embedded }
         return true
+    }
+
+    /// A video file dropped on the main window plays instead of the camera, looping, through the same
+    /// chain (preview, detection, alarm, snapshots). Settings are untouched; `retry()` goes back to the camera.
+    func playClip(_ url: URL) {
+        stopSources()
+        let gen = generation
+        let c = ClipSource(url: url, hub: previewHub)
+        clip = c
+        sourceName = c.displayName
+        Log.capture.notice("source: clip \(c.displayName, privacy: .public)")
+        c.start { [weak self] state in
+            Task { @MainActor in self?.mainStateChanged(state, generation: gen) }
+        }
     }
     #endif
 
@@ -177,6 +198,10 @@ final class CameraController {
         generation += 1
         source?.stop()
         source = nil
+        #if DEBUG
+        clip?.stop()
+        clip = nil
+        #endif
         previewHub.reset()
         state = .idle
     }
