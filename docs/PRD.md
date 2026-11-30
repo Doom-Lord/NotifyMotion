@@ -11,8 +11,9 @@ draw.
 ## 2. Camera
 ### 2.1 SecuritySpy re-stream (the only source)
 - Only SecuritySpy RTSP URLs (`cameraNum=` required; otherwise refused with a pointer to SecuritySpy's URL Generator). Default: `rtsp://localhost:8000/stream?cameraNum=0&vcodec=h264&acodec=none`.
-- Login sheet at launch: **URL + API key** (secure field; a pasted URL Generator link's `auth=<key>` moves into it). "Remember the API key in the Keychain" (off by default) → later launches connect without the sheet. The key is appended in memory only, never saved in a URL or settings.json.
-- TCP only. Auto-reconnect 1, 2, 5, 10, then 30 s with a "Reconnecting…" banner. A rejected key stops and re-shows the sheet. Local Network denial → message + button to System Settings.
+- **Saved URL, token included** (2026-11-30): settings.json keeps the whole URL Generator link, `auth=<token>` (a resource token scoped to this stream, or an API key). A launch with a token connects at once; the **login sheet** (one URL field) appears only when there is no token yet or SecuritySpy rejects it (401). The UI shows the URL with `auth=***`; typed back unchanged (or without `auth=`) it keeps the saved token, a pasted one replaces it. Logs, About and error text never show the token.
+- Older settings: a key that "Remember the API key in the Keychain" saved is moved into settings.json once at the first launch (the Keychain item is deleted; one redacted log line); without one, the login sheet asks.
+- TCP only. Auto-reconnect 1, 2, 5, 10, then 30 s with a "Reconnecting…" banner. A rejected token stops and re-shows the sheet. Local Network denial → message + button to System Settings.
 - **One stream**: preview, detection, ROI crop, second look and snapshots all use the one URL (Settings → Camera → Stream URL). No separate detect stream (removed 2026-11-30; an old file's `detectStreamURL` is ignored). Tip: ~10–15 fps on the camera / in SecuritySpy is enough (detection needs 5) and halves decoding.
 - **Camera name** (optional, ≤ 40 chars): shown in the window title, menu bar and "Connecting to …" instead of the address.
 - Old settings with a direct-camera URL fall back to the default URL; the zone and sounds are kept.
@@ -44,7 +45,7 @@ draw.
 - Stop: Stop button, menu-bar bell, ⌘. ; Disarm and Mute also stop. Changing a zone's, the line's or the global output moves a playing alarm.
 - **Arm / Disarm** (⌘⇧A, title badge, menu bar, Settings → Alarm → General). Disarmed: detection, overlay and zone flashes continue, no sound, no snapshot. **Mute** 15 min / 1 h / until re-armed (not saved across launches).
 
-- Alerts are Mac audio outputs only (built-in, USB, Bluetooth, AirPlay…). Settings from the Tapo-hub era load fine: the `tapo` block is dropped and its remembered password is deleted from the Keychain at launch.
+- Alerts are Mac audio outputs only (built-in, USB, Bluetooth, AirPlay…). Settings from the Tapo-hub era load fine: the `tapo` block is dropped and the app no longer touches the Keychain.
 
 ## 6. Snapshot library (no video)
 - Each time the zone or the line **plays a sound**: full frame (the zone, or the line with its arrow, + green box + `person 87% · Zone · time` label, `· Line A→B ·` for a crossing) and a clean crop of the person, from the detected frame itself. Metadata: time, zone, scores, box, sound.
@@ -55,11 +56,11 @@ draw.
 - **Settings window**: sidebar (General, Camera, Detection, Alarm, Snapshots), card pages with "Label:" columns and ⓘ popovers. **Detection** has tabs **Zone | Line | Detector**, **Alarm** has **Zone | Line | General** (a segmented control at the top; a dot on a tab with unsaved edits; the last tab is remembered; Draw Zone… / Draw Line… and returning from the main-window editor show the matching Detection tab). Each page edits one draft for all its tabs: **Save (⌘S) / Revert**, a dot on pages with unsaved changes, Save / Don't Save / Cancel when leaving a page or closing the window. Actions (the shape and the line, Delete Zone / Line, Arm, Stop, Connect, Forget) apply at once.
 - **Detection page**: Zone and Line tabs (§4; the sound is a link to the Alarm page), Detector tab: min confidence (default 50 %), second look (default 60 %), detect rate (2–15 fps, default 5), debug overlay, live counts, model facts.
 - **Alarm page**: Zone and Line tabs (§5), General tab: Arm / Mute / Stop, default output, loop safety stop, one alarm at a time.
-- **First run**: the login sheet asks for the SecuritySpy URL + API key at once (no Getting Started guide since 2026-11-30); the zone and the line are drawn from Settings → Detection.
+- **First run**: the login sheet asks for the SecuritySpy URL (with its `auth=` token) at once (no Getting Started guide since 2026-11-30); the zone and the line are drawn from Settings → Detection.
 - **Menu-bar shield** always present (armed / disarmed / muted / bell while playing): status, camera line, Stop, Arm/Disarm, Mute, Open, Library, Settings, Quit. Closing the window keeps the app running.
 - Mac doesn't idle-sleep while armed (power assertion; display may sleep). **Start at login** (Settings → General, off by default).
 - Help → the README. No Export Diagnostics (it needed a save panel and the file entitlement): `log show` covers it.
-- Everything persists across launches except credentials (unless remembered in the Keychain) and mute.
+- Everything persists across launches (the SecuritySpy token too, inside the URL) except mute.
 
 ## 8. Non-functional
 - Person enters → sound: < 1 s (measured: sound 8–75 ms after the trigger).

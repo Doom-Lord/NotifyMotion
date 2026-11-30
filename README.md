@@ -21,9 +21,10 @@ xcodebuild -project NotifyMotion.xcodeproj -scheme NotifyMotion -configuration R
 Copy `build/Build/Products/Release/NotifyMotion.app` to `/Applications`.
 
 ## Use
-- **Camera**: at launch a sheet asks for the URL from SecuritySpy's **Window → URL Generator** (H.264 RTSP,
-  no audio, Authentication type "API key"). The key stays in memory unless you tick **Remember the API key
-  in the Keychain**. SecuritySpy on another Mac → allow **Local Network** once.
+- **Camera**: on first launch a sheet asks for the URL from SecuritySpy's **Window → URL Generator** (H.264 RTSP,
+  no audio, a resource token or API key; paste the whole Result, `auth=` included). It is saved, so later
+  launches connect at once; the sheet comes back only if SecuritySpy rejects the token. To change it, paste a
+  new link in Settings → Camera. SecuritySpy on another Mac → allow **Local Network** once.
 - **Settings** (⌘,): General, Camera, **Detection** (Zone | Line | Detector: draw and tune the zone and the
   line, confidence, second look, detect rate, debug overlay), **Alarm** (Zone | Line | General: tone, volume,
   output, Play once / Loop until Stop), Snapshots (retention).
@@ -36,10 +37,10 @@ Copy `build/Build/Products/Release/NotifyMotion.app` to `/Applications`.
 - Network: only the SecuritySpy address you enter (RTSP over TCP).
 - App Sandbox with two entitlements (sandbox, network client); the only prompt is Local Network.
   Details: [docs/PERMISSIONS_AND_PRIVACY.md](docs/PERMISSIONS_AND_PRIVACY.md).
-- The API key is in memory or, if you choose, the Keychain; never in a file or a log.
+- The SecuritySpy URL is saved in `settings.json` with its token (use a resource token scoped to the stream);
+  the token is never logged (`auth=***`).
 - Everything else is in `~/Library/Containers/com.doomlord.NotifyMotion/` (`settings.json`, `Snapshots/`).
-  To uninstall: turn off Start at login, quit, delete the app and that folder, and
-  `security delete-generic-password -s com.doomlord.NotifyMotion.camera` if you used Remember.
+  To uninstall: turn off Start at login, quit, delete the app and that folder.
 
 ## Development
 Tests: `xcodebuild -project NotifyMotion.xcodeproj -scheme NotifyMotion -derivedDataPath build test`.

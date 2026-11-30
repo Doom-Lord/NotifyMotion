@@ -19,9 +19,9 @@
 - `RTSPSource` (`start(onState:)`, `stop()`) publishes decoded frames into the `FrameHub` it was created with; state (connecting / live / reconnecting / failed(reason)) via callback.
 - `Frame { pixelBuffer (NV12 420v, IOSurface), receivedAt }` — all timing uses `receivedAt`.
 - `FrameHub`: latest-frame slot + fps meter; `observe {}` (synchronous, preview) and `frames()` (1-frame-buffer `AsyncStream`, detection). One hub: the snapshot is the detected frame itself.
-- **RTSPSource**: generic RTSP client. FFmpeg `libavformat` (TCP interleaved, video track only) → Annex-B access units → AVCC → `VideoDecoder` (VideoToolbox, format description from SDP or in-band SPS/PPS/VPS, rebuilt on change). Own thread; interrupt callback enforces 5 s open / 5 s silence; back-off 1/2/5/10/30 s; auth failure on a never-working key → login sheet at once; Local Network denial via `NWPath.unsatisfiedReason`. FFmpeg log lines go through a redacting callback.
+- **RTSPSource**: generic RTSP client. FFmpeg `libavformat` (TCP interleaved, video track only) → Annex-B access units → AVCC → `VideoDecoder` (VideoToolbox, format description from SDP or in-band SPS/PPS/VPS, rebuilt on change). Own thread; interrupt callback enforces 5 s open / 5 s silence; back-off 1/2/5/10/30 s; auth failure on a never-working token → login sheet at once; Local Network denial via `NWPath.unsatisfiedReason`. FFmpeg log lines go through a redacting callback.
 - **RTSPURL**: SecuritySpy rules (`sanitizeSecuritySpy`: `cameraNum=` required, `auth=` key extracted, `user:pass@` dropped), credential injection in memory, redaction (`redacted(url, credentials)`, compiled regex), back-off table.
-- **CameraController** (App, main actor): owns the source and its hub (`previewHub`), login sheet flow, Debug test URL (session only).
+- **CameraController** (App, main actor): owns the source and its hub (`previewHub`); at launch connects with the saved token, else (or after a 401) the login sheet; the one-time Keychain migration; Debug test URL (session only, `savedRTSP` keeps the real URL and token for saves).
 
 ## Detection (`Sources/Detection`)
 - **ModelRunner**: actor on its own serial dispatch queue; loads the bundled `yolov9-s.mlpackage` (`.all` compute units); `detect(_:crop:)` returns full-frame normalised boxes; postprocessor built from the label count; output written into a reused FP16 IOSurface `MLMultiArray`.
@@ -52,7 +52,7 @@
 - **LibraryController** (App): newest-first `[SnapshotInfo]`, delete, Show in Finder (and drag out from the view), thumbnails (`CGImageSourceCreateThumbnailAtIndex` 480 px, `NSCache`), retention job.
 
 ## Settings (`Sources/Settings`)
-- `AppSettings: Codable`, `settings.json`, atomic writes through one serial save queue. No credential fields (only `rtsp.rememberLogin`).
+- `AppSettings: Codable`, `settings.json`, atomic writes through one serial save queue. `rtsp.url` is saved whole with `auth=<token>`; decoding splits it into `RTSPSettings.url` (clean) + `key` (`RTSPCredentials`, `.urlKey`, never Codable itself) and `encode` joins them, so everything else sees the clean URL. An old file's `rememberLogin` is read into `legacyRememberLogin` (never written) for `CameraController.migrateRememberedKey` (`LegacyCameraKey`: read once, delete after the save).
 - **Tolerant per-field decoding** (`TolerantDecoding.swift`: `c.value` / `c.optional`), unknown keys dropped; `sanitized()` clamps and drops an invalid zone. Unreadable file → kept as `settings.unreadable.json`; newer schema → `settings.v<N>.json` before defaults; older schema → `settings.v<N>.json`, then converted while decoding.
 
 | Schema | Change |

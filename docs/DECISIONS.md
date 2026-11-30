@@ -4,18 +4,21 @@ Why things are the way they are. Check here before "simplifying" something that 
 One line each; history is in git.
 
 ## Product / scope
-- **SecuritySpy re-stream only** (owner, 2026-11-30): the camera keeps one connection (SecuritySpy's). A URL without `cameraNum=` is refused; old direct-camera settings fall back to the default `localhost:8000` URL and an old camera login in the Keychain is deleted.
+- **SecuritySpy re-stream only** (owner, 2026-11-30): the camera keeps one connection (SecuritySpy's). A URL without `cameraNum=` is refused; old direct-camera settings fall back to the default `localhost:8000` URL and an old camera login in the Keychain is deleted (by the one-time migration below).
 - **No webcam** (owner, 2026-11-30): removes the Camera and USB entitlements entirely.
 - **Personal use, simplified** (owner, 2026-11-30; the plan ran in 6 batches, `git show 790ade7:docs/SIMPLIFY.md`; tag `pre-simplify` = before): one zone + one line, the short chain below, Mac sound only, 2 entitlements. No releases/DMG and no Getting Started guide (a first launch shows the login sheet); build Release and copy it to /Applications. The repo stays public, so LICENSE, notices, SPDX headers and the About credits stay.
-- **Tapo hub siren removed** (owner, 2026-11-30): the H200 has no static-IP setting, the router (Jio) allows no DHCP reservation, so the hub's address changed and the siren silently stopped. Alerts are Mac speakers only. Old settings need no conversion (tolerant decoding ignores `tapo` / `ringsHub`); the Keychain item is deleted at launch. The code is in git history before this change.
+- **Tapo hub siren removed** (owner, 2026-11-30): the H200 has no static-IP setting, the router (Jio) allows no DHCP reservation, so the hub's address changed and the siren silently stopped. Alerts are Mac speakers only. Old settings need no conversion (tolerant decoding ignores `tapo` / `ringsHub`); its Keychain item was deleted at launch until the Keychain was dropped (same day). The code is in git history before this change.
 - **One stream, no detect stream** (removed 2026-11-30, simplification Batch 4): the ROI crop and second look need the full frame anyway, and a smaller second stream made SecuritySpy re-encode. Decode cost is set by the camera's frame rate instead (10–15 fps is enough).
 - **Disarmed = detection keeps running, no sound** (zones can be tuned silently). Arm state is saved; mute/snooze is memory only. Test Sound plays even when disarmed/muted.
 - **Snapshots only for events whose sound actually plays** (disarmed/muted/already playing → none).
-- **Settings apply on Save** (owner chose Save over instant apply): one `SettingsDraft` per page; the zone's shape and Delete Zone, Arm/Mute/Stop, Connect (login sheet) and Forget Saved Key are immediate actions, not draft fields. Detection and Alarm use **tabs within one page** (one draft, one Save) rather than more sidebar pages (owner, 2026-11-30); the trigger sounds live on the Alarm page only.
+- **Settings apply on Save** (owner chose Save over instant apply): one `SettingsDraft` per page; the zone's shape and Delete Zone, Arm/Mute/Stop, Connect… (login sheet) is an immediate action, not draft fields. Detection and Alarm use **tabs within one page** (one draft, one Save) rather than more sidebar pages (owner, 2026-11-30); the trigger sounds live on the Alarm page only.
 
 ## Credentials
-- **Camera API key in the Keychain, opt-in, off by default**: an alarm stuck at the login sheet after a power cut is a real gap; off by default because the key opens the live video.
-- No `.textContentType(.username/.password)` on the SecuritySpy login sheet (no AutoFill save offer for the API key).
+- **SecuritySpy URL saved whole, token included; no Keychain** (owner, 2026-11-30; replaces opt-in Keychain storage of the API key): SecuritySpy runs on this Mac (localhost), and a resource token is scoped to this one stream URL, so on disk it is worth little more than the URL itself. The Keychain cost more than it protected: every ad-hoc Release rebuild changed the signature and re-prompted for the item, and a launch stuck at the login sheet after a power cut is an alarm that doesn't ring. Personal use, one Mac account. The token stays out of logs, About, error text and the UI (`auth=***`).
+- In memory the token is kept apart from the URL (`RTSPSettings.key`) and joined only in `RTSPSettings.encode` and at connect time, so the many places that show or log `rtsp.url` can't leak it.
+- **One-time migration, gated on the old file's `rememberLogin: true`**: the Keychain is read at most once (the flag is never written back) and the item is deleted only after settings.json is saved. Files that never remembered a key never touch the Keychain.
+- The app as unit-test host neither connects with the saved URL nor shows the login sheet: it reads the owner's real settings.json, and the sheet's focus-ring animation allocated during `SteadyStateTests`' process-wide count.
+- No `.textContentType(.username/.password)` on the SecuritySpy login sheet (no AutoFill save offer for the token).
 
 ## Capture
 - **FFmpeg statically linked**: ad-hoc builds have no Team ID, so hardened-runtime library validation rejects embedded dylibs; static keeps validation on. LGPL relinking covered by public source + `build.sh`.

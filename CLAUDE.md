@@ -4,7 +4,7 @@
 Native macOS app for **personal use**, in daily use on the owner's Mac. We are **polishing and refactoring** — no new phases.
 The repo stays public (GPL), but nothing is distributed: the owner builds Release and copies it to /Applications.
 
-One camera, watched **only through SecuritySpy's RTSP re-stream** (one URL with `cameraNum=` + API key)
+One camera, watched **only through SecuritySpy's RTSP re-stream** (one URL with `cameraNum=` + `auth=<resource token>`, saved in settings.json)
 → on-device **YOLOv9-s** person detection (Core ML, Neural Engine) → **one polygon zone** (feet inside) and
 **one crossing line** (Both / A→B / B→A) → a short chain: score ≥ 0.50 → **second look** ≥ 0.60 on a full-res
 crop → cooldown → per-trigger **built-in tone** on a chosen output (Play once / Loop until Stop)
@@ -21,7 +21,8 @@ the separate Settings picture; the second zone, ignore masks, size/shape filters
 "Not a person", night profile, Sensitivity presets, the Advanced page; sound import, spoken alerts, "repeat N",
 snapshot Export, Export Diagnostics and the file entitlement; the Getting Started guide; release/DMG tooling;
 the Tapo H200 hub siren (2026-11-30: its DHCP address changed and the owner uses speakers only; old
-settings drop the `tapo` block, the Keychain item is deleted at launch).
+settings drop the `tapo` block); the Keychain (opt-in key storage, 2026-11-30: the URL with its token is in
+settings.json now; a remembered key is moved there once).
 
 ## Tech stack (do not change without asking)
 - Swift 6 (strict concurrency), SwiftUI app lifecycle, AppKit where SwiftUI can't (preview, overlays, window chrome).
@@ -36,7 +37,7 @@ settings drop the `tapo` block, the Keychain item is deleted at launch).
 
 ## Hard rules
 1. **Least permissions.** Exactly 2 entitlements (sandbox, network client). Never add an entitlement, Info.plist usage string or framework that triggers a permission prompt without asking first; record why in docs/DECISIONS.md. See docs/PERMISSIONS_AND_PRIVACY.md.
-2. **Credentials: memory by default, Keychain only when the user opts in, never in settings.json or logs.** SecuritySpy API key: memory unless the login sheet's "Remember" is ticked (off by default). Never print a URL containing credentials; log `auth=***` / `user:***@`. Tests never touch the real Keychain items (inject `MemoryPasswordStore`; the app as test host skips the remembered key, `Bundle.isUnitTestHost`).
+2. **Credentials: the SecuritySpy token is saved in settings.json, never in logs; no Keychain.** The URL is stored whole (`rtsp.url` with `auth=<token>`, owner decision 2026-11-30, docs/DECISIONS.md); in memory the token is `RTSPSettings.key`. Never log or show it: `auth=***` / `user:***@` in log lines, About, error text and the UI (`RTSPURL.redacted`). A `user:pass@` part is never stored. Tests use temp settings files and a fake `LegacyCameraKey`; the app as test host neither connects with the saved URL nor reads the Keychain (`Bundle.isUnitTestHost`).
 3. **Everything bundled, LAN only.** Works with the internet unplugged.
 4. **Licence compliance.** docs/LICENSING.md; every third-party file gets an entry in `THIRD_PARTY_NOTICES.md`.
 5. **No recording.** Only still JPEG snapshots of events that played a sound.
@@ -104,7 +105,7 @@ Sources/Zones/       Zone, CrossingLine, Geometry, PolygonEditor, LineEditor, Zo
 Sources/Audio/       AudioDeviceList, SoundPlayer, SoundLibrary, AlarmPolicy
 Sources/Library/     SnapshotStore, SnapshotModel, SnapshotRenderer, Retention
 Sources/Settings/    AppSettings (+ migration), FilterSettings, SoundSettings, LibrarySettings, SettingsDraft, SettingsPages, TolerantDecoding
-Sources/Support/     Log, PasswordStore (Keychain), PowerAssertion, ThirdPartyComponents
+Sources/Support/     Log, LegacyCameraKey (one-time Keychain migration), PowerAssertion, ThirdPartyComponents
 Resources/           Models/ (yolov9-s.mlpackage, coco80.txt), Sounds/ (7 tones)
 Vendor/FFmpeg/       static LGPL xcframework + build script
 Tests/               Swift Testing suites + Fixtures/ (CC0 images, model outputs, a schema 4 settings file)
