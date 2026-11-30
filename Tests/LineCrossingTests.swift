@@ -80,15 +80,6 @@ struct LineGeometryTests {
         let ba = LineMarks(CGPoint(x: 0, y: 100), CGPoint(x: 200, y: 100), direction: .bToA, length: 40)
         #expect(ba.arrows[0].head.y < 100)
     }
-
-    @Test func roiCoversTheLineWithMargin() {
-        let boxes = RegionOfInterest.boxes(zone: nil, line: midLine())
-        #expect(boxes.count == 1)
-        let b = boxes[0]
-        #expect(abs(b.minX - 0.1) < 1e-9 && abs(b.maxX - 0.9) < 1e-9)
-        #expect(abs(b.minY - 0.4) < 1e-9 && abs(b.maxY - 0.6) < 1e-9)
-        #expect(RegionOfInterest.boxes(zone: leftZone, line: midLine()).count == 2)
-    }
 }
 
 @Suite("Line tracker")

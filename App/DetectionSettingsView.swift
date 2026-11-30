@@ -171,7 +171,7 @@ private struct DetectorRows: View {
             }
         }
         SettingsRow("Debug overlay") {
-            Toggle("Show birds, rejected boxes, the detect region and speed", isOn: $page.showDebugOverlay)
+            Toggle("Show birds, rejected boxes and speed", isOn: $page.showDebugOverlay)
         }
         SettingsRow("Seeing now") { Text(seeing).foregroundStyle(.secondary) }
         SettingsSectionHeader("Detection model")

@@ -43,23 +43,23 @@ feet only on the courtyard side. Drawn across the open paving ~1 m inside the ga
 second look 0.91 / 0.95) and stays quiet on `samples/pigeons` and `samples/empty`. Check a new position with
 `tools/replay/run.sh --settings … --verbose`: each box shows its feet point and side (`@x,y A|B`).
 
-Constants: ROI margin 0.15, headroom 0.35, min 640 px; second-look padding 0.3, min 160 px, retry 3 s;
-re-arm default 5 s (per zone); line: track match IoU 0.3 / 10 % width, loss 1.5 s, ROI +10 % of the frame. Settings: min
+Constants: second-look padding 0.3, min 160 px, retry 3 s;
+re-arm default 5 s (per zone); line: track match IoU 0.3 / 10 % width, loss 1.5 s. Settings: min
 confidence and second look (Settings → Detection), the zone's and the line's own min confidence and
 cooldown, the line's direction.
 
-## ROI crop
-Detection crops the frame to the zone's bounds and the line's bounds (+10 % of the
-frame on each side of the line, which has no height of its own) (+15 % margin, +35 % frame-height
-headroom above, min 640 px) before letterboxing to 640, so far people get more pixels. No crop when the
-zone covers ≥ 90 % of the frame.
+## Whole frame
+Detection always looks at the whole frame (owner, 2026-11-30), letterboxed to 640, so every person in the
+picture gets a box (grey `outside the zone` when they don't count). The old crop around the zone and the
+line (+15 % margin, +35 % headroom) found the same people on the owner's clips but, with only a zone
+drawn, missed everyone at the gate and on the street.
 
 ## Night / IR
 No separate night profile: an IR picture goes through the same chain. The main night risk is insects
 near the IR LEDs, which the second look stops. No real IR sample yet.
 
 ## Tuning
-`tools/replay` runs the real chain (ROI, score and zone, second look, cooldown) over images or clips and
+`tools/replay` runs the real chain (score and zone, second look, cooldown) over images or clips and
 prints reject counts per reason — e.g. `tools/replay/run.sh --settings samples/replay-settings.json samples/pigeons samples/people`
 (see `tools/replay/README.md`). Live: turn on the debug overlay and watch the rejection reasons.
 

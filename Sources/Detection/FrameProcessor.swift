@@ -28,19 +28,10 @@ final class FrameProcessor {
                  isolation: isolated (any Actor)? = #isolation) async throws -> Output {
         let now = frame.receivedAt
 
-        // Region of interest: crop around the zone and the line.
-        var crop: CGRect?
-        var roi: CGRect?
-        if let r = RegionOfInterest.rect(around: RegionOfInterest.boxes(zone: engine.config.zone, line: engine.config.line)),
-           let c = RegionOfInterest.cropPixels(r, frameWidth: frame.width, frameHeight: frame.height) {
-            crop = c
-            roi = CGRect(x: c.minX / Double(frame.width), y: c.minY / Double(frame.height),
-                         width: c.width / Double(frame.width), height: c.height / Double(frame.height))
-        }
-
-        let result = try await runner.detect(frame, crop: crop)
+        // Always the whole frame (owner, 2026-11-30): a crop around the zone hid people at the gate and
+        // on the street, and the zone's own results were the same on the owner's clips (DECISIONS.md).
+        let result = try await runner.detect(frame, crop: nil)
         var out = engine.update(result, at: now)
-        out.roi = roi
 
         let minScore = Float(engine.config.filters.secondLookScore)
         for req in engine.secondLookRequests {

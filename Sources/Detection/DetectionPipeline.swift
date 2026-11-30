@@ -70,8 +70,6 @@ actor DetectionPipeline {
         // engine
         var secondLooks: UInt64 = 0
         var events: UInt64 = 0
-        /// Frames run on a crop around the zone.
-        var roiActive = false
 
         var totalMS: Double { preprocessMS + inferenceMS + postprocessMS }
     }
@@ -134,7 +132,6 @@ actor DetectionPipeline {
             if !out.engine.events.isEmpty { out.snapshotFrame = frame }
             stats.secondLooks &+= UInt64(out.engine.secondLooks.count)
             stats.events &+= UInt64(out.engine.events.count)
-            stats.roiActive = out.engine.roi != nil
             summary.add(out.engine)
             record(out.result)
             onResult(out, stats)
@@ -215,8 +212,7 @@ actor DetectionPipeline {
             let reasons = rejected.sorted { $0.key < $1.key }.map { "\($0.key.rawValue) \($0.value)" }.joined(separator: ", ")
             Log.zone.notice("""
                 zone last 60 s: \(counted, privacy: .public) person boxes counted, rejected: \(reasons.isEmpty ? "none" : reasons, privacy: .public); \
-                second looks \(secondLooks, privacy: .public), triggers \(events, privacy: .public)\
-                \(s.roiActive ? ", ROI crop" : "", privacy: .public)
+                second looks \(secondLooks, privacy: .public), triggers \(events, privacy: .public)
                 """)
         }
     }

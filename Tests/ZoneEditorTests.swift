@@ -130,7 +130,6 @@ struct FrameProcessorTests {
         #expect(events.first?.zoneID == zone.id)
         #expect(outs.firstIndex { !$0.engine.events.isEmpty } == 0) // the first frame, once the second look passes
         #expect(outs.flatMap(\.engine.secondLooks).contains { $0.passed })
-        #expect(outs[0].engine.roi != nil)  // cropped around the zone
         #expect(outs[1].engine.persons.contains { $0.rejection == nil && $0.note == "cooldown" })
         #expect(outs[0].engine.persons.contains { $0.rejection == .outsideZone })
         // the preview's countdown: the cooldown end travels with every frame until it is over

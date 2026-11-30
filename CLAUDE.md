@@ -59,7 +59,7 @@ settings.json now; a remembered key is moved there once).
 | PROGRESS.md | always (short: status, known issues, backlog, recent changes) |
 | docs/PRD.md | changing or checking user-visible behaviour |
 | docs/ARCHITECTURE.md | touching module structure, threading, settings/migration, data flow |
-| docs/DETECTION_AND_PIGEONS.md | the detection chain, second look, ROI, line tracker, replay results |
+| docs/DETECTION_AND_PIGEONS.md | the detection chain, second look, line tracker, replay results |
 | docs/DECISIONS.md | before undoing something that looks odd (it may be deliberate) |
 | docs/PERMISSIONS_AND_PRIVACY.md | entitlements, credentials, network, data on disk |
 | docs/LICENSING.md | adding/changing a third-party component or the model |
@@ -100,7 +100,7 @@ CPU: Debug is -Onone, so keep per-pixel/per-anchor loops in vImage/vDSP. Measure
 ```
 App/                 SwiftUI app: windows, Settings pages + chrome, controllers (Camera, Detection, Sound, Library), overlays
 Sources/Capture/     RTSPSource, VideoDecoder, AnnexB, FrameHub, RTSPURL (SecuritySpy URL rules, redaction)
-Sources/Detection/   ModelRunner, Letterbox, YOLOPostprocess, Rejection, Regions (ROI, second look), DetectionEngine, FrameProcessor, DetectionPipeline, Detection
+Sources/Detection/   ModelRunner, Letterbox, YOLOPostprocess, Rejection, Regions (second look), DetectionEngine, FrameProcessor, DetectionPipeline, Detection
 Sources/Zones/       Zone, CrossingLine, Geometry, PolygonEditor, LineEditor, ZoneState, LineState
 Sources/Audio/       AudioDeviceList, SoundPlayer, SoundLibrary, AlarmPolicy
 Sources/Library/     SnapshotStore, SnapshotModel, SnapshotRenderer, Retention

@@ -6,7 +6,7 @@
                                                  └──────────────────────┐
                                                                         ▼
           DetectionPipeline (actor, throttled, never queues) → FrameProcessor:
-            ROI crop → ModelRunner (Core ML) → YOLOPostprocess
+            whole frame → ModelRunner (Core ML) → YOLOPostprocess
             → DetectionEngine: score + in the zone by its rule (ZoneState) / feet crossing the line (LineState)
               → second look → cooldown → [TriggerEvent]
                                                                      ▼
@@ -28,9 +28,9 @@
 - **ModelRunner**: actor on its own serial dispatch queue; loads the bundled `yolov9-s.mlpackage` (`.all` compute units); `detect(_:crop:)` returns full-frame normalised boxes; postprocessor built from the label count; output written into a reused FP16 IOSurface `MLMultiArray`.
 - **Letterboxer** (vImage): crop + scale NV12 planes, YCbCr→BGRA (601/709 from attachments) into a padded 640×640 pool buffer.
 - **YOLOPostprocess**: `[1, 84, N]`, vImage/vDSP for FP16→Float, max, argmax; best class must be person (0) or bird (14), ≥ 0.25 → class-wise NMS 0.45 → map back from letterbox/crop. Matches the Python fixtures.
-- **Regions**: ROI crop (the zone's bounds and the line's bounds + 10 % of the frame on each side, + 15 % margin + 35 % frame-height headroom, min 640 px, none when it covers ≥ 90 %), second-look crop (box + 30 %, min 160 px) and verdict (person ≥ threshold and above every other class overlapping it). Constants, not settings.
+- **Regions**: second-look crop (box + 30 %, min 160 px) and verdict (person ≥ threshold and above every other class overlapping it). Constants, not settings.
 - **DetectionEngine** (pure Swift, unit-tested, details in DETECTION_AND_PIGEONS.md): `update` judges each person box (`Rejection`: low score / outside the zone / not crossing the line / second look failed), picks the zone's best person and the line's best crosser, `secondLookRequests` says what to re-check (one look when both are the same box), `resolve` takes the verdicts and returns the events (a line event carries its `crossing`). `ZoneState` holds the zone's cooldown, the re-arm when empty (the zone's `rearmAfterSeconds`) and the 3 s second-look retry; `LineState` the line's tracker, crossings, per-track used directions and cooldown. Time comes from frames, so `tools/replay` is deterministic.
-- **FrameProcessor** (shared with `tools/replay`): ROI → detect → engine → second-look detects → events; logs second looks, triggers and once-a-minute reject counts.
+- **FrameProcessor** (shared with `tools/replay`): whole-frame detect → engine → second-look detects → events; logs second looks, triggers and once-a-minute reject counts.
 - **DetectionPipeline** (actor): reads `previewHub.frames()`, `DetectThrottle` (2–15 fps, default 5, steady cadence, drops frames > 1 s old), attaches the detected frame to events (snapshot source), EMA stats.
 - **DetectionController** (App, main actor): pushes `EngineConfig` when settings change, feeds the overlay (`BoxesNSView`, Core Animation) directly, sends events to the main actor unthrottled (flash, last trigger, sound, snapshot); `cooldownUntil` per zone / line from each frame's `EngineOutput.zoneCooldownUntil` / `lineCooldownUntil` (assigned only when it changes) for the title-bar cooldown badges (redrawn once a second, only while one runs); `updateZone` / `updateLine` for shape edits.
 

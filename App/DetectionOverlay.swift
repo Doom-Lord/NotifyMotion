@@ -5,7 +5,7 @@ import SwiftUI
 
 /// Boxes over the live preview (PRD §3): `Human 87%` in green when it counts (in the zone by its rule, or
 /// crossing the line this frame), grey when it is detected but ignored. The debug overlay adds the
-/// reason next to each grey box, birds, low-score persons, the detect region (ROI crop) and a HUD.
+/// reason next to each grey box, birds, low-score persons and a HUD.
 ///
 /// The boxes are Core Animation layers in a plain NSView that the `DetectionController` feeds
 /// directly. Drawing them through SwiftUI made every result (5–10 Hz) run a SwiftUI graph update and
@@ -156,9 +156,6 @@ final class BoxesNSView: NSView {
                 boxes[used].configure(rect: r, video: videoBox, text: text, style: style)
                 used += 1
             }
-            if debug, let roi = frame.output.roi {
-                place(roi, "detect region", DetectionOverlay.Style(color: .white.withAlphaComponent(0.6), dashed: true))
-            }
             if let style = DetectionOverlay.birdStyle(debug: debug) {
                 for d in frame.output.birds.reversed() { place(d.rect, DetectionOverlay.label(for: d, style: style), style) }
             }
@@ -228,7 +225,7 @@ private struct DebugHUD: View {
     var body: some View {
         let s = detection.stats
         VStack(alignment: .leading, spacing: 1) {
-            Text("\(f1(s.fps))/\(Int(s.targetFPS)) fps\(s.roiActive ? " · ROI" : "") · \(Int(s.latencyMS.rounded())) ms (\(f1(s.preprocessMS))+\(f1(s.inferenceMS))+\(f1(s.postprocessMS)))")
+            Text("\(f1(s.fps))/\(Int(s.targetFPS)) fps · \(Int(s.latencyMS.rounded())) ms (\(f1(s.preprocessMS))+\(f1(s.inferenceMS))+\(f1(s.postprocessMS)))")
             Text("people \(detection.personCount) · counting \(detection.countingCount) · birds \(detection.birdCount) · 2nd looks \(s.secondLooks) · triggers \(s.events) · skipped \(s.skipped)\(s.errors > 0 ? " · errors \(s.errors)" : "")")
             if let e = s.lastError { Text(e).foregroundStyle(.red) }
         }

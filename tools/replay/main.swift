@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// tools/replay — runs the app's real detection chain (FrameProcessor: ROI crop → YOLOv9 →
+// tools/replay — runs the app's real detection chain (FrameProcessor: whole frame → YOLOv9 →
 // score → feet in the zone / crossing the line → second look → cooldown) over still images and video clips and prints
 // reject counts per reason and triggers. Used to tune the pigeon defence on the owner's private
 // snapshots in samples/ (never committed). See tools/replay/README.md.
@@ -226,7 +226,6 @@ let ciContext = CIContext()
         ctx.setStrokeColor(CGColor(red: 0.04, green: 0.52, blue: 1, alpha: 1)); ctx.setLineWidth(3)
         ctx.strokeLineSegments(between: [l.start, l.end].map { CGPoint(x: $0.x * CGFloat(w), y: (1 - $0.y) * CGFloat(h)) })
     }
-    if let roi = o.engine.roi { box(roi, CGColor(gray: 1, alpha: 0.7), 1) }
     for b in o.engine.birds { box(b.rect, CGColor(red: 0, green: 0.8, blue: 1, alpha: 1)) }
     for p in o.engine.persons {
         box(p.detection.rect, p.rejection == nil ? CGColor(red: 0, green: 1, blue: 0, alpha: 1) : CGColor(gray: 0.6, alpha: 1))

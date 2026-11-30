@@ -52,8 +52,6 @@ struct EngineOutput: Sendable {
     var persons: [PersonAnnotation] = []
     var birds: [Detection] = []
     var events: [TriggerEvent] = []
-    /// Normalised region the model looked at (nil = whole frame).
-    var roi: CGRect?
     var secondLooks: [SecondLook.Verdict] = []
     /// When the zone's / the line's cooldown ends (nil = armed), after this frame's triggers. The zone's can
     /// end earlier: once it has been empty for `Zone.rearmAfterSeconds`.

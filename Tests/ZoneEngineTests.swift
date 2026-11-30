@@ -291,25 +291,10 @@ struct ZoneEngineTests {
     }
 }
 
-// MARK: - ROI, second look
+// MARK: - Second look
 
 @Suite("Regions")
 struct RegionTests {
-    @Test func roiCoversTheZoneWithMarginAndHeadroom() throws {
-        let z = rectZone("Gate", 0.6, 0.6, 0.2, 0.2)
-        let roi = try #require(RegionOfInterest.rect(around: [Geometry.boundingRect(z.points)]))
-        #expect(abs(roi.minX - 0.57) < 1e-9 && abs(roi.maxX - 0.83) < 1e-9)
-        #expect(abs(roi.minY - (0.57 - RegionOfInterest.headroom)) < 1e-9 && abs(roi.maxY - 0.83) < 1e-9)
-        #expect(RegionOfInterest.rect(around: []) == nil)
-        let crop = try #require(RegionOfInterest.cropPixels(roi, frameWidth: 1920, frameHeight: 1080))
-        #expect(crop.width == 640) // 0.26 × 1920 = 499 px → min 640
-        #expect(crop.maxY <= 1080 && crop.minX >= 0)
-        // whole-frame zone: no crop
-        #expect(RegionOfInterest.cropPixels(CGRect(x: 0, y: 0, width: 1, height: 1), frameWidth: 1920, frameHeight: 1080) == nil)
-        // a 640×360 frame can't be cropped below 640 px wide
-        #expect(RegionOfInterest.cropPixels(roi, frameWidth: 640, frameHeight: 360) == nil)
-    }
-
     @Test func secondLookCrop() {
         let box = CGRect(x: 0.5, y: 0.5, width: 0.05, height: 0.1)
         let crop = SecondLook.cropRect(for: box, frameWidth: 1920, frameHeight: 1080)
