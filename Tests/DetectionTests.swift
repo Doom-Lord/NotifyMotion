@@ -465,19 +465,19 @@ struct OverlayGeometryTests {
         let retry = PersonAnnotation(detection: Detection(classID: 0, score: 0.8, rect: .zero), rejection: .secondLookFailed, note: "re-check 0.40")
         let p = try! #require(DetectionOverlay.style(for: counts, debug: false))
         #expect(p.color == .systemGreen)
-        #expect(DetectionOverlay.label(for: counts.detection, style: p) == "person 87%")
+        #expect(DetectionOverlay.label(for: counts.detection, style: p) == "Human 87%")
         #expect(DetectionOverlay.style(for: weak, debug: false) == nil)
         #expect(DetectionOverlay.style(for: outside, debug: false)?.color == .systemGray)
         #expect(DetectionOverlay.birdStyle(debug: false) == nil)
         let w = try! #require(DetectionOverlay.style(for: weak, debug: true))
-        #expect(DetectionOverlay.label(for: weak.detection, style: w) == "person 31% · low score")
+        #expect(DetectionOverlay.label(for: weak.detection, style: w) == "Human 31% · low score")
         let y = try! #require(DetectionOverlay.style(for: retry, debug: true))
-        #expect(DetectionOverlay.label(for: retry.detection, style: y) == "person 80% · second look failed (re-check 0.40)")
+        #expect(DetectionOverlay.label(for: retry.detection, style: y) == "Human 80% · second look failed (re-check 0.40)")
         // cooldowns are title-bar badges, not box notes
-        #expect(DetectionOverlay.label(for: counts.detection, style: DetectionOverlay.style(for: counts, debug: true)!) == "person 87%")
+        #expect(DetectionOverlay.label(for: counts.detection, style: DetectionOverlay.style(for: counts, debug: true)!) == "Human 87%")
         let crossed = PersonAnnotation(detection: Detection(classID: 0, score: 0.874, rect: .zero), rejection: nil,
                                        note: "cooldown · crossed A→B · line cooldown")
-        #expect(DetectionOverlay.label(for: crossed.detection, style: DetectionOverlay.style(for: crossed, debug: true)!) == "person 87% · crossed A→B")
+        #expect(DetectionOverlay.label(for: crossed.detection, style: DetectionOverlay.style(for: crossed, debug: true)!) == "Human 87% · crossed A→B")
         #expect(DetectionOverlay.birdStyle(debug: true) != nil)
     }
 }

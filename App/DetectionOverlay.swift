@@ -58,7 +58,8 @@ struct DetectionOverlay: View {
     }
 
     static func label(for d: Detection, style: Style) -> String {
-        var text = "\(d.label) \(Int((d.score * 100).rounded()))%"
+        // "Human" on the preview (owner, 2026-11-30); other classes keep the model's name
+        var text = "\(d.isPerson ? "Human" : d.label) \(Int((d.score * 100).rounded()))%"
         if let note = style.note { text += " · \(note)" }
         return text
     }
