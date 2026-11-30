@@ -73,7 +73,7 @@ Engineering:
 - 24 h soak on the current build.
 
 ## Recent changes (last 10, newest first)
-- 2026-11-30 Preview: zone and line names removed; after a trigger each shows a "Cooldown N s" countdown until it is armed again.
+- 2026-11-30 Preview: zone and line names removed (they hid the camera clock); after a trigger the title bar shows "Zone N s" / "Line N s" cooldown badges until each can fire again.
 - 2026-11-30 Debug builds: drop a video clip on the main window to play it through the whole chain instead of the camera (`ClipSource`, loops with a 2 s gap; right-click → Back to Camera). No new entitlement.
 - 2026-11-30 Line not firing on the gate clips: the line sat on the gate threshold, where feet are never seen on the far side (gate leaf / bars hide them); replay shows a line ~1 m inside fires on entry and exit. Replay `--verbose` prints feet point + side; placement note in DETECTION_AND_PIGEONS.md.
 - 2026-11-30 Keychain dropped: the SecuritySpy URL is saved whole in settings.json (`auth=<resource token>`, never logged); launch connects without the sheet; one URL field in the login sheet and Settings → Camera; a remembered key is moved out of the Keychain once.

@@ -157,14 +157,12 @@ struct FrameProcessorTests {
 }
 
 @Suite("Cooldown countdown")
-@MainActor
 struct CooldownTextTests {
     @Test func roundsUpAndHidesWhenOver() {
         let now = ContinuousClock.now
-        #expect(ZonesNSView.cooldownText(until: nil, now: now) == nil)
-        #expect(ZonesNSView.cooldownText(until: now + .milliseconds(26_200), now: now) == "Cooldown 27 s")
-        #expect(ZonesNSView.cooldownText(until: now + .milliseconds(300), now: now) == "Cooldown 1 s")
-        #expect(ZonesNSView.cooldownText(until: now, now: now) == nil)
-        #expect(ZonesNSView.cooldownText(until: now - .seconds(1), now: now) == nil)
+        #expect(DetectionController.cooldownSecondsLeft(until: now + .milliseconds(26_200), now: now) == 27)
+        #expect(DetectionController.cooldownSecondsLeft(until: now + .milliseconds(300), now: now) == 1)
+        #expect(DetectionController.cooldownSecondsLeft(until: now, now: now) == nil)
+        #expect(DetectionController.cooldownSecondsLeft(until: now - .seconds(1), now: now) == nil)
     }
 }

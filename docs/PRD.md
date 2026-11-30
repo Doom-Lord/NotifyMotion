@@ -22,7 +22,7 @@ draw.
 - The picture only, resizable, locked to the video's aspect ratio (no bars; 16:9 before the first frame).
 - The picture and the boxes stop drawing while the window is closed, minimised or fully covered; detection, sounds and snapshots keep running.
 - Title: camera name/address + preview/detect fps, or the connection state. Title-bar badges: last trigger (opens Library), Armed (click toggles), sound playing (click stops), speaker missing, snooze, model failure, Snapshot Library button, ⓘ details popover, ⚙ Settings.
-- Overlay: box per person with `person 87%`; green = counts (feet in the zone, or crossing the line this frame), grey = ignored. The zone as a semi-transparent orange polygon; the line in blue with a direction arrow and "A" / "B" on its two sides (no names on the preview). Each flashes 3 s when it triggers, then shows a **Cooldown 27 s** countdown at its top point until it can fire again (the zone's ends early once it has been empty for 5 s).
+- Overlay: box per person with `person 87%`; green = counts (feet in the zone, or crossing the line this frame), grey = ignored. The zone as a semi-transparent orange polygon; the line in blue with a direction arrow and "A" / "B" on its two sides (no names on the preview). Each flashes 3 s when it triggers. While one is in cooldown the title bar shows an hourglass badge in its colour, **Zone 24 s** / **Line 8 s**, counting down until it can fire again (the zone's ends early once it has been empty for 5 s).
 - **Debug overlay** (toggle): birds, low-score and rejected boxes with the reason, inference fps/latency.
 - Right-click menu: Arm, Stop Sound, Zone and Line…, Camera…, Settings…, Snapshot Library, Debug Overlay.
 - Big Stop button over the picture while a sound plays.

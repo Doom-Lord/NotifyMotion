@@ -161,6 +161,7 @@ private struct StatusBadges: View {
                 .foregroundStyle(.secondary)
                 .help("Last trigger: \(e.zoneName) at \(e.date.formatted(date: .omitted, time: .standard)). Click for the Snapshot Library.")
             }
+            CooldownBadges()
             if sound.isPlaying {
                 Button { sound.stopAll() } label: {
                     Image(systemName: "speaker.wave.3.fill").foregroundStyle(.red)
@@ -178,6 +179,35 @@ private struct StatusBadges: View {
         }
         .font(.callout)
         .padding(.horizontal, 6)
+    }
+}
+
+/// "Zone 24 s" / "Line 8 s" in the zone's / the line's colour while it is in cooldown after firing. Ticks
+/// once a second only while one is running (no title-bar redraws otherwise).
+private struct CooldownBadges: View {
+    @Environment(DetectionController.self) private var detection
+
+    var body: some View {
+        let items = [(detection.zone.flatMap { z in detection.cooldownUntil[z.id].map { ("Zone", z.name, Color(Zone.color), $0) } }),
+                     (detection.line.flatMap { l in detection.cooldownUntil[l.id].map { ("Line", l.name, Color(CrossingLine.color), $0) } })]
+            .compactMap { $0 }
+        if !items.isEmpty {
+            TimelineView(.periodic(from: .now, by: 1)) { _ in
+                HStack(spacing: 6) {
+                    ForEach(items, id: \.0) { kind, name, color, until in
+                        if let left = DetectionController.cooldownSecondsLeft(until: until) {
+                            Label("\(kind) \(left) s", systemImage: "hourglass")
+                                .labelStyle(.titleAndIcon)
+                                .monospacedDigit()
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 6).padding(.vertical, 1)
+                                .background(color.opacity(0.85), in: Capsule())
+                                .help("\(name) fired: quiet for \(left) more s (its cooldown)\(kind == "Zone" ? ", or until the zone has been empty for 5 s" : "")")
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

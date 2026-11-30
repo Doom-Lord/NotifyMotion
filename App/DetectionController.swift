@@ -212,6 +212,12 @@ final class DetectionController {
         }
     }
 
+    /// Whole seconds left (rounded up) while `until` is in the future, else nil.
+    nonisolated static func cooldownSecondsLeft(until: ContinuousClock.Instant, now: ContinuousClock.Instant = .now) -> Int? {
+        let left = (until - now).seconds
+        return left > 0 ? Int(left.rounded(.up)) : nil
+    }
+
     private func setCooldowns(_ c: [UUID: ContinuousClock.Instant]) {
         if c != cooldownUntil { cooldownUntil = c }
     }
