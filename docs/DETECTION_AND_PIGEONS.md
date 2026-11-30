@@ -1,7 +1,7 @@
 # Detection pipeline & pigeon defence
 
 A sound plays only when a confirmed **person** is in the zone or crosses the line. The chain is short on purpose
-(simplification, 2026-11-30, docs/SIMPLIFY.md): on the owner's clips YOLOv9 never scored a pigeon above
+(simplification, 2026-11-30): on the owner's clips YOLOv9 never scored a pigeon above
 0.47 as a person, so the score gate plus the second look stop them; the old extra layers (tracker,
 persistence, size and shape, bird veto, ignore masks, night profile, learned boxes) cost real people and
 time without stopping anything the second look didn't. The debug overlay shows why each grey box was rejected.
@@ -57,4 +57,5 @@ Replay on the owner's samples after the change (2026-11-30): pigeons 140 frames,
 both failed the second look, 0 triggers; people clip 2 triggers (4.4 s and 19.0 s, the second after the
 zone had been empty 5 s); night and empty stills 0 boxes. Batch 2 (line crossing): same zone results; a
 line across the courtyard at y 0.6 (both ways) fires 2 × A→B on the people clip (5.0 s, 21.4 s), 0 on the
-pigeons.
+pigeons. Batch 4 (one stream; replay now detects on the full frame instead of a 640×360 copy): the same
+0 / 2 zone triggers with the same scores.

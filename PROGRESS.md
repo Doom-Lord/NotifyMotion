@@ -5,12 +5,26 @@
 > `git show e36cefe:PROGRESS.md` (the last full version).
 
 ## Status
-- Working app on `main`, in daily use on the owner's Mac (SecuritySpy, 1 zone, 5 detect fps, armed).
-- **Next: simplification** to the scope in docs/SIMPLIFY.md (personal use, 1 zone + 1 line, short detection chain, Mac + Tapo alarm). Batches 0–5 done (baseline below; one zone + short chain, settings schema 5; line crossing; alarm + 2 entitlements; one stream + preview pause; personal-use cleanup); Batch 6 (docs + final measure) next, after the owner's check.
+- Working app on `main`, in daily use on the owner's Mac (SecuritySpy, 1 zone + 1 line, 5 detect fps, armed).
+- **Simplification done** (2026-11-30, Batches 0–6; plan: `git show 790ade7:docs/SIMPLIFY.md`, old code: tag `pre-simplify`): personal use, one stream, 1 zone + 1 line, short chain, Mac tone + Tapo siren, 2 entitlements. Numbers below.
 - Mode: **polish and refactor**, personal use. v1.0.0 (build 9) was released on GitHub 2026-11-30; no more releases or DMGs (release tooling removed): build Release, copy to /Applications.
 - Tests: 219 in 46 suites (RTSP + Tapo integration suites skip without their test servers). CI: `.github/workflows/ci.yml` (macos-latest, no Neural Engine → CPU limits in `SteadyStateTests`).
 
-## Simplification baseline (Batch 0, 2026-11-30, tag `pre-simplify` = 87b9be8)
+## Simplification: baseline vs final (owner's Debug build from Xcode, live camera, armed, 5 fps, debug overlay on)
+| | Batch 0 (87b9be8) | Batch 6 (790ade7 + docs) |
+|---|---|---|
+| Tests | 228 in 45 suites | 219 in 46 suites |
+| CPU, window open (300 s) | 11.7 % (10.5–13.7 / min) | **10.7 %** (10.3–11.0 / min) |
+| CPU, window closed (300 s) | 9.2 % (8.9–9.7) | **9.3 %** (8.9–9.4) |
+| Footprint | 109 → 140 (5 min open) → 129 MB (5 min closed) | 131 (~30 min up) → 132 → 134 MB |
+
+- Both within this Mac's ±2-point noise (it runs other camera software): the simplification made the app smaller,
+  not measurably cheaper. Closing the window apparently already stopped most preview work before (closed was 2.5 points
+  below open at the baseline too); the new occlusion pause also covers minimised / fully covered. The CPU is decode (camera 15 fps) + Core ML's CPU BGRA→float
+  conversion (Backlog: FP16 re-conversion, now the obvious next step if CPU matters).
+- Final run measured read-only on the owner's running instance (pid 24622, `ps` / `footprint`), camera URL at 15 fps.
+
+### Batch 0 details (2026-11-30, tag `pre-simplify` = 87b9be8)
 - Tests: 228 in 45 suites, all pass with the RTSP + Tapo test servers up (15 skip without them).
 - CPU, owner's **Debug build launched from Xcode** (under the debugger), armed, live SecuritySpy camera, 5 detect fps,
   debug overlay on, `ps -o time=` deltas over 300 s: **11.7 %** with the main window open (10.5–13.7 per minute),
@@ -18,7 +32,7 @@
 - Memory (`footprint`): 109 MB one minute after launch → 140 MB after 5 min open → 129 MB after 5 min closed.
 - Settings backup: `settings.pre-simplify.json` next to `settings.json` in the container.
 
-## Batch 4 measurement (2026-11-30, a1a324f) — NOT the same setup as the baseline
+### Batch 4 test-server measurement (2026-11-30, a1a324f) — not the same setup as the baseline
 - Debug build from `build/` launched **from the shell** (no debugger), **local RTSP test server**, a plain 1920×1080
   **25 fps** H.264 clip (no people: no second looks, no triggers), armed, 5 detect fps, debug overlay on, the only
   NotifyMotion running; `ps -o time=` deltas over 300 s.
@@ -26,8 +40,7 @@
   Detection stayed at 5.0/5 fps while closed; the log shows the preview pausing/resuming on hide/show.
 - Memory (`footprint`): 70 MB ~30 s after launch → 75 MB after 5 min open → 76 MB after 5 min closed
   (baseline 109 → 140 → 129 MB; the 0.4 s frame ring is gone).
-- Not comparable 1:1 with the baseline (debugger, live camera at 15 fps per its URL, people in the picture). Owner to
-  re-measure on their own Xcode build on the camera for a like-for-like number.
+- Not comparable 1:1 with the baseline (no debugger, 25 fps clip, nobody in the picture); see the table above.
 
 ## Known issues
 - **CoreAudio listener leak**: `leaks` grows ~150 small blocks (≈ 10 KB) per 45 min, CoreAudio `ListenerBinding`s from AVAudioEngine start/stop (engines stop after 30 s idle). Harmless in size; could keep/reuse the engine.
@@ -61,6 +74,7 @@ Engineering:
 - 24 h soak on the current build with the hub set up.
 
 ## Recent changes (last 10, newest first)
+- 2026-11-30 Simplification Batch 6: docs brought up to the final state (CLAUDE.md, DECISIONS, DETECTION), SIMPLIFY.md deleted, final CPU/memory vs baseline.
 - 2026-11-30 Simplification Batch 5: Getting Started guide removed (first launch shows the login sheet), `tools/release` + `tools/make_icon` removed, README is a short project page (old screenshots removed).
 - 2026-11-30 Simplification Batch 4: one stream (detect-stream URL, probe and frame ring removed; replay detects on full frames; test server without `--sub`); preview and boxes pause while the main window is hidden; CPU/memory measured on the test server.
 - 2026-11-30 Simplification Batch 3: built-in tones only, Play once / Loop until Stop (1 s gap); no import, spoken alerts, Export or Export Diagnostics; 2 entitlements; Alarm page (Zone | Line | General) replaces Sounds + Tapo Hub; Detection tabs (Zone | Line | Detector).
@@ -69,5 +83,4 @@ Engineering:
 - 2026-11-30 Simplification Batch 0: `pre-simplify` tag, settings backup, CPU/memory/test baseline; proposed items decided.
 - 2026-11-30 Simplification approved: docs/SIMPLIFY.md (target scope + batches).
 - 2026-11-30 v1.0.0 released on GitHub (DMG); README wording updated; Xcode 27.2 recommended settings (arm64 kept).
-- 2026-11-30 Docs trimmed to current state; PHASES/QUESTIONS/FRESH_INSTALL_TEST removed, DECISIONS.md added.
 - 2026-11-30 SecuritySpy is the only way to connect (URL + API key); `/102` probe removed.

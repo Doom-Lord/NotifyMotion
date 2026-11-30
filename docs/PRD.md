@@ -65,7 +65,7 @@ draw.
 
 ## 8. Non-functional
 - Person enters → sound: < 1 s (measured: sound 8–75 ms after the trigger).
-- ~12–16 % of one core on the M4 (1080p main + detect at 5 fps); inference on the Neural Engine.
+- ~10–11 % of one core on the M4 with the window open, ~9 % closed (1080p at 15 fps, detect at 5 fps, Debug build); inference on the Neural Engine. Preview drawing pauses while the window is hidden.
 - LAN only, no telemetry; memory flat over long runs.
 
 ## 9. Not doing

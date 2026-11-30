@@ -6,6 +6,7 @@ One line each; history is in git.
 ## Product / scope
 - **SecuritySpy re-stream only** (owner, 2026-11-30): the camera keeps one connection (SecuritySpy's). A URL without `cameraNum=` is refused; old direct-camera settings fall back to the default `localhost:8000` URL and an old camera login in the Keychain is deleted.
 - **No webcam** (owner, 2026-11-30): removes the Camera and USB entitlements entirely.
+- **Personal use, simplified** (owner, 2026-11-30; the plan ran in 6 batches, `git show 790ade7:docs/SIMPLIFY.md`; tag `pre-simplify` = before): one zone + one line, the short chain below, Mac sound + Tapo siren, 2 entitlements. No releases/DMG and no Getting Started guide (a first launch shows the login sheet); build Release and copy it to /Applications. The repo stays public, so LICENSE, notices, SPDX headers and the About credits stay.
 - **One stream, no detect stream** (removed 2026-11-30, simplification Batch 4): the ROI crop and second look need the full frame anyway, and a smaller second stream made SecuritySpy re-encode. Decode cost is set by the camera's frame rate instead (10–15 fps is enough).
 - **Disarmed = detection keeps running, no sound** (zones can be tuned silently). Arm state is saved; mute/snooze is memory only. Test Sound plays even when disarmed/muted.
 - **Snapshots only for events whose sound actually plays** (disarmed/muted/already playing → none).
@@ -26,9 +27,9 @@ One line each; history is in git.
 - **Preview pause by `NSWindow.occlusionState`** (closed, minimised and fully covered all report not visible): frames are dropped before a sample buffer is made; the boxes skip redraws and catch up when the window shows.
 
 ## Detection
-- **Short chain: score 0.50 + feet in the zone + second look 0.60 + cooldown** (owner, 2026-11-30, docs/SIMPLIFY.md): on the owner's clips no pigeon scored above 0.47 as a person, so the extra layers (tracker, persistence, size, bird veto, masks, night profile, learned boxes, presets) only cost real people and time.
+- **Short chain: score 0.50 + feet in the zone + second look 0.60 + cooldown** (owner, 2026-11-30): on the owner's clips no pigeon scored above 0.47 as a person, so the extra layers (tracker, persistence, size, bird veto, masks, night profile, learned boxes, presets) only cost real people and time.
 - **One zone, feet point only, always orange** (owner, 2026-11-30): "any overlap" let pigeons on the wall above count; the second zone was unused. Old files keep their first enabled zone.
-- **Second look must beat every other class** overlapping the person, not only birds (owner, decision F): a dog or a pigeon scored as both stays out.
+- **Second look must beat every other class** overlapping the person, not only birds (owner, 2026-11-30): a dog or a pigeon scored as both stays out.
 - **Cooldown is per trigger (the zone's own, default 30 s; the line's own, default 10 s); re-arm after 5 s empty and the 3 s second-look retry are constants**: nobody tuned them.
 - **Line crossing (Batch 2)**: the tracker exists only for the line (the zone needs none). A track's "previous point" is its last feet point *off* the line, so standing exactly on it and stepping off still counts once. A direction is used up per track only when it **fires** (a crossing in the cooldown or with a failed look isn't), so the cooldown is what stops jitter; a failed second look blocks that track's re-checks for 3 s instead (no inference per frame for something hovering on the line). The zone and the line share one second look when they pick the same box.
 - **Line sides: A = left of P1 → P2 on the picture**, so the labels follow how it was drawn. The line got no settings-schema bump: `line` is a new optional key, read tolerantly.
@@ -39,7 +40,7 @@ One line each; history is in git.
 - **Post-processing in vImage/vDSP, not hand SIMD / generic loops**: the owner runs -Onone Debug builds, where generic Swift is 10–20× slower.
 - **`ModelRunner` = actor on its own serial dispatch queue** calling synchronous Core ML (async variant needs sending non-Sendable `MLModel`; blocking a cooperative thread stalls others).
 - **Overlay = Core Animation layers fed directly**: SwiftUI invalidation re-laid-out the window at ~10 ms main-thread per update.
-- **ROI and second look use the main-stream frame** (≤ 0.5 s old); ROI headroom 35 % of frame height above zones (people stand up out of ground zones).
+- **ROI and second look crop the detected frame itself** (one stream); ROI headroom 35 % of frame height above zones (people stand up out of ground zones); the line's ROI box gets +10 % of the frame on each side (a near-horizontal line has no height, and the people crossing it stand beside it).
 - **Second look on the zone's best person (and the line's best crosser) only**; a fail blocks re-checks for 3 s while someone is still inside (a pigeon mustn't cost an extra inference every frame).
 - **The zone's min confidence is optional** (nil = the global one).
 - **Fixture rule**: best class per anchor, keep ≥ 0.25 if person/bird, class-wise NMS 0.45 (YOLO's own behaviour). Fixture images are CC0 Wikimedia photos, never `samples/`.
@@ -49,13 +50,13 @@ One line each; history is in git.
 - **One AVAudioEngine per device, started on demand, stopped after 30 s idle** (a running engine keeps the device awake); first start ≈ 50 ms.
 - **Rerouting restarts the sound from the start** on the new device.
 - **Built-in tones only** (owner, 2026-11-30): spoken alerts and sound import removed (import needed the file entitlement); old ids fall back to the doorbell, their files stay in `Sounds/` unused.
-- **Play once / Loop until Stop, fixed 1 s loop gap** (decision D): "repeat N" and the gap setting were never used; loop stops at the safety limit (default 2 min).
+- **Play once / Loop until Stop, fixed 1 s loop gap** (owner, 2026-11-30): "repeat N" and the gap setting were never used; loop stops at the safety limit (default 2 min).
 
 ## Library
 - **No file entitlement** (owner, 2026-11-30): snapshot Export, sound import and Export Diagnostics were the only users of `files.user-selected.read-write`, so all three went with it. Show in Finder (`NSWorkspace.activateFileViewerSelecting` on the container) and drag-out need no entitlement.
 - **Render off the main actor; write files before the index**; `reconcile` at launch cleans either half.
 - **JPEG 0.8, no metadata**. Retention: either limit can be off, never both.
-- **SwiftData `SnapshotRecord` keeps `notPerson` and `isNight`** (always false now, decision C): dropping them would need a store migration for no gain.
+- **SwiftData `SnapshotRecord` keeps `notPerson` and `isNight`** (always false now; `zoneID`/`zoneName`/`zoneColor` name the zone or the line): dropping them would need a store migration for no gain.
 - Large view is a sheet (accepted ~250 ms animation pause).
 
 ## Settings / app
@@ -68,4 +69,3 @@ One line each; history is in git.
 - **Ad-hoc signing, no notarisation** (no paid Apple account). Hardened runtime on Release only; Debug keeps Xcode's default so the test bundle can be injected.
 - `START_HERE.md` is local-only (git-ignored).
 - **`ARCHS: arm64` stays set** although Xcode recommends removing it (it would make Release universal); `project.yml` sets `xcodeVersion` so the other recommendations don't reappear after every regenerate.
-- `TabView` uses the macOS 15 `Tab` API (deployment target stays 15).

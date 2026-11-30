@@ -1,25 +1,25 @@
 # CLAUDE.md — working rules for NotifyMotion
 
 ## What this is (current state)
-Native macOS app, shipped and in daily use. We are now **polishing and refactoring** — no new phases.
+Native macOS app for **personal use**, in daily use on the owner's Mac. We are **polishing and refactoring** — no new phases.
+The repo stays public (GPL), but nothing is distributed: the owner builds Release and copies it to /Applications.
 
-One camera, watched **only through SecuritySpy's RTSP re-stream** (URL with `cameraNum=` + API key)
-→ on-device **YOLOv9-s** person detection (Core ML, Neural Engine) → **2 polygon zones** + up to
-**4 ignore masks** → per-zone **sound** on a chosen output (once / repeat / loop until Stop), optionally
+One camera, watched **only through SecuritySpy's RTSP re-stream** (one URL with `cameraNum=` + API key)
+→ on-device **YOLOv9-s** person detection (Core ML, Neural Engine) → **one polygon zone** (feet inside) and
+**one crossing line** (Both / A→B / B→A) → a short chain: score ≥ 0.50 → **second look** ≥ 0.60 on a full-res
+crop → cooldown → per-trigger **built-in tone** on a chosen output (Play once / Loop until Stop), optionally
 also ringing a **Tapo H200 hub siren** (LAN, HTTPS) → a **snapshot library** of events that played a sound.
-Main window = the live preview only; everything else is in a **Settings window with a sidebar where each
-page edits a draft and applies on Save**. Menu-bar shield, keeps running when the window closes.
+Main window = the live preview only (drawing pauses while it is hidden); everything else is in a **Settings
+window with a sidebar where each page edits a draft and applies on Save** (Detection and Alarm have
+Zone | Line tabs). Menu-bar shield, keeps running when the window closes.
 No video recording, no cloud, no account, no telemetry.
 
-> **Simplification in progress (owner-approved 2026-11-30): docs/SIMPLIFY.md is the target** — personal use,
-> 1 zone + 1 line crossing, a short detection chain, Mac sound + Tapo siren, 2 entitlements. Where it differs
-> from the rest of this file or the other docs, SIMPLIFY.md wins (including rules 1 and 7 for the changes it
-> lists). Other docs describe the current code until each batch updates them.
-
-**Removed on purpose — don't bring back** (old settings files are migrated away from them):
-webcam / AVFoundation capture / UVC anti-flicker, direct camera or Hikvision logins, the `/102`
-sub-stream probe, RTSP over UDP, the side panel, the Enlarge / "Draw Shapes" window, the separate
-Settings picture.
+**Removed on purpose — don't bring back** (old settings files are converted away from them; tag `pre-simplify`
+has the old code): webcam / AVFoundation capture / UVC anti-flicker, direct camera or Hikvision logins, the `/102`
+sub-stream probe and the detect-stream URL, RTSP over UDP, the side panel, the Enlarge / "Draw Shapes" window,
+the separate Settings picture; the second zone, ignore masks, size/shape filters, bird veto, persistence,
+"Not a person", night profile, Sensitivity presets, the Advanced page; sound import, spoken alerts, "repeat N",
+snapshot Export, Export Diagnostics and the file entitlement; the Getting Started guide; release/DMG tooling.
 
 ## Tech stack (do not change without asking)
 - Swift 6 (strict concurrency), SwiftUI app lifecycle, AppKit where SwiftUI can't (preview, overlays, window chrome).
@@ -28,7 +28,7 @@ Settings picture.
 - Video: FFmpeg `libavformat` (RTSP demux only, **statically linked**, LGPL) + VideoToolbox decode. TCP only.
 - ML: `Resources/Models/yolov9-s.mlpackage` (FP16, 640×640), post-processing in Swift with vImage/vDSP.
 - Audio: AVAudioEngine per output device (CoreAudio device UID). Tapo: own Swift port of the SSL-AES protocol.
-- Persistence: `settings.json` (Codable, tolerant decoding, schema 4) in Application Support; snapshots = JPEGs + SwiftData index.
+- Persistence: `settings.json` (Codable, tolerant decoding, schema 5) in Application Support; snapshots = JPEGs + SwiftData index.
 - Tests: Swift Testing. RTSP and Tapo integration suites skip unless their test servers run (commands below).
 - `samples/` holds the owner's private camera snapshots/clips — read them, **never commit them** (git-ignored).
 
@@ -47,17 +47,16 @@ Settings picture.
 2. Short plan first; ask only blocking questions.
 3. Small commits, build + tests green, push.
 4. Update docs **only where the task changed something**: PRD.md (behaviour), ARCHITECTURE.md (structure), DECISIONS.md (a new non-obvious choice), PROGRESS.md (status, known issues, backlog, one line under Recent changes — keep the last 10).
-5. Say what you could not check by eye in the app (the owner often runs his own Debug build on the real camera — don't start a second instance against it without asking).
+5. Say what you could not check by eye in the app (the owner often runs their own Debug build on the real camera — don't start a second instance against it without asking; measuring that running process with `ps` / `footprint` is fine).
 6. No releases or DMGs (personal use): the owner builds Release and copies it to /Applications (README).
 
 ## Docs map — read only when relevant
 | Doc | Read when |
 |---|---|
 | PROGRESS.md | always (short: status, known issues, backlog, recent changes) |
-| docs/SIMPLIFY.md | always while it exists (the target scope and batch plan) |
 | docs/PRD.md | changing or checking user-visible behaviour |
 | docs/ARCHITECTURE.md | touching module structure, threading, settings/migration, data flow |
-| docs/DETECTION_AND_PIGEONS.md | detection filters, presets, tracker, zones engine, night mode |
+| docs/DETECTION_AND_PIGEONS.md | the detection chain, second look, ROI, line tracker, replay results |
 | docs/DECISIONS.md | before undoing something that looks odd (it may be deliberate) |
 | docs/PERMISSIONS_AND_PRIVACY.md | entitlements, credentials, network, data on disk |
 | docs/LICENSING.md | adding/changing a third-party component or the model |
@@ -99,15 +98,15 @@ CPU: Debug is -Onone, so keep per-pixel/per-anchor loops in vImage/vDSP. Measure
 ```
 App/                 SwiftUI app: windows, Settings pages + chrome, controllers (Camera, Detection, Sound, Library, Tapo), overlays
 Sources/Capture/     RTSPSource, VideoDecoder, AnnexB, FrameHub, RTSPURL (SecuritySpy URL rules, redaction)
-Sources/Detection/   ModelRunner, Letterbox, YOLOPostprocess, Rejection, Regions (ROI, second look), DetectionEngine, FrameProcessor, DetectionPipeline
-Sources/Zones/       Zone, Geometry, PolygonEditor, ZoneState
+Sources/Detection/   ModelRunner, Letterbox, YOLOPostprocess, Rejection, Regions (ROI, second look), DetectionEngine, FrameProcessor, DetectionPipeline, Detection
+Sources/Zones/       Zone, CrossingLine, Geometry, PolygonEditor, LineEditor, ZoneState, LineState
 Sources/Audio/       AudioDeviceList, SoundPlayer, SoundLibrary, AlarmPolicy, TapoProtocol, TapoHubClient
 Sources/Library/     SnapshotStore, SnapshotModel, SnapshotRenderer, Retention
 Sources/Settings/    AppSettings (+ migration), FilterSettings, SoundSettings, LibrarySettings, TapoSettings, SettingsDraft, SettingsPages, TolerantDecoding
 Sources/Support/     Log, PasswordStore (Keychain), PowerAssertion, ThirdPartyComponents
 Resources/           Models/ (yolov9-s.mlpackage, coco80.txt), Sounds/ (7 tones)
 Vendor/FFmpeg/       static LGPL xcframework + build script
-Tests/               Swift Testing suites + Fixtures/ (CC0 images, model outputs, settings files per schema)
+Tests/               Swift Testing suites + Fixtures/ (CC0 images, model outputs, a schema 4 settings file)
 tools/               convert_model, bench_model, replay, rtsp_test_server, tapo_test_hub, fake_speaker, make_sounds
-docs/                PRD, ARCHITECTURE, DETECTION_AND_PIGEONS, DECISIONS, PERMISSIONS_AND_PRIVACY, LICENSING, images/
+docs/                PRD, ARCHITECTURE, DETECTION_AND_PIGEONS, DECISIONS, PERMISSIONS_AND_PRIVACY, LICENSING
 ```
