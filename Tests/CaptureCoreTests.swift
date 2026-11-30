@@ -196,6 +196,41 @@ struct RTSPURLTests {
         #expect(try RTSPURL.sanitizeSecuritySpy(RTSPURL.defaultMain) == (RTSPURL.defaultMain, nil))
     }
 
+    /// SecuritySpy's URL Generator gives `auth=<API key>` or `auth=<resource token>` (a token scoped to the one
+    /// stream URL, what the owner uses since 2026-11-30): both are accepted, saved and redacted the same way.
+    @Test(arguments: [
+        ("API key", "rtsp://localhost:8000/stream?cameraNum=0&vcodec=h264&acodec=none&auth=API_Abc123xyz", "API_Abc123xyz"),
+        ("resource token", "rtsp://localhost:8000/stream?cameraNum=0&vcodec=h264&acodec=none&auth=rt-9F2kQ7xLm_3bVz8WcN0pYh", "rt-9F2kQ7xLm_3bVz8WcN0pYh"),
+    ])
+    func apiKeyAndResourceTokenAreTreatedAlike(_ kind: String, _ pasted: String, _ secret: String) throws {
+        let clean = "rtsp://localhost:8000/stream?cameraNum=0&vcodec=h264&acodec=none"
+        let shown = clean + "&auth=***"
+        let (url, key) = try RTSPURL.sanitizeSecuritySpy(pasted)
+        #expect(url == clean, "\(kind)")
+        #expect(key == RTSPCredentials(username: "", password: secret, kind: .urlKey), "\(kind)")
+
+        // logs, About, error text: never the secret
+        #expect(RTSPURL.redacted(pasted) == shown)
+        #expect(RTSPURL.redacted(url, key) == shown)
+        #expect(LogRedaction.redactCredentials(in: "[rtsp @ 0x1] Opening '\(pasted)' for reading") == "[rtsp @ 0x1] Opening '\(shown)' for reading")
+        let k = try #require(key)
+        for text in [String(describing: k), String(reflecting: k), "\(Mirror(reflecting: k).children.map { "\($0.value)" })"] {
+            #expect(!text.contains(secret), "\(kind): \(text)")
+        }
+        var s = AppSettings()
+        s.rtsp.url = pasted
+        s = s.sanitized()
+        #expect(!String(describing: s).contains(secret) && !String(reflecting: s).contains(secret))
+        #expect(CameraPage(s).mainURL == shown)   // Settings → Camera shows it hidden
+
+        // settings.json: the whole URL, back to the same key
+        let json = String(decoding: try SettingsStore.encode(s), as: UTF8.self)
+        #expect(json.contains(pasted.replacingOccurrences(of: "/", with: "\\/")))
+        let back = try SettingsStore.decode(Data(json.utf8))
+        #expect(back.rtsp.url == clean && back.rtsp.key == key)
+        #expect(RTSPURL.withCredentials(back.rtsp.url, back.rtsp.key) == pasted)   // what FFmpeg gets
+    }
+
     @Test func localNetworkHosts() {
         #expect(RTSPURL.isLocalNetworkHost("192.168.31.65"))
         #expect(RTSPURL.isLocalNetworkHost("10.1.2.3"))
