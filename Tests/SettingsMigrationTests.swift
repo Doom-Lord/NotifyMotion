@@ -32,7 +32,7 @@ struct SettingsMigrationTests {
 
     @Test func theFirstEnabledZoneIsKeptWithItsConfidenceAndSound() throws {
         let s = try SettingsStore.decode(Data(Self.twoZonesV4.utf8))
-        #expect(s.schemaVersion == AppSettings.currentSchemaVersion && s.onboardingCompleted)
+        #expect(s.schemaVersion == AppSettings.currentSchemaVersion)
         let z = try #require(s.zone)
         #expect(z.id == UUID(uuidString: "00000000-0000-4000-8000-000000000011") && z.name == "Outside" && z.enabled)
         #expect(z.points.count == 4 && z.minScore == 0.55 && z.cooldownSeconds == 30)
@@ -65,7 +65,7 @@ struct SettingsMigrationTests {
     /// cooldown 45 s, armed, keep 14 days, Tapo hub at 192.168.1.30.
     @Test func realV4FileConverts() throws {
         let s = try SettingsStore.decode(fixture("settings_v4"))
-        #expect(s.schemaVersion == AppSettings.currentSchemaVersion && s.onboardingCompleted)
+        #expect(s.schemaVersion == AppSettings.currentSchemaVersion)
         #expect(s.cameraName == "Shop")
         #expect(s.rtsp.url == RTSPURL.defaultMain && s.rtsp.rememberLogin) // direct camera URLs → SecuritySpy default
         #expect(s.detection.fps == 7)
@@ -75,13 +75,13 @@ struct SettingsMigrationTests {
         #expect(s.sound.armed && s.sound.loopMaxSeconds == 300 && s.library.keepDays == 14)
         #expect(s.tapo.host == "192.168.1.30" && s.tapo.email == "someone@example.com" && s.tapo.enabled)
         let out = try #require(String(data: SettingsStore.encode(s), encoding: .utf8))
-        #expect(!out.contains("webcam") && !out.contains("falsePositives") && !out.contains("Tree"))
+        #expect(!out.contains("webcam") && !out.contains("falsePositives") && !out.contains("Tree") && !out.contains("onboarding"))
         #expect(try SettingsStore.decode(SettingsStore.encode(s)) == s)
     }
 
     @Test func aFileWithoutAVersionIsConvertedToo() throws {
         let s = try SettingsStore.decode(Data(#"{"zones":[{"name":"Old","points":[[0.1,0.1],[0.5,0.1],[0.5,0.5]]}]}"#.utf8))
-        #expect(s.zone?.name == "Old" && s.zone?.cooldownSeconds == 30 && !s.onboardingCompleted)
+        #expect(s.zone?.name == "Old" && s.zone?.cooldownSeconds == 30)
     }
 
     @Test func currentFilesKeepTheirZoneAndIgnoreOldKeys() throws {
@@ -134,19 +134,15 @@ struct SettingsMigrationTests {
         #expect(try SettingsStore.decode(SettingsStore.encode(s)).cameraName == "Shop")
     }
 
-    @Test func aFreshInstallShowsTheGuide() throws {
+    @Test func aFreshInstallStartsDisarmedWithoutAZone() throws {
         let dir = FileManager.default.temporaryDirectory.appending(path: "nm-fresh-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
         let store = SettingsStore(fileURL: dir.appending(path: "settings.json"))
         let s = store.load() // no file
-        #expect(!s.onboardingCompleted && s.schemaVersion == AppSettings.currentSchemaVersion)
-        #expect(!s.sound.armed && s.zone == nil)
+        #expect(s.schemaVersion == AppSettings.currentSchemaVersion)
+        #expect(!s.sound.armed && s.zone == nil && s.line == nil)
         try store.save(s)
-        #expect(store.load() == s) // a file written at first run still shows the guide until it's done
-        var done = s
-        done.onboardingCompleted = true
-        try store.save(done)
-        #expect(store.load().onboardingCompleted)
+        #expect(store.load() == s)
     }
 
     @Test func anUnreadableFileIsKeptAsACopy() throws {
@@ -169,7 +165,7 @@ struct SettingsMigrationTests {
         let json = #"{"schemaVersion":9,"onboardingCompleted":true,"futureThing":{"x":1},"detection":{"fps":9}}"#
         try Data(json.utf8).write(to: url)
         let s = SettingsStore(fileURL: url).load()
-        #expect(s.detection.fps == 9 && s.onboardingCompleted)
+        #expect(s.detection.fps == 9)
         #expect(s.schemaVersion == AppSettings.currentSchemaVersion)
         let copy = dir.appending(path: "settings.v9.json")
         #expect(try String(contentsOf: copy, encoding: .utf8) == json)
@@ -181,18 +177,5 @@ struct SettingsMigrationTests {
         #expect(s.rtsp.url == "rtsp://192.168.1.20:8000/stream?cameraNum=0")
         let out = try #require(String(data: SettingsStore.encode(s), encoding: .utf8))
         #expect(!out.contains("secret") && !out.contains("admin"))
-    }
-
-    @Test func onboardingSteps() {
-        var s = OnboardingSteps(cameraLive: false, zoneCount: 0, armed: false)
-        #expect(s.current == .camera && !s.allDone)
-        s.cameraLive = true
-        #expect(s.current == .zones)
-        s.armed = true // arming before drawing a zone doesn't finish step 3
-        #expect(s.current == .zones && !s.isDone(.sounds))
-        s.zoneCount = 1
-        #expect(s.current == nil && s.allDone)
-        s.cameraLive = false // camera drops later: step 1 is open again
-        #expect(s.current == .camera)
     }
 }

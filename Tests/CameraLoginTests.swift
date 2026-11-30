@@ -26,6 +26,14 @@ import Testing
 
     let ssURL = "rtsp://127.0.0.1:9/stream?cameraNum=0&vcodec=h264"
 
+    /// No Getting Started guide any more (simplification Batch 5): a first launch asks for the camera at once.
+    @Test func aFirstLaunchShowsTheLoginSheet() {
+        let (camera, _) = makeCamera(MemoryPasswordStore())
+        #expect(!camera.showLogin)
+        camera.startAtLaunch()
+        #expect(camera.showLogin && camera.state == .idle)
+    }
+
     @Test func rememberSavesForgetDeletes() async throws {
         let logins = MemoryPasswordStore()
         let (camera, file) = makeCamera(logins)

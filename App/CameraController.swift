@@ -71,9 +71,7 @@ final class CameraController {
             return
         }
         #endif
-        if !settings.onboardingCompleted {
-            // first run: the Getting Started guide offers the camera choices
-        } else if settings.rtsp.rememberLogin && !Bundle.isUnitTestHost {
+        if settings.rtsp.rememberLogin && !Bundle.isUnitTestHost {
             // "Remember" was ticked: read the Keychain (off the main actor), else ask
             Task {
                 if await loadRememberedLogin() { startRTSP() } else { showLogin = true }

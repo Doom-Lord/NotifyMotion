@@ -67,7 +67,7 @@ Fixture: `Tests/Fixtures/settings/settings_v4.json` (a real schema 4 file), test
 ## App lifecycle (`App/`)
 - `NotifyMotionApp` / `AppModel` wire the controllers. Menu-bar extra (`MenuBar.swift`, always inserted). `applicationShouldTerminateAfterLastWindowClosed` → false.
 - Main window (`MainView`, `MainWindowChrome`): preview + overlays (`PreviewNSView` and `BoxesNSView` stop drawing while `WindowVisibility` reports the window not on screen: `NSWindow.occlusionState`), `WindowAspectLock` (`contentAspectRatio` from the stream size), title + badges + edit toolbar.
-- `PowerAssertion` (`PreventUserIdleSystemSleep`) while armed; `LoginItemController` (`SMAppService.mainApp`); `Onboarding` (Getting Started); `HangMonitor` (Debug, opt-in).
+- `PowerAssertion` (`PreventUserIdleSystemSleep`) while armed; `LoginItemController` (`SMAppService.mainApp`); `HangMonitor` (Debug, opt-in).
 
 ## Concurrency
 Capture/decode on their own threads → `FrameHub` single slot (drop older) → `DetectionPipeline` actor → main-actor controllers (`@Observable`), overlays via layers. Audio on `SoundPlayer`'s queue; Tapo commands serialised off the main thread; snapshot rendering on utility tasks.

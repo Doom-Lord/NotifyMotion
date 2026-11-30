@@ -26,14 +26,13 @@ struct AppSettings: Codable, Equatable, Sendable {
     var library = LibrarySettings()
     /// Tapo hub siren (H200) on the LAN.
     var tapo = TapoSettings()
-    /// The 3-step "Getting started" guide (camera → zone → sound) was finished or skipped.
-    var onboardingCompleted = false
 
     // Keys of older files that are no longer read: `zones` (converted, see `convertedZone`), `masks`,
-    // `falsePositives`, `source`, `webcam*`, and most of `filters`.
+    // `falsePositives`, `source`, `webcam*`, most of `filters`, and `onboardingCompleted` (the
+    // Getting Started guide, removed in simplification Batch 5).
     enum CodingKeys: String, CodingKey {
         case schemaVersion, cameraName, rtsp, detection, zone, line
-        case filters, sound, library, tapo, onboardingCompleted
+        case filters, sound, library, tapo
     }
 
     struct RTSPSettings: Codable, Equatable, Sendable {
@@ -75,7 +74,6 @@ struct AppSettings: Codable, Equatable, Sendable {
         sound = c.value(.sound, d.sound)
         library = c.value(.library, d.library)
         tapo = c.value(.tapo, d.tapo)
-        onboardingCompleted = c.value(.onboardingCompleted, d.onboardingCompleted)
     }
 
     private enum LegacyKeys: String, CodingKey { case zones, filters }

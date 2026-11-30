@@ -15,7 +15,7 @@ struct SettingsDraft<Value: Equatable & Sendable>: Equatable, Sendable {
 
     var hasUnsavedChanges: Bool { value != base }
 
-    /// The values changed somewhere else (menu bar, onboarding, another window). A page with nothing
+    /// The values changed somewhere else (menu bar, another window). A page with nothing
     /// unsaved follows them; a page with unsaved edits keeps the edits, and drops the "unsaved" mark if
     /// the edits now match what is in effect.
     ///

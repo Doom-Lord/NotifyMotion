@@ -4,13 +4,12 @@ import SwiftUI
 
 /// Settings → one page per category in a sidebar (System Settings / SecuritySpy style).
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case gettingStarted, general, camera, detection, alarm, snapshots
+    case general, camera, detection, alarm, snapshots
 
     var id: Self { self }
 
     var title: String {
         switch self {
-        case .gettingStarted: "Getting Started"
         case .general: "General"
         case .camera: "Camera"
         case .detection: "Detection"
@@ -21,7 +20,6 @@ enum SettingsPane: String, CaseIterable, Identifiable {
 
     var icon: String {
         switch self {
-        case .gettingStarted: "sparkles"
         case .general: "gearshape"
         case .camera: "video"
         case .detection: "person.fill.viewfinder"
@@ -37,7 +35,7 @@ struct SettingsView: View {
     var body: some View {
         let session = model.settingsSession
         HStack(spacing: 0) {
-            SettingsSidebar(panes: panes, selection: model.settingsPane,
+            SettingsSidebar(panes: SettingsPane.allCases, selection: model.settingsPane,
                             unsaved: { session.hasUnsavedChanges($0) }) { pane in
                 guard pane != model.settingsPane else { return }
                 session.confirmLeaving(model.settingsPane) { model.settingsPane = pane }
@@ -53,23 +51,14 @@ struct SettingsView: View {
         .onChange(of: session.unsavedPanes) { session.updateEditedMark() }
         .onChange(of: model.camera.settings) { session.refreshAll() }
         .onAppear { session.refreshAll() }
-        .onChange(of: model.camera.settings.onboardingCompleted) { _, done in
-            if done, model.settingsPane == .gettingStarted { model.settingsPane = .general }
-        }
         .environment(model.camera)
         .environment(model.detection)
         .environment(model.sound)
         .environment(model.zoneEditor)
     }
 
-    /// The guide only shows while setup is unfinished.
-    private var panes: [SettingsPane] {
-        model.camera.settings.onboardingCompleted ? SettingsPane.allCases.filter { $0 != .gettingStarted } : SettingsPane.allCases
-    }
-
     @ViewBuilder private func page(_ pane: SettingsPane) -> some View {
         switch pane {
-        case .gettingStarted: GettingStartedView()
         case .general: GeneralSettingsView()
         case .camera: CameraSettingsView()
         case .detection: DetectionSettingsView()
@@ -135,13 +124,6 @@ private struct GeneralSettingsView: View {
                             Button("Open Login Items…") { SMAppService.openSystemSettingsLoginItems() }
                         }
                     }
-                }
-                SettingsRow("Guide") {
-                    Button("Show the Getting Started Guide Again") {
-                        model.camera.updateSettings { $0.onboardingCompleted = false }
-                        model.settingsPane = .gettingStarted
-                    }
-                    .disabled(!model.camera.settings.onboardingCompleted)
                 }
                 SettingsSectionHeader("Running in the background")
                 SettingsRow("Closing the window") { Text("keeps NotifyMotion running") }
