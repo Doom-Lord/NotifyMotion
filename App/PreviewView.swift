@@ -26,6 +26,7 @@ struct PreviewView: NSViewRepresentable {
 final class PreviewNSView: NSView {
     let displayLayer = AVSampleBufferDisplayLayer()
     lazy var renderer = PreviewRenderer(layer: displayLayer)
+    private let visibility = WindowVisibility()
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -37,6 +38,44 @@ final class PreviewNSView: NSView {
     required init?(coder: NSCoder) { fatalError("not used") }
 
     override func makeBackingLayer() -> CALayer { displayLayer }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        visibility.watch(window) { [weak self] visible in self?.renderer.setPaused(!visible) }
+    }
+}
+
+/// Reports whether a window is on screen at all: false while it is closed (ordered out), minimised or
+/// fully covered (`NSWindow.occlusionState`). The preview and the boxes stop drawing then; detection
+/// doesn't depend on them and keeps running.
+@MainActor
+final class WindowVisibility {
+    private var token: NSObjectProtocol?
+    private(set) var isVisible = true
+
+    /// Calls `onChange` now and on every change, on the main actor. Pass nil to stop watching.
+    func watch(_ window: NSWindow?, onChange: @escaping @MainActor (Bool) -> Void) {
+        if let token { NotificationCenter.default.removeObserver(token) }
+        token = nil
+        guard let window else { return }
+        let report: @MainActor (NSWindow) -> Void = { [weak self] w in
+            let visible = w.occlusionState.contains(.visible)
+            guard let self, visible != self.isVisible else { return }
+            self.isVisible = visible
+            Log.app.debug("main window \(visible ? "visible" : "hidden", privacy: .public): preview \(visible ? "drawing" : "paused", privacy: .public)")
+            onChange(visible)
+        }
+        token = NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main) { note in
+            guard let w = note.object as? NSWindow else { return }
+            MainActor.assumeIsolated { report(w) }
+        }
+        isVisible = window.occlusionState.contains(.visible)
+        onChange(isVisible)
+    }
+
+    isolated deinit {
+        if let token { NotificationCenter.default.removeObserver(token) }
+    }
 }
 
 /// Moves frames from the hub to the display layer on its own queue, at most 30 fps, dropping
@@ -49,6 +88,8 @@ final class PreviewRenderer: @unchecked Sendable {
     private nonisolated(unsafe) let videoRenderer: AVSampleBufferVideoRenderer
     private let queue = DispatchQueue(label: "com.doomlord.NotifyMotion.preview", qos: .userInteractive)
     private let busy = Atomic<Bool>(false)
+    /// The window is hidden: frames are dropped before any work (no sample buffer, no enqueue).
+    private let paused = Atomic<Bool>(false)
     private let attached = Mutex<(hub: FrameHub, id: FrameHub.ObserverID)?>(nil)
     // queue-only state
     private var lastEnqueue: ContinuousClock.Instant?
@@ -76,8 +117,10 @@ final class PreviewRenderer: @unchecked Sendable {
         queue.async { [self] in videoRenderer.flush(removingDisplayedImage: true, completionHandler: nil) }
     }
 
+    func setPaused(_ on: Bool) { paused.store(on, ordering: .relaxed) }
+
     private func submit(_ frame: Frame) {
-        guard !busy.exchange(true, ordering: .acquiringAndReleasing) else { return }
+        guard !paused.load(ordering: .relaxed), !busy.exchange(true, ordering: .acquiringAndReleasing) else { return }
         queue.async { [self] in
             defer { busy.store(false, ordering: .releasing) }
             let now = ContinuousClock.now

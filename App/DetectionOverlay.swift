@@ -88,6 +88,7 @@ final class BoxesNSView: NSView {
     var debug = false { didSet { if debug != oldValue { redraw() } } }
     private var current: OverlayFrame?
     private var boxes: [BoxLayer] = []
+    private let visibility = WindowVisibility()
 
     init(hub: FrameHub) {
         self.hub = hub
@@ -102,7 +103,12 @@ final class BoxesNSView: NSView {
 
     func show(_ frame: OverlayFrame?) {
         current = frame
-        redraw()
+        if visibility.isVisible { redraw() }   // hidden window: catch up when it shows again
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        visibility.watch(window) { [weak self] visible in if visible { self?.redraw() } }
     }
 
     override func layout() {

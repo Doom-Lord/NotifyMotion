@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import AppKit
 import CoreMedia
 import CoreVideo
 import Foundation
@@ -311,5 +312,20 @@ struct SettingsTests {
         #expect(back.detection.showDebugOverlay)
         let partial = try SettingsStore.decode(Data(#"{"detection":{"fps":"fast"}}"#.utf8))
         #expect(partial.detection.fps == 5)
+    }
+}
+
+/// The preview and the boxes pause while the main window isn't on screen (simplification Batch 4).
+@MainActor @Suite("Preview visibility")
+struct PreviewVisibilityTests {
+    @Test func aWindowNotOnScreenReportsHiddenAndWatchingStops() {
+        let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 120, height: 80), styleMask: [.titled], backing: .buffered, defer: false)
+        w.isReleasedWhenClosed = false
+        let visibility = WindowVisibility()
+        var seen: [Bool] = []
+        visibility.watch(w) { seen.append($0) }
+        #expect(seen == [false] && !visibility.isVisible)   // never ordered front = closed
+        visibility.watch(nil) { _ in Issue.record("no window: no callback") }
+        #expect(seen == [false])
     }
 }
