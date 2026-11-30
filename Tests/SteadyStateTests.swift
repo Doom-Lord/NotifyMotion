@@ -29,7 +29,7 @@ enum AllocationCounter {
     /// Call-site samples (size + 23 return addresses each), only allocated when NM_ALLOC_SITES is set.
     nonisolated(unsafe) static let samples: UnsafeMutablePointer<UnsafeMutableRawPointer?>? =
         ProcessInfo.processInfo.environment["NM_ALLOC_SITES"] != nil ? .allocate(capacity: maxSamples * 24) : nil
-    nonisolated(unsafe) static let sampled = Atomic<Int>(0)
+    static let sampled = Atomic<Int>(0)
 
     static func report() {
         guard let samples else { return }
@@ -55,10 +55,10 @@ enum AllocationCounter {
         }
         for (k, v) in bySite.sorted(by: { $0.value.0 > $1.value.0 }).prefix(40) { print("SITE \(v.0)x \(v.1 / 1024) KB: \(k)") }
     }
-    nonisolated(unsafe) static let all = Atomic<Int>(0)
-    nonisolated(unsafe) static let bytes = Atomic<Int>(0)
-    nonisolated(unsafe) static let large = Atomic<Int>(0)
-    nonisolated(unsafe) static let largeBytes = Atomic<Int>(0)
+    static let all = Atomic<Int>(0)
+    static let bytes = Atomic<Int>(0)
+    static let large = Atomic<Int>(0)
+    static let largeBytes = Atomic<Int>(0)
 
     private static let logger: Logger = { type, _, arg2, arg3, _, _ in
         // MALLOC_LOG_TYPE_ALLOCATE = 2, DEALLOCATE = 4; realloc logs both with the size in arg3
