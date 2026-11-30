@@ -64,4 +64,5 @@ One line each; history is in git.
 ## Build / signing
 - **Ad-hoc signing, no notarisation** (no paid Apple account). Hardened runtime on Release only; Debug keeps Xcode's default so the test bundle can be injected.
 - `START_HERE.md` is local-only (git-ignored).
+- **`ARCHS: arm64` stays set** although Xcode recommends removing it (it would make Release universal); `project.yml` sets `xcodeVersion` so the other recommendations don't reappear after every regenerate.
 - `TabView` uses the macOS 15 `Tab` API (deployment target stays 15).
