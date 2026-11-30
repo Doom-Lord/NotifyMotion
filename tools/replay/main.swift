@@ -269,7 +269,12 @@ for (group, url) in files {
         let o = try await processor.process(frame)
         tally.add(o, t: t)
         if opt.verbose {
-            let ps = o.engine.persons.map { p in String(format: "%.2f", p.detection.score) + (p.rejection.map { "/" + $0.rawValue } ?? "/OK") }
+            let ps = o.engine.persons.map { p in
+                let f = p.detection.feetPoint
+                let side = config.line.flatMap { $0.side(of: f) }.map { $0 == .a ? " A" : " B" } ?? ""
+                return String(format: "%.2f", p.detection.score) + (p.rejection.map { "/" + $0.rawValue } ?? "/OK")
+                    + String(format: "@%.3f,%.3f", f.x, f.y) + side + (p.note.map { " (\($0))" } ?? "")
+            }
             print(String(format: "  %6.1fs ", t) + "persons [\(ps.joined(separator: " "))] birds \(o.engine.birds.count)"
                   + (o.engine.events.isEmpty ? "" : "  TRIGGER " + o.engine.events.map(\.zoneName).joined(separator: ",")))
         }

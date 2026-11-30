@@ -17,6 +17,7 @@ tools/replay/run.sh --settings … --verbose --dump /tmp/dump samples/people   #
   `~/Library/Containers/com.doomlord.NotifyMotion/Data/Library/Application Support/NotifyMotion/settings.json`,
   or a hand-written file with just a `zone` (normalised `points`) and/or a `line` (`start`, `end` as `[x, y]`, `direction` both / aToB / bToA). An older file (schema < 5, with `zones`)
   is converted like the app does: its first enabled zone. `--set key=value` overrides any `FilterSettings` field.
+- `--verbose` prints each person box as `score/reason@feetX,feetY side (note)`; the side (A / B) is shown when a line is set, so you can see whether a track's feet ever reach both sides.
 - Like the app, detection runs on the original frame (ROI crop, second look and dumps all from it).
 - `samples/` is git-ignored: never commit the owner's pictures or settings made from them.
 - Not sandboxed and not shipped; built by its own scheme (`replay`, Release).

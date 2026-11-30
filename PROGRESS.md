@@ -73,6 +73,7 @@ Engineering:
 - 24 h soak on the current build.
 
 ## Recent changes (last 10, newest first)
+- 2026-11-30 Line not firing on the gate clips: the line sat on the gate threshold, where feet are never seen on the far side (gate leaf / bars hide them); replay shows a line ~1 m inside fires on entry and exit. Replay `--verbose` prints feet point + side; placement note in DETECTION_AND_PIGEONS.md.
 - 2026-11-30 Keychain dropped: the SecuritySpy URL is saved whole in settings.json (`auth=<resource token>`, never logged); launch connects without the sheet; one URL field in the login sheet and Settings → Camera; a remembered key is moved out of the Keychain once.
 - 2026-11-30 Tapo hub siren removed (H200 changed DHCP address, no reservation possible on the Jio router): speakers only; `tapo` settings dropped on load, its Keychain item deleted at launch, python-kasa credit and the fake hub tool removed.
 - 2026-11-30 Simplification Batch 6: docs brought up to the final state (CLAUDE.md, DECISIONS, DETECTION), SIMPLIFY.md deleted, final CPU/memory vs baseline.
@@ -82,4 +83,3 @@ Engineering:
 - 2026-11-30 Simplification Batch 2: one crossing line (two points, Both / A→B / B→A, blue with arrow and A/B), minimal tracker, own sound / confidence / 10 s cooldown, shared second look, line snapshots; Library filter by trigger.
 - 2026-11-30 Simplification Batch 1: one zone (feet only), chain = score → second look (beats every other class) → cooldown; Not a person, Calibrate, masks, Advanced, presets, tracker, night profile removed; Detection page; settings schema 5 with backup.
 - 2026-11-30 Simplification Batch 0: `pre-simplify` tag, settings backup, CPU/memory/test baseline; proposed items decided.
-- 2026-11-30 Simplification approved: docs/SIMPLIFY.md (target scope + batches).
