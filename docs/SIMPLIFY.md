@@ -1,6 +1,6 @@
 # Simplification plan — target scope (temporary)
 
-**Status: approved by the owner 2026-11-30, not started.** This file is the target. Where it differs from
+**Status: approved by the owner 2026-11-30; Batch 0 in progress.** This file is the target. Where it differs from
 PRD.md / ARCHITECTURE.md / DETECTION_AND_PIGEONS.md, this file wins; those docs keep describing the
 *current code* and are updated batch by batch as things change. Delete this file in the last batch.
 
@@ -47,14 +47,27 @@ chroma meter · Sensitivity presets · Advanced page · Calibrate size · per-zo
 confidence and cooldown · sound import · "repeat N times" · snapshot Export · detect-stream URL ·
 `files.user-selected.read-write`.
 
-## Proposed — owner decides when Claude Code shows the plan
-- Spoken alerts ("Person detected" / "Zone one" / "Zone two").
-- Getting Started onboarding page.
-- Help → Export Diagnostics (needs a save panel → would need the file entitlement back).
-- Release tooling (`tools/release`, DMG), README install/Gatekeeper guide (README becomes a short project page).
-- Old-settings migration code (schemas 1–4, webcam keys, old camera Keychain item) and its fixtures, replaced by a single conversion of the owner's file (below).
-- `tools/make_icon`; Hikvision-style paths in the RTSP test server (if the capture tests can use the SecuritySpy path instead); CI workflow (keep or drop).
-- Re-convert the model with an FP16 multi-array input (saves ~2 ms CPU per inference) — optional, last.
+## Proposed — decided by the owner 2026-11-30 (all as recommended)
+- Spoken alerts: **removed** (Batch 3).
+- Getting Started onboarding page: **removed** (Batch 5).
+- Help → Export Diagnostics: **removed** (needs a save panel → the file entitlement; `log show` covers it) (Batch 3).
+- Release tooling (`tools/release`, DMG) and the README install/Gatekeeper guide: **removed**; README becomes a short
+  project page with a 2-line "build Release, copy to /Applications" note (Batch 5).
+- Old-settings migration code (schemas 1–4, webcam keys, old camera Keychain item) and its fixtures: **removed**,
+  replaced by the single v4 → v5 conversion (Batch 1).
+- `tools/make_icon`: **removed** (the icon is committed) (Batch 5). Hikvision paths in the test server: already gone;
+  its `--sub` clip goes with the detect stream (Batch 4). CI workflow: **kept**, entitlement check → 2 (Batch 3).
+- FP16 model re-conversion: **skipped for now**; reconsider after Batch 4's measurements.
+
+## Also decided (found while planning)
+- A. The owner's zone "OutsideShop" loses "Any overlap" (→ feet inside) and its 5 % min height; redraw if needed.
+- B. The second zone "MainGate" and its imported sound are dropped (the sound files stay on disk unused); a crossing
+  there is drawn as the line after Batch 2.
+- C. The SwiftData snapshot record keeps its fields (no store migration): `zoneID`/`zoneName`/`zoneColor` name the
+  zone or the line; `notPerson` and `isNight` stay, always false. Existing snapshots stay.
+- D. Loop until Stop keeps a fixed 1 s gap (no setting).
+- E. ROI: the line's bounding box gets an extra 10 % of the frame on each side (a near-horizontal line has no height).
+- F. Second look: the person must beat every other class overlapping it in the crop, not only birds.
 
 ## Settings conversion
 Back up `settings.json` first (copy to `settings.pre-simplify.json` beside it). New schema 5: the first
