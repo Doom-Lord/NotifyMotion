@@ -6,9 +6,17 @@
 
 ## Status
 - Working app on `main`, in daily use on the owner's Mac (SecuritySpy, 2 zones, 5 detect fps, armed).
-- **Next: simplification** to the scope in docs/SIMPLIFY.md (personal use, 1 zone + 1 line, short detection chain, Mac + Tapo alarm). Batch 0 not started.
+- **Next: simplification** to the scope in docs/SIMPLIFY.md (personal use, 1 zone + 1 line, short detection chain, Mac + Tapo alarm). Batch 0 done (baseline below); Batch 1 next.
 - Mode: **polish and refactor**. Released **v1.0.0** (build 9) on GitHub 2026-11-30; new releases only when the owner asks (`tools/release/README.md`).
 - Tests: ~228 (RTSP + Tapo integration suites skip without their test servers). CI: `.github/workflows/ci.yml` (macos-latest, no Neural Engine → CPU limits in `SteadyStateTests`).
+
+## Simplification baseline (Batch 0, 2026-11-30, tag `pre-simplify` = 87b9be8)
+- Tests: 228 in 45 suites, all pass with the RTSP + Tapo test servers up (15 skip without them).
+- CPU, owner's **Debug build launched from Xcode** (under the debugger), armed, live SecuritySpy camera, 5 detect fps,
+  debug overlay on, `ps -o time=` deltas over 300 s: **11.7 %** with the main window open (10.5–13.7 per minute),
+  **9.2 %** with it closed (8.9–9.7). Compare later runs on the same kind of build.
+- Memory (`footprint`): 109 MB one minute after launch → 140 MB after 5 min open → 129 MB after 5 min closed.
+- Settings backup: `settings.pre-simplify.json` next to `settings.json` in the container.
 
 ## Known issues
 - **CoreAudio listener leak**: `leaks` grows ~150 small blocks (≈ 10 KB) per 45 min, CoreAudio `ListenerBinding`s from AVAudioEngine start/stop (engines stop after 30 s idle). Harmless in size; could keep/reuse the engine.
@@ -46,6 +54,7 @@ Engineering:
 - 24 h soak on the current build with the hub set up.
 
 ## Recent changes (last 10, newest first)
+- 2026-11-30 Simplification Batch 0: `pre-simplify` tag, settings backup, CPU/memory/test baseline; proposed items decided.
 - 2026-11-30 Simplification approved: docs/SIMPLIFY.md (target scope + batches).
 - 2026-11-30 v1.0.0 released on GitHub (DMG); README wording updated; Xcode 27.2 recommended settings (arm64 kept).
 - 2026-11-30 Leftover cleanup: CI entitlement check fixed (3), dead code and `VideoSource` protocol removed, SecuritySpy wording in messages, RTSP tests on SecuritySpy URLs.
@@ -55,4 +64,3 @@ Engineering:
 - 2026-11-30 Settings in SecuritySpy's layout: sidebar, card pages, a draft per page with Save / Revert.
 - 2026-11-29 Zones / Ignore Masks pages without their own picture; shapes drawn on the main window.
 - 2026-11-29 External code review: bug fixes, migration moved into `SettingsStore.migrate`, replay decoupled, dead code removed.
-- 2026-11-29 Camera name; Snapshot Library button in the title bar; zones as tabs.
