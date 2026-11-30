@@ -102,15 +102,6 @@ struct SettingsMigrationTests {
         #expect(t == s.sanitized() && t.zone?.minScore == 0.7 && t.filters.minScore == 0.4)
     }
 
-    @Test func anOldLineAndOneAlarmSettingAreDroppedAndTheZoneKept() throws {
-        // the crossing line and "one alarm at a time" were removed on 2026-11-30
-        let json = #"{"schemaVersion":5,"zone":{"name":"Gate","points":[[0,0],[1,0],[1,1]]},"line":{"name":"L","start":[0.1,0.5],"end":[0.9,0.5],"direction":"aToB"},"sound":{"armed":true,"oneAlarmAtATime":true}}"#
-        let s = try SettingsStore.decode(Data(json.utf8))
-        #expect(s.zone?.name == "Gate" && s.sound.armed)
-        let out = try #require(String(data: SettingsStore.encode(s), encoding: .utf8))
-        #expect(!out.contains("\"line\"") && !out.contains("oneAlarmAtATime"))
-    }
-
     @Test func outOfRangeValuesAreClamped() throws {
         let json = #"{"schemaVersion":5,"filters":{"minScore":0.01,"secondLookScore":2},"zone":{"name":"Z","minScore":5,"cooldownSeconds":-3,"points":[[0.1,0.1],[0.5,0.1],[0.5,0.5]]}}"#
         let s = try SettingsStore.decode(Data(json.utf8))
@@ -154,7 +145,7 @@ struct SettingsMigrationTests {
         let store = SettingsStore(fileURL: dir.appending(path: "settings.json"))
         let s = store.load() // no file
         #expect(s.schemaVersion == AppSettings.currentSchemaVersion)
-        #expect(!s.sound.armed && s.zone == nil)
+        #expect(!s.sound.armed && s.zone == nil && s.line == nil)
         try store.save(s)
         #expect(store.load() == s)
     }

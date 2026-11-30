@@ -67,6 +67,7 @@ enum AlarmPolicy {
         /// Same zone is still sounding: triggers don't stack.
         case alreadyPlaying
         /// "One alarm at a time" and another zone is sounding.
+        case otherZonePlaying
         case noSound
 
         var plays: Bool { self == .play }
@@ -77,16 +78,18 @@ enum AlarmPolicy {
             case .disarmed: "disarmed"
             case .muted: "muted"
             case .alreadyPlaying: "already playing"
+            case .otherZonePlaying: "another zone is playing"
             case .noSound: "no sound"
             }
         }
     }
 
     static func decide(zoneID: UUID, armed: Bool, snooze: Snooze, now: Date, playing: Set<UUID>,
-                       hasSound: Bool = true) -> Decision {
+                       oneAlarmAtATime: Bool, hasSound: Bool = true) -> Decision {
         guard armed else { return .disarmed }
         guard !snooze.isActive(at: now) else { return .muted }
         guard !playing.contains(zoneID) else { return .alreadyPlaying }
+        if oneAlarmAtATime, !playing.isEmpty { return .otherZonePlaying }
         guard hasSound else { return .noSound }
         return .play
     }

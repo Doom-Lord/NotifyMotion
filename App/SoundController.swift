@@ -117,7 +117,7 @@ final class SoundController {
         guard let zone = sources.first(where: { $0.id == e.zoneID }) else { return .noSound }
         let url = library.url(for: zone.sound.soundID)
         let decision = AlarmPolicy.decide(zoneID: zone.id, armed: armed, snooze: snooze, now: Date(), playing: playing,
-                                          hasSound: url != nil)
+                                          oneAlarmAtATime: settings.oneAlarmAtATime, hasSound: url != nil)
         lastDecision[zone.id] = decision
         Log.audio.notice("trigger \(zone.name, privacy: .public): \(decision.label, privacy: .public)")
         if decision.plays { play(zone) }
@@ -130,7 +130,7 @@ final class SoundController {
         play(zone, label: "test")
     }
 
-    /// Settings → Alarm: plays the zone as shown on the page (unsaved edits included).
+    /// Settings → Detection: plays the zone or line as shown on the page (unsaved edits included).
     func test(_ source: some AlarmSource) {
         play(source, label: "test")
     }
@@ -258,14 +258,17 @@ final class SoundController {
         globalFallback != nil || sources.contains { zoneFallback($0) != nil }
     }
 
-    /// The zone, if there is one: everything that plays a sound.
+    /// The zone and the line (whichever exist): everything that plays a sound.
     private var sources: [any AlarmSource] {
-        camera.settings.zone.map { [$0] } ?? []
+        var out: [any AlarmSource] = []
+        if let z = camera.settings.zone { out.append(z) }
+        if let l = camera.settings.line { out.append(l) }
+        return out
     }
 
     // MARK: - Per-zone settings
 
-    /// The zone's sound (by its id).
+    /// The zone's or the line's sound (by its id).
     func updateSound(_ zoneID: UUID, _ change: (inout ZoneSound) -> Void) {
         guard let old = sources.first(where: { $0.id == zoneID })?.sound else { return }
         func edit(_ sound: inout ZoneSound) {
@@ -275,11 +278,14 @@ final class SoundController {
         }
         camera.updateSettings { s in
             if s.zone?.id == zoneID { edit(&s.zone!.sound) }
+            if s.line?.id == zoneID { edit(&s.line!.sound) }
         }
         guard let new = sources.first(where: { $0.id == zoneID })?.sound else { return }
         if new.soundID != old.soundID { prepare(new.soundID) }
         if new.outputDeviceUID != old.outputDeviceUID { updateRouting() }
     }
+
+    func setOneAlarmAtATime(_ on: Bool) { camera.updateSettings { $0.sound.oneAlarmAtATime = on } }
 
     func setLoopMax(_ seconds: Double) { camera.updateSettings { $0.sound.loopMaxSeconds = seconds; $0.sound = $0.sound.sanitized() } }
 

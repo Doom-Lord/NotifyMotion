@@ -5,13 +5,13 @@ Native macOS app for **personal use**, in daily use on the owner's Mac. We are *
 The repo stays public (GPL), but nothing is distributed: the owner builds Release and copies it to /Applications.
 
 One camera, watched **only through SecuritySpy's RTSP re-stream** (one URL with `cameraNum=` + `auth=<resource token>`, saved in settings.json)
-→ on-device **YOLOv9-s** person detection (Core ML, Neural Engine) → **one polygon zone** (feet / legs / any overlap)
-→ a short chain: score ≥ 0.50 → **second look** ≥ 0.60 on a full-res
+→ on-device **YOLOv9-s** person detection (Core ML, Neural Engine) → **one polygon zone** (feet inside) and
+**one crossing line** (Both / A→B / B→A) → a short chain: score ≥ 0.50 → **second look** ≥ 0.60 on a full-res
 crop → cooldown → per-trigger **built-in tone** on a chosen output (Play once / Loop until Stop)
 → a **snapshot library** of events that played a sound.
 Main window = the live preview only (drawing pauses while it is hidden); everything else is in a **Settings
-window with a sidebar where each page edits a draft and applies on Save** (Detection: Zone | Detector,
-Alarm: Zone | General tabs). Menu-bar shield, keeps running when the window closes.
+window with a sidebar where each page edits a draft and applies on Save** (Detection and Alarm have
+Zone | Line tabs). Menu-bar shield, keeps running when the window closes.
 No video recording, no cloud, no account, no telemetry.
 
 **Removed on purpose — don't bring back** (old settings files are converted away from them; tag `pre-simplify`
@@ -22,8 +22,7 @@ the separate Settings picture; the second zone, ignore masks, size/shape filters
 snapshot Export, Export Diagnostics and the file entitlement; the Getting Started guide; release/DMG tooling;
 the Tapo H200 hub siren (2026-11-30: its DHCP address changed and the owner uses speakers only; old
 settings drop the `tapo` block); the Keychain (opt-in key storage, 2026-11-30: the URL with its token is in
-settings.json now; a remembered key is moved there once); the crossing line and "One alarm at a time"
-(2026-11-30: the gate hid people stepping through; old settings ignore `line`).
+settings.json now; a remembered key is moved there once).
 
 ## Tech stack (do not change without asking)
 - Swift 6 (strict concurrency), SwiftUI app lifecycle, AppKit where SwiftUI can't (preview, overlays, window chrome).
@@ -60,7 +59,7 @@ settings.json now; a remembered key is moved there once); the crossing line and 
 | PROGRESS.md | always (short: status, known issues, backlog, recent changes) |
 | docs/PRD.md | changing or checking user-visible behaviour |
 | docs/ARCHITECTURE.md | touching module structure, threading, settings/migration, data flow |
-| docs/DETECTION_AND_PIGEONS.md | the detection chain, second look, ROI, replay results |
+| docs/DETECTION_AND_PIGEONS.md | the detection chain, second look, ROI, line tracker, replay results |
 | docs/DECISIONS.md | before undoing something that looks odd (it may be deliberate) |
 | docs/PERMISSIONS_AND_PRIVACY.md | entitlements, credentials, network, data on disk |
 | docs/LICENSING.md | adding/changing a third-party component or the model |
@@ -102,7 +101,7 @@ CPU: Debug is -Onone, so keep per-pixel/per-anchor loops in vImage/vDSP. Measure
 App/                 SwiftUI app: windows, Settings pages + chrome, controllers (Camera, Detection, Sound, Library), overlays
 Sources/Capture/     RTSPSource, VideoDecoder, AnnexB, FrameHub, RTSPURL (SecuritySpy URL rules, redaction)
 Sources/Detection/   ModelRunner, Letterbox, YOLOPostprocess, Rejection, Regions (ROI, second look), DetectionEngine, FrameProcessor, DetectionPipeline, Detection
-Sources/Zones/       Zone (+ AlarmSource), Geometry, PolygonEditor, ZoneState
+Sources/Zones/       Zone, CrossingLine, Geometry, PolygonEditor, LineEditor, ZoneState, LineState
 Sources/Audio/       AudioDeviceList, SoundPlayer, SoundLibrary, AlarmPolicy
 Sources/Library/     SnapshotStore, SnapshotModel, SnapshotRenderer, Retention
 Sources/Settings/    AppSettings (+ migration), FilterSettings, SoundSettings, LibrarySettings, SettingsDraft, SettingsPages, TolerantDecoding

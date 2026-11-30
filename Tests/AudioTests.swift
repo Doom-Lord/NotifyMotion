@@ -88,8 +88,8 @@ private func dev(_ uid: String, _ id: AudioDeviceID = 1, transport: UInt32 = kAu
     let a = UUID(), b = UUID()
     let now = Date(timeIntervalSince1970: 1_000_000)
 
-    func decide(armed: Bool = true, snooze: Snooze = .off, playing: Set<UUID> = [], zone: UUID? = nil) -> AlarmPolicy.Decision {
-        AlarmPolicy.decide(zoneID: zone ?? a, armed: armed, snooze: snooze, now: now, playing: playing)
+    func decide(armed: Bool = true, snooze: Snooze = .off, playing: Set<UUID> = [], one: Bool = false, zone: UUID? = nil) -> AlarmPolicy.Decision {
+        AlarmPolicy.decide(zoneID: zone ?? a, armed: armed, snooze: snooze, now: now, playing: playing, oneAlarmAtATime: one)
     }
 
     @Test func playsWhenArmed() { #expect(decide() == .play) }
@@ -103,6 +103,10 @@ private func dev(_ uid: String, _ id: AudioDeviceID = 1, transport: UInt32 = kAu
 
     @Test func sameZoneDoesNotStack() { #expect(decide(playing: [a]) == .alreadyPlaying) }
     @Test func otherZoneMixes() { #expect(decide(playing: [b]) == .play) }
+    @Test func oneAlarmAtATime() {
+        #expect(decide(playing: [b], one: true) == .otherZonePlaying)
+        #expect(decide(playing: [], one: true) == .play)
+    }
 }
 
 @Suite struct SoundLibraryTests {
@@ -162,18 +166,19 @@ private func dev(_ uid: String, _ id: AudioDeviceID = 1, transport: UInt32 = kAu
 
     @Test func removedSoundsAndModesFallBack() throws {
         // spoken / imported sounds and "repeat N" (removed 2026-11-30) → the doorbell, played once
-        let json = #"{"schemaVersion":5,"zone":{"name":"Gate","points":[[0,0],[1,0],[1,1]],"sound":{"soundID":"spoken:zone-one","mode":"repeatCount","repeatCount":4,"gapSeconds":2}},"sound":{"imported":[{"name":"Bark","fileName":"x.wav","duration":1}]}}"#
+        let json = #"{"schemaVersion":5,"zone":{"name":"Gate","points":[[0,0],[1,0],[1,1]],"sound":{"soundID":"spoken:zone-one","mode":"repeatCount","repeatCount":4,"gapSeconds":2}},"line":{"name":"L","start":[0.1,0.5],"end":[0.9,0.5],"sound":{"soundID":"imported:9D1C2B3A-4E5F-4A6B-8C7D-0E1F2A3B4C5D","mode":"loop"}},"sound":{"imported":[{"name":"Bark","fileName":"x.wav","duration":1}]}}"#
         let s = try SettingsStore.decode(Data(json.utf8))
         #expect(s.zone?.sound.soundID == ZoneSound.defaultSoundID && s.zone?.sound.mode == .once)
+        #expect(s.line?.sound.soundID == ZoneSound.defaultSoundID && s.line?.sound.mode == .loop)
     }
 
     @Test func badSoundFieldsDontDropTheZone() throws {
-        let json = #"{"zones":[{"name":"Gate","color":"blue","points":[[0,0],[1,0],[1,1]],"sound":{"mode":"bogus","volume":"loud","soundID":"builtin:bell-ding"}}],"sound":{"armed":"yes","loopMaxSeconds":300}}"#
+        let json = #"{"zones":[{"name":"Gate","color":"blue","points":[[0,0],[1,0],[1,1]],"sound":{"mode":"bogus","volume":"loud","soundID":"builtin:bell-ding"}}],"sound":{"armed":"yes","oneAlarmAtATime":true}}"#
         let s = try SettingsStore.decode(Data(json.utf8))
         let z = try #require(s.zone)
         #expect(z.sound.soundID == "builtin:bell-ding")
         #expect(z.sound.mode == .once && z.sound.volume == 0.8)
-        #expect(!s.sound.armed && s.sound.loopMaxSeconds == 300)
+        #expect(!s.sound.armed && s.sound.oneAlarmAtATime)
     }
 }
 

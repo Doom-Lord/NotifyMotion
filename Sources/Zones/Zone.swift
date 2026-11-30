@@ -2,19 +2,6 @@
 import CoreGraphics
 import Foundation
 
-/// Something that plays a sound when it fires: the zone, or its sound on the Alarm page (PRD §5).
-protocol AlarmSource: Sendable {
-    /// "zone", for help texts.
-    var kindName: String { get }
-    var id: UUID { get }
-    var name: String { get }
-    var sound: ZoneSound { get set }
-}
-
-extension Zone: AlarmSource {
-    var kindName: String { "zone" }
-}
-
 /// The detection zone (PRD §4): a polygon on the ground where people walk. A person counts when the
 /// bottom-centre of their box (the feet point) is inside, or by the zone's `rule` their legs or any part.
 struct Zone: Codable, Equatable, Sendable, Identifiable {

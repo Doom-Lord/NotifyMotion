@@ -3,7 +3,8 @@ import AppKit
 import QuartzCore
 import SwiftUI
 
-/// Boxes over the live preview (PRD §3): `Human 87%` in green when it counts (in the zone by its rule), grey when it is detected but ignored. The debug overlay adds the
+/// Boxes over the live preview (PRD §3): `Human 87%` in green when it counts (in the zone by its rule, or
+/// crossing the line this frame), grey when it is detected but ignored. The debug overlay adds the
 /// reason next to each grey box, birds, low-score persons, the detect region (ROI crop) and a HUD.
 ///
 /// The boxes are Core Animation layers in a plain NSView that the `DetectionController` feeds
@@ -37,7 +38,7 @@ struct DetectionOverlay: View {
         var note: String?
     }
 
-    /// Green = counts (in the zone); grey = ignored. Low-score boxes and reasons only in the debug overlay.
+    /// Green = counts (zone or line crossing); grey = ignored. Low-score boxes and reasons only in the debug overlay.
     static func style(for a: PersonAnnotation, debug: Bool) -> Style? {
         let note = boxNote(a.note)
         guard let why = a.rejection else { return Style(color: .systemGreen, note: debug ? note : nil) }
@@ -48,7 +49,7 @@ struct DetectionOverlay: View {
 
     /// The engine's note without its cooldown parts: the title-bar badges show cooldowns (owner, 2026-11-30).
     static func boxNote(_ note: String?) -> String? {
-        let parts = (note ?? "").components(separatedBy: " · ").filter { !$0.isEmpty && $0 != "cooldown" }
+        let parts = (note ?? "").components(separatedBy: " · ").filter { !$0.isEmpty && $0 != "cooldown" && $0 != "line cooldown" }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 

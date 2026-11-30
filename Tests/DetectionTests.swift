@@ -475,6 +475,9 @@ struct OverlayGeometryTests {
         #expect(DetectionOverlay.label(for: retry.detection, style: y) == "Human 80% · second look failed (re-check 0.40)")
         // cooldowns are title-bar badges, not box notes
         #expect(DetectionOverlay.label(for: counts.detection, style: DetectionOverlay.style(for: counts, debug: true)!) == "Human 87%")
+        let crossed = PersonAnnotation(detection: Detection(classID: 0, score: 0.874, rect: .zero), rejection: nil,
+                                       note: "cooldown · crossed A→B · line cooldown")
+        #expect(DetectionOverlay.label(for: crossed.detection, style: DetectionOverlay.style(for: crossed, debug: true)!) == "Human 87% · crossed A→B")
         #expect(DetectionOverlay.birdStyle(debug: true) != nil)
     }
 }

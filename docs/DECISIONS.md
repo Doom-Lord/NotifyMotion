@@ -6,7 +6,7 @@ One line each; history is in git.
 ## Product / scope
 - **SecuritySpy re-stream only** (owner, 2026-11-30): the camera keeps one connection (SecuritySpy's). A URL without `cameraNum=` is refused; old direct-camera settings fall back to the default `localhost:8000` URL and an old camera login in the Keychain is deleted (by the one-time migration below).
 - **No webcam** (owner, 2026-11-30): removes the Camera and USB entitlements entirely.
-- **Personal use, simplified** (owner, 2026-11-30; the plan ran in 6 batches, `git show 790ade7:docs/SIMPLIFY.md`; tag `pre-simplify` = before): one zone (the crossing line went later the same day), the short chain below, Mac sound only, 2 entitlements. No releases/DMG and no Getting Started guide (a first launch shows the login sheet); build Release and copy it to /Applications. The repo stays public, so LICENSE, notices, SPDX headers and the About credits stay.
+- **Personal use, simplified** (owner, 2026-11-30; the plan ran in 6 batches, `git show 790ade7:docs/SIMPLIFY.md`; tag `pre-simplify` = before): one zone + one line, the short chain below, Mac sound only, 2 entitlements. No releases/DMG and no Getting Started guide (a first launch shows the login sheet); build Release and copy it to /Applications. The repo stays public, so LICENSE, notices, SPDX headers and the About credits stay.
 - **Tapo hub siren removed** (owner, 2026-11-30): the H200 has no static-IP setting, the router (Jio) allows no DHCP reservation, so the hub's address changed and the siren silently stopped. Alerts are Mac speakers only. Old settings need no conversion (tolerant decoding ignores `tapo` / `ringsHub`); its Keychain item was deleted at launch until the Keychain was dropped (same day). The code is in git history before this change.
 - **One stream, no detect stream** (removed 2026-11-30, simplification Batch 4): the ROI crop and second look need the full frame anyway, and a smaller second stream made SecuritySpy re-encode. Decode cost is set by the camera's frame rate instead (10–15 fps is enough).
 - **Disarmed = detection keeps running, no sound** (zones can be tuned silently). Arm state is saved; mute/snooze is memory only. Test Sound plays even when disarmed/muted.
@@ -32,8 +32,9 @@ One line each; history is in git.
 - **One zone, always orange** (owner, 2026-11-30): the second zone was unused. Old files keep their first enabled zone (its old "any overlap" rule is not carried over).
 - **Zone rule: Feet inside (default) / Legs inside / Any overlap** (owner, 2026-11-30): feet only was too strict when feet are hidden (gate bars); "any overlap" was removed earlier because it let pigeons on the wall above count, so feet stays the default and the looser rules are opt-in. Legs = the bottom 40 % of the box (`ZoneRule.legsFraction`). No schema bump: `rule` is read tolerantly, missing = feet.
 - **Second look must beat every other class** overlapping the person, not only birds (owner, 2026-11-30): a dog or a pigeon scored as both stays out.
-- **Cooldown is per trigger (the zone's own, default 30 s); the 3 s second-look retry is a constant**: nobody tuned it. Re-arm when empty became a per-zone setting (owner, 2026-11-30; default 5 s as before, 0 = off).
-- **Crossing line removed** (owner, 2026-11-30): at this gate the leaf and the bars hide whoever steps through, so the tracker rarely saw feet on both sides within 1.5 s and missed real entries; moving the line ~1 m inside helped on two clips but the owner still found it unreliable. With it went its tracker, editor, tabs and "One alarm at a time" (meaningless with one trigger). Old settings keep loading: `line` and `oneAlarmAtATime` are ignored and dropped on the next save; old line snapshots stay in the library under their name. A gate-open detector is the proposed replacement (Backlog).
+- **Cooldown is per trigger (the zone's own, default 30 s; the line's own, default 10 s); the 3 s second-look retry is a constant**: nobody tuned it. Re-arm when empty became a per-zone setting (owner, 2026-11-30; default 5 s as before, 0 = off).
+- **Line crossing (Batch 2)**: the tracker exists only for the line (the zone needs none). A track's "previous point" is its last feet point *off* the line, so standing exactly on it and stepping off still counts once. A direction is used up per track only when it **fires** (a crossing in the cooldown or with a failed look isn't), so the cooldown is what stops jitter; a failed second look blocks that track's re-checks for 3 s instead (no inference per frame for something hovering on the line). The zone and the line share one second look when they pick the same box.
+- **Line sides: A = left of P1 → P2 on the picture**, so the labels follow how it was drawn. The line got no settings-schema bump: `line` is a new optional key, read tolerantly.
 - **ROI and second-look sizes are constants** (margin 0.15, min 640 px; padding 0.3, min 160 px): never changed from the defaults.
 - **Model 640 on `.all` (Neural Engine)**; 320 not bundled (halves pixels on far people — exactly what separates people from pigeons); yolov9-t not needed (~5 ms CPU per inference at 640).
 - **Model scales pixels by 1/255 internally**; Swift feeds a 640×640 BGRA buffer directly.
@@ -41,8 +42,8 @@ One line each; history is in git.
 - **Post-processing in vImage/vDSP, not hand SIMD / generic loops**: the owner runs -Onone Debug builds, where generic Swift is 10–20× slower.
 - **`ModelRunner` = actor on its own serial dispatch queue** calling synchronous Core ML (async variant needs sending non-Sendable `MLModel`; blocking a cooperative thread stalls others).
 - **Overlay = Core Animation layers fed directly**: SwiftUI invalidation re-laid-out the window at ~10 ms main-thread per update.
-- **ROI and second look crop the detected frame itself** (one stream); ROI headroom 35 % of frame height above zones (people stand up out of ground zones).
-- **Second look on the zone's best person only**; a fail blocks re-checks for 3 s while someone is still inside (a pigeon mustn't cost an extra inference every frame).
+- **ROI and second look crop the detected frame itself** (one stream); ROI headroom 35 % of frame height above zones (people stand up out of ground zones); the line's ROI box gets +10 % of the frame on each side (a near-horizontal line has no height, and the people crossing it stand beside it).
+- **Second look on the zone's best person (and the line's best crosser) only**; a fail blocks re-checks for 3 s while someone is still inside (a pigeon mustn't cost an extra inference every frame).
 - **The zone's min confidence is optional** (nil = the global one).
 - **Fixture rule**: best class per anchor, keep ≥ 0.25 if person/bird, class-wise NMS 0.45 (YOLO's own behaviour). Fixture images are CC0 Wikimedia photos, never `samples/`.
 - **`tools/replay` is an unsandboxed CLI target** sharing `FrameProcessor` (the sandboxed app can't read `samples/`); Settings imports nothing from Audio/Library so replay stays small.
@@ -57,14 +58,14 @@ One line each; history is in git.
 - **No file entitlement** (owner, 2026-11-30): snapshot Export, sound import and Export Diagnostics were the only users of `files.user-selected.read-write`, so all three went with it. Show in Finder (`NSWorkspace.activateFileViewerSelecting` on the container) and drag-out need no entitlement.
 - **Render off the main actor; write files before the index**; `reconcile` at launch cleans either half.
 - **JPEG 0.8, no metadata**. Retention: either limit can be off, never both.
-- **SwiftData `SnapshotRecord` keeps `notPerson` and `isNight`** (always false now; `zoneID`/`zoneName`/`zoneColor` name the zone, or the line for snapshots saved before it was removed): dropping them would need a store migration for no gain.
+- **SwiftData `SnapshotRecord` keeps `notPerson` and `isNight`** (always false now; `zoneID`/`zoneName`/`zoneColor` name the zone or the line): dropping them would need a store migration for no gain.
 - Large view is a sheet (accepted ~250 ms animation pause).
 
 ## Settings / app
 - **Tolerant per-field decoding; old files are converted inside the decoder** (schema < 5 → `convertedZone`), with a `settings.v<N>.json` backup first. The step-by-step migrations of schemas 1–4 were removed (owner, 2026-11-30): only the owner's schema 4 file mattered.
 - **Settings saves go through one serial queue** (older snapshots used to win races).
 - **Debug test URL is session-only**: saves keep writing the real camera.
-- **Debug-only clip playback by drag and drop, no file entitlement** (owner, 2026-11-30): to test the zone on recordings in the real app. A drop is the user's own choice of file, so the sandbox hands the app read access with the drop; an Open panel would need `files.user-selected.read-only` (a 3rd entitlement, declined). AVAssetReader reads the file (AVFoundation *file* decoding, not capture, so no camera prompt). Compiled out of Release. Settings and the saved camera are untouched; triggers do play and save snapshots, like the camera.
+- **Debug-only clip playback by drag and drop, no file entitlement** (owner, 2026-11-30): to test the zone and the line on recordings in the real app. A drop is the user's own choice of file, so the sandbox hands the app read access with the drop; an Open panel would need `files.user-selected.read-only` (a 3rd entitlement, declined). AVAssetReader reads the file (AVFoundation *file* decoding, not capture, so no camera prompt). Compiled out of Release. Settings and the saved camera are untouched; triggers do play and save snapshots, like the camera.
 - **Main-thread hang monitor opt-in** (`NOTIFYMOTION_DEBUG_HANGS=1`).
 
 ## Build / signing

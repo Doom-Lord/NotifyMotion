@@ -6,12 +6,13 @@ import Foundation
 import Synchronization
 
 /// Debug builds only: a local video clip played as if it were the camera (owner request 2026-11-30, for
-/// testing the zone on recordings). The file comes from a drop on the main window, so the
+/// testing the zone and the line on recordings). The file comes from a drop on the main window, so the
 /// sandbox grants read access without a file entitlement (docs/DECISIONS.md).
 ///
 /// Decodes with AVAssetReader to the same NV12 (`420v`, IOSurface) frames as `VideoDecoder`, paced at
 /// the clip's own timestamps, and publishes them to the hub stamped with the current time. Loops with a
-/// gap of `loopGap` without frames between the clip's end and its start.
+/// gap of `loopGap` without frames, so the line tracker forgets the last position (1.5 s) instead of
+/// seeing a jump from the clip's end to its start as a crossing.
 final class ClipSource: @unchecked Sendable {
     static let loopGap: Duration = .seconds(2)
 

@@ -3,11 +3,12 @@ import SwiftUI
 
 /// Settings → Detection tabs.
 enum DetectionTab: String, CaseIterable, Identifiable, Sendable {
-    case zone, detector
+    case zone, line, detector
     var id: Self { self }
     var title: String {
         switch self {
         case .zone: "Zone"
+        case .line: "Line"
         case .detector: "Detector"
         }
     }
@@ -15,11 +16,12 @@ enum DetectionTab: String, CaseIterable, Identifiable, Sendable {
 
 /// Settings → Alarm tabs.
 enum AlarmTab: String, CaseIterable, Identifiable, Sendable {
-    case zone, general
+    case zone, line, general
     var id: Self { self }
     var title: String {
         switch self {
         case .zone: "Zone"
+        case .line: "Line"
         case .general: "General"
         }
     }

@@ -7,10 +7,12 @@ struct SoundSettings: Codable, Equatable, Sendable {
 
     /// Arm/Disarm (⌘⇧A). Disarmed = detection and the overlay keep running, no sound.
     var armed = false
-    /// Output for the zone unless it picks its own; nil = system default (PRD §5).
+    /// Output for the zone and the line unless they pick their own; nil = system default (PRD §5).
     var outputDeviceUID: String?
     /// Last name seen for `outputDeviceUID`, to show "HomePod (not connected)".
     var outputDeviceName: String?
+    /// The zone's or the line's trigger does not play while the other one's sound is still playing.
+    var oneAlarmAtATime = false
     /// "Loop until Stop" safety auto-stop (default 2 min, Q4).
     var loopMaxSeconds: Double = 120
     init() {}
@@ -21,6 +23,7 @@ struct SoundSettings: Codable, Equatable, Sendable {
         armed = c.value(.armed, d.armed)
         outputDeviceUID = c.optional(.outputDeviceUID)
         outputDeviceName = c.optional(.outputDeviceName)
+        oneAlarmAtATime = c.value(.oneAlarmAtATime, d.oneAlarmAtATime)
         loopMaxSeconds = c.value(.loopMaxSeconds, d.loopMaxSeconds)
     }
 
