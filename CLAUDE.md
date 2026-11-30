@@ -65,8 +65,8 @@ xcodebuild -project NotifyMotion.xcodeproj -scheme NotifyMotion -derivedDataPath
 open build/Build/Products/Debug/NotifyMotion.app
 /usr/bin/log show --last 5m --predicate 'subsystem == "com.doomlord.NotifyMotion"'   # zsh has a `log` builtin, use the full path
 
-# Local RTSP test server: SecuritySpy-style /stream?cameraNum=0 (main) and =1 (sub) with the TEST key TESTKEY123,
-# plus Hikvision-style paths + digest login testuser/testpass used only by the capture tests. Integration tests run while it is up.
+# Local RTSP test server: SecuritySpy-style /stream?cameraNum=0 (main) and =1 (sub) with the TEST key TESTKEY123
+# (the default --url-key). Integration tests run while it is up.
 (cd tools/rtsp_test_server && mkdir -p work && swift make_stream.swift h264 1280 720 25 10 work/main.264 && swift make_stream.swift h264 640 360 25 10 work/sub.264 && python3 server.py --sub work/sub.264 --url-key TESTKEY123)
 # Debug only: skip the login sheet (session only; settings.json keeps the real camera)
 NOTIFYMOTION_DEBUG_RTSP_URL='rtsp://127.0.0.1:8554/stream?cameraNum=0&auth=TESTKEY123' NOTIFYMOTION_DEBUG_DETECT_URL='rtsp://127.0.0.1:8554/stream?cameraNum=1' build/Build/Products/Debug/NotifyMotion.app/Contents/MacOS/NotifyMotion

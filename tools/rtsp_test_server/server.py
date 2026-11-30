@@ -3,16 +3,13 @@
 """
 Tiny RTSP server for testing NotifyMotion's RTSPSource on localhost (Python stdlib only).
 
-Serves Annex-B clips (made by make_stream.swift) in a loop on Hikvision-style paths:
-  rtsp://127.0.0.1:8554/Streaming/Channels/101   main stream (--main)
-  rtsp://127.0.0.1:8554/Streaming/Channels/102   sub-stream  (--sub; omit to test "no sub-stream")
-and on SecuritySpy-style re-stream paths (what the app connects to; other query parameters ignored):
-  rtsp://127.0.0.1:8554/stream?cameraNum=0       the main clip
-  rtsp://127.0.0.1:8554/stream?cameraNum=1       the sub clip (if --sub)
+Serves Annex-B clips (made by make_stream.swift) in a loop on SecuritySpy-style re-stream paths
+(what the app connects to; other query parameters ignored, any other path or camera is 404):
+  rtsp://127.0.0.1:8554/stream?cameraNum=0&auth=KEY   the main clip (--main)
+  rtsp://127.0.0.1:8554/stream?cameraNum=1&auth=KEY   the sub clip (--sub; omit to test "no detect stream")
 
-Digest authentication with throwaway TEST credentials (default testuser / testpass — not a real
-camera login). With --url-key KEY a SecuritySpy-style `?auth=KEY` in the URL is accepted instead
-(TEST key only). RTP over the RTSP TCP connection only (UDP is refused, like the app). H.264 (RFC 6184) and H.265 (RFC 7798).
+Like SecuritySpy's API key, `auth=KEY` must be in the URL (--url-key, default the TEST key
+TESTKEY123 — never a real key); anything else gets 401. RTP over the RTSP TCP connection only (UDP is refused, like the app). H.264 (RFC 6184) and H.265 (RFC 7798).
 
 Control port (plain TCP, default 8555), one command per connection:
   echo "stall 8" | nc 127.0.0.1 8555   # keep sockets open but send nothing for 8 s (cable pulled)
@@ -21,7 +18,6 @@ Control port (plain TCP, default 8555), one command per connection:
 """
 import argparse
 import base64
-import hashlib
 import os
 import random
 import re
@@ -198,22 +194,7 @@ class Session:
 
 
 # ---------------------------------------------------------------- RTSP handling
-def md5(s):
-    return hashlib.md5(s.encode()).hexdigest()
-
-
-def parse_digest(value):
-    out = {}
-    for part in value[len("Digest "):].split(","):
-        if "=" in part:
-            k, v = part.strip().split("=", 1)
-            out[k.strip()] = v.strip().strip('"')
-    return out
-
-
 def handle_client(conn, addr, clips, args, control):
-    nonce = "%032x" % random.getrandbits(128)
-    realm = "NotifyMotionTest"
     session = None
     buf = b""
     conn.settimeout(None)
@@ -269,33 +250,19 @@ def handle_client(conn, addr, clips, args, control):
                 reply(cseq, 200, "OK", ["Public: OPTIONS, DESCRIBE, SETUP, PLAY, TEARDOWN, GET_PARAMETER"])
                 continue
 
-            # Digest auth on everything else
-            auth = hdrs.get("authorization", "")
-            ok = False
-            if auth.startswith("Digest "):
-                d = parse_digest(auth)
-                ha1 = md5(f"{args.user}:{realm}:{args.password}")
-                ha2 = md5(f"{method}:{d.get('uri', '')}")
-                if "qop" in d:
-                    expect = md5(f"{ha1}:{d.get('nonce')}:{d.get('nc')}:{d.get('cnonce')}:{d.get('qop')}:{ha2}")
-                else:
-                    expect = md5(f"{ha1}:{d.get('nonce')}:{ha2}")
-                ok = d.get("username") == args.user and d.get("response") == expect
             # SecuritySpy API key in the URL; FFmpeg appends /trackID=1 after the query on SETUP
-            if not ok and args.url_key and re.search(r"[?&]auth=" + re.escape(args.url_key) + r"(?:[&/]|$)", url):
-                ok = True
-            if not ok:
-                if auth:
-                    log(f"{addr[1]} auth FAILED for user {parse_digest(auth).get('username') if auth.startswith('Digest ') else '?'}")
-                reply(cseq, 401, "Unauthorized", [f'WWW-Authenticate: Digest realm="{realm}", nonce="{nonce}"'])
+            if not re.search(r"[?&]auth=" + re.escape(args.url_key) + r"(?:[&/]|$)", url):
+                log(f"{addr[1]} auth FAILED (no or wrong auth= key)")
+                reply(cseq, 401, "Unauthorized")
                 continue
 
             path = "/" + url.split("://", 1)[-1].split("/", 1)[-1]
-            channel = path.split("?")[0].rstrip("/").split("/trackID")[0]
-            if channel.lower() in ("/stream", "/++stream"):
+            camera = None
+            if path.split("?")[0].rstrip("/").split("/trackID")[0].lower() in ("/stream", "/++stream"):
                 num = re.search(r"[?&]cameraNum=(\d+)", path, re.IGNORECASE)
-                channel = {"0": "/streaming/channels/101", "1": "/streaming/channels/102"}.get(num.group(1) if num else "", "")
-            clip = clips.get(channel.lower())
+                camera = num.group(1) if num else None
+            channel = f"cameraNum={camera}"
+            clip = clips.get(camera)
 
             if method == "DESCRIBE":
                 if not clip:
@@ -372,20 +339,18 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--port", type=int, default=8554)
     p.add_argument("--control-port", type=int, default=8555)
-    p.add_argument("--user", default="testuser")      # TEST credentials only
-    p.add_argument("--password", default="testpass")  # TEST credentials only
-    p.add_argument("--url-key", default=None, help="also accept ?auth=<key> in the URL, like SecuritySpy (TEST key only)")
+    p.add_argument("--url-key", default="TESTKEY123", help="the auth=<key> the URL must carry, like SecuritySpy's API key (TEST key only)")
     p.add_argument("--main", default=os.path.join(here, "work/main.264"))
-    p.add_argument("--sub", default=None, help="sub-stream clip for /102 (omit = no sub-stream)")
+    p.add_argument("--sub", default=None, help="clip for cameraNum=1, the detect stream (omit = none)")
     p.add_argument("--fps", type=int, default=25)
     p.add_argument("--no-sprop", action="store_true", help="no parameter sets in SDP (in-band only)")
     p.add_argument("--inband-params", action="store_true", help="also send SPS/PPS before keyframes")
     args = p.parse_args()
 
     codec_of = lambda path: "hevc" if path.endswith((".265", ".hevc")) else "h264"
-    clips = {"/streaming/channels/101": Clip(args.main, codec_of(args.main), args.fps)}
+    clips = {"0": Clip(args.main, codec_of(args.main), args.fps)}
     if args.sub:
-        clips["/streaming/channels/102"] = Clip(args.sub, codec_of(args.sub), args.fps)
+        clips["1"] = Clip(args.sub, codec_of(args.sub), args.fps)
     control = Control()
     threading.Thread(target=control_loop, args=(args.control_port, control), daemon=True).start()
 
@@ -393,7 +358,7 @@ def main():
     s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     s.bind(("127.0.0.1", args.port))
     s.listen()
-    log(f"serving {', '.join(f'{k} ({c.codec}, {len(c.aus)} AUs)' for k, c in clips.items())} on rtsp://127.0.0.1:{args.port}")
+    log(f"serving {', '.join(f'cameraNum={k} ({c.codec}, {len(c.aus)} AUs)' for k, c in clips.items())} on rtsp://127.0.0.1:{args.port}")
     while True:
         conn, addr = s.accept()
         if control.down():

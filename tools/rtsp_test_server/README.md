@@ -17,8 +17,8 @@ python3 server.py --port 8564 --control-port 8565 --main work/main.265 --no-spro
 ```
 
 - `work/` is git-ignored: clips made from `samples/` contain the owner's footage and must never be committed.
-- URLs: SecuritySpy-style `rtsp://127.0.0.1:8554/stream?cameraNum=0&auth=<key>` (main) and `cameraNum=1` (the `--sub` clip) when started with `--url-key <key>` (the app only accepts these); `Tests/RTSPIntegrationTests.swift` uses these with the TEST key `TESTKEY123`. Hikvision-style `/Streaming/Channels/101` (and `/102`) with the digest login below still work, but nothing uses them any more.
-- Login: Digest, throwaway **test** credentials `testuser` / `testpass` (change with `--user/--password`).
+- URLs (SecuritySpy-style, the only kind the app accepts): `rtsp://127.0.0.1:8554/stream?cameraNum=0&auth=<key>` (main) and `cameraNum=1` (the `--sub` clip). Any other path or camera number is 404.
+- Key: the URL must carry `auth=<key>`, the throwaway **test** key `TESTKEY123` by default (`--url-key` to change it); no key or a wrong one gets 401.
 - Simulate failures through the control port: `echo "stall 8" | nc 127.0.0.1 8555` (socket open,
   no data, like a pulled cable), `echo "down 6" | nc …` (camera off), `echo drop | nc …` (reboot).
 - `Tests/RTSPIntegrationTests.swift` runs automatically when the server is up (it's skipped in CI).
