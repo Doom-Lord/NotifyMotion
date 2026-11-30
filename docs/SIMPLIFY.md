@@ -35,6 +35,10 @@ Everything else in today's chain is removed (list below).
 **Snapshot library**: an event that plays a sound saves the full frame (zone or line + box + label) and the crop. Grid by day, filter by trigger and date, large view, delete, retention. **Show in Finder** stays only if it works without a file entitlement (check); no Export.
 
 **Settings window pages**: General, Camera, **Detection** (zone + line: draw/edit, direction, confidence, cooldown; global confidence, second-look threshold, detect rate, debug overlay), **Alarm** (Mac sounds + Tapo hub), Snapshots.
+Detection and Alarm each have **tabs** (segmented control at the top, owner 2026-11-30), still one draft and one Save per page:
+- Detection: **Zone | Line | Detector**. Zone: draw/edit, name, on, activity, confidence, cooldown. Line: the same + direction. Detector: global confidence, second look, detect rate, debug overlay, live counts, model facts.
+- Alarm: **Zone | Line | General**. Zone / Line: sound, volume, output device, Play once / Loop until Stop, "Ring the Tapo hub", Test. General: default output, loop safety stop, one alarm at a time, the Tapo hub connection and siren.
+- A dot on a tab with unsaved edits; Draw Zone… / Draw Line… (and returning from the main-window editor) open the matching tab; the last tab is remembered.
 
 **Main window, menu-bar shield, power assertion while armed, start at login, debug overlay**: unchanged. The debug overlay's reasons shrink to: low score, outside zone/line, second look failed, cooldown.
 
@@ -85,7 +89,7 @@ decoding. Learned "Not a person" boxes are dropped; existing snapshots stay in t
 0. ✅ **Baseline** (done 2026-11-30, numbers in PROGRESS.md): tag `pre-simplify`; back up settings.json; record test count, CPU (`ps -o time=` deltas over 5 min, armed, window open and closed), memory footprint.
 1. ✅ **Detection core** (done 2026-11-30; 197 tests): new chain (steps 1–3, 5, 6 for the zone), remove the listed layers/presets/Advanced/night/masks/second zone, settings schema 5 conversion, tests updated (delete tests of removed layers, keep/adapt zone, ROI, second look, cooldown, postprocess).
 2. ✅ **Line crossing** (done 2026-11-30; 223 tests): model + minimal tracker + engine, editor (two points, endpoint drag, direction arrow), overlay, snapshot rendering, alarm per trigger, settings. Tests: intersection geometry, direction, endpoint/touching cases, jitter, track loss, cooldown, second-look fail.
-3. **Alarm + permissions**: remove import, repeat N, snapshot Export (and the approved proposed items), entitlements → 2; verify Show in Finder still works sandboxed.
+3. **Alarm + permissions**: remove import, repeat N, snapshot Export (and the approved proposed items), entitlements → 2; verify Show in Finder still works sandboxed. Move each trigger's sound + Tapo switch to the Alarm page (Sounds + Tapo Hub pages merge into it) and add the tabs on Detection and Alarm (see Settings window pages).
 4. **Capture/resources**: remove the detect-stream URL and its plumbing; pause preview drawing when hidden; measure vs baseline.
 5. **Personal-use cleanup**: the proposed items the owner approved.
 6. **Docs + final measure**: PRD, ARCHITECTURE, DETECTION_AND_PIGEONS, DECISIONS, PERMISSIONS (2 entitlements), CLAUDE.md, README; CPU/memory vs baseline into PROGRESS.md; delete this file.
