@@ -183,29 +183,49 @@ private struct StatusBadges: View {
 }
 
 /// "Zone 24 s" / "Line 8 s" in the zone's / the line's colour while it is in cooldown after firing. Ticks
-/// once a second only while one is running (no title-bar redraws otherwise).
+/// once a second only while one is running (no title-bar redraws otherwise). The seconds are worked out
+/// from `now` before the rows are built: a row whose inputs don't change is not redrawn.
 private struct CooldownBadges: View {
     @Environment(DetectionController.self) private var detection
+    @State private var now = ContinuousClock.now
+
+    private struct Badge: Identifiable, Equatable {
+        var id: String { kind }
+        let kind: String, name: String, color: Color, left: Int
+    }
 
     var body: some View {
-        let items = [(detection.zone.flatMap { z in detection.cooldownUntil[z.id].map { ("Zone", z.name, Color(Zone.color), $0) } }),
-                     (detection.line.flatMap { l in detection.cooldownUntil[l.id].map { ("Line", l.name, Color(CrossingLine.color), $0) } })]
+        let running = [detection.zone.flatMap { z in detection.cooldownUntil[z.id].map { ("Zone", z.name, Color(Zone.color), $0) } },
+                       detection.line.flatMap { l in detection.cooldownUntil[l.id].map { ("Line", l.name, Color(CrossingLine.color), $0) } }]
             .compactMap { $0 }
-        if !items.isEmpty {
-            TimelineView(.periodic(from: .now, by: 1)) { _ in
-                HStack(spacing: 6) {
-                    ForEach(items, id: \.0) { kind, name, color, until in
-                        if let left = DetectionController.cooldownSecondsLeft(until: until) {
-                            Label("\(kind) \(left) s", systemImage: "hourglass")
-                                .labelStyle(.titleAndIcon)
-                                .monospacedDigit()
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 6).padding(.vertical, 1)
-                                .background(color.opacity(0.85), in: Capsule())
-                                .help("\(name) fired: quiet for \(left) more s (its cooldown)\(kind == "Zone" ? ", or until the zone has been empty for 5 s" : "")")
-                        }
-                    }
-                }
+        let badges = running.compactMap { kind, name, color, until in
+            DetectionController.cooldownSecondsLeft(until: until, now: now).map { Badge(kind: kind, name: name, color: color, left: $0) }
+        }
+        HStack(spacing: 6) {
+            ForEach(badges) { b in
+                Label("\(b.kind) \(b.left) s", systemImage: "hourglass")
+                    .labelStyle(.titleAndIcon)
+                    .monospacedDigit()
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 6).padding(.vertical, 1)
+                    .background(b.color.opacity(0.85), in: Capsule())
+                    .help("\(b.name) fired: quiet for \(b.left) more s (its cooldown)\(b.kind == "Zone" ? ", or until the zone has been empty for 5 s" : "")")
+            }
+        }
+        // restarts whenever a cooldown starts or ends; idle (no task) while none runs
+        .task(id: running.map(\.3)) {
+            now = .now
+            guard !running.isEmpty else { return }
+            while !Task.isCancelled {
+                // wake just after the next badge's number goes down (one redraw a second)
+                let t = ContinuousClock.now
+                let next = running.map(\.3).map { (u: ContinuousClock.Instant) -> Double in
+                    let r = (u - t).seconds
+                    let f = r - r.rounded(.down)
+                    return f > 0 ? f : 1
+                }.min() ?? 1
+                try? await Task.sleep(for: .milliseconds(Int(next * 1000) + 20))
+                now = .now
             }
         }
     }
