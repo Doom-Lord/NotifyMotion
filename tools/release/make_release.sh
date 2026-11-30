@@ -28,7 +28,7 @@ if strings "$APP/Contents/MacOS/NotifyMotion" | grep -q -E "NOTIFYMOTION_DEBUG|S
   echo "Debug-only code in the Release binary"; exit 1
 fi
 otool -L "$APP/Contents/MacOS/NotifyMotion" | tail -n +2 | grep -v -E "^\s+(/System/Library|/usr/lib)/" && { echo "non-system library linked"; exit 1; }
-echo "checks OK: flags=$FLAGS, 5 entitlements, no debug hooks, system libraries only"
+echo "checks OK: flags=$FLAGS, 3 entitlements, no debug hooks, system libraries only"
 
 # --- DMG: the app, an Applications link, licence + notices
 STAGE=$(mktemp -d)

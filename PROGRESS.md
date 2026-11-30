@@ -24,7 +24,6 @@
 - A system framework makes a silent Accessibility TCC preflight at launch (no prompt; not our code).
 - A leftover test server can hold port 8554: start another with `--port 8574 --control-port 8575`.
 - README links `NotifyMotion-1.0.0.dmg` on the latest release, which doesn't exist until the first release.
-- `tools/release/make_release.sh` prints "5 entitlements" in its success line although it checks the 3.
 - Code comments still cite `QUESTIONS.md` / `PROGRESS.md` decisions (e.g. `SoundSettings`, `LibrarySettings`, `TapoSettings`); point them at docs/DECISIONS.md during refactors.
 
 ## Backlog (only when the owner asks)
