@@ -7,7 +7,7 @@
                                                                         ▼
           DetectionPipeline (actor, throttled, never queues) → FrameProcessor:
             ROI crop → ModelRunner (Core ML) → YOLOPostprocess
-            → DetectionEngine: score + feet in the zone (ZoneState) / feet crossing the line (LineState)
+            → DetectionEngine: score + in the zone by its rule (ZoneState) / feet crossing the line (LineState)
               → second look → cooldown → [TriggerEvent]
                                                                      ▼
           DetectionController (main actor) ── overlay layers (≤ 10 Hz)
@@ -35,7 +35,7 @@
 - **DetectionController** (App, main actor): pushes `EngineConfig` when settings change, feeds the overlay (`BoxesNSView`, Core Animation) directly, sends events to the main actor unthrottled (flash, last trigger, sound, snapshot); `cooldownUntil` per zone / line from each frame's `EngineOutput.zoneCooldownUntil` / `lineCooldownUntil` (assigned only when it changes) for the title-bar cooldown badges (redrawn once a second, only while one runs); `updateZone` / `updateLine` for shape edits.
 
 ## Zone, line (`Sources/Zones`) and editing UI
-- `Zone` (normalised polygon ≤ 12 points, `Geometry.isValidPolygon`, feet-point `contains`, optional `minScore`, `cooldownSeconds`, `rearmAfterSeconds` (0 = off), sound; always `Zone.color` orange), `Geometry` (area, point-in-polygon, IoU, simplicity), `PolygonEditor` (pure editing state machine), `ZoneState` (cooldown / re-arm / retry).
+- `Zone` (normalised polygon ≤ 12 points, `Geometry.isValidPolygon`, `rule` (feet point / legs = bottom 40 % of the box / any overlap) for `contains`, optional `minScore`, `cooldownSeconds`, `rearmAfterSeconds` (0 = off), sound; always `Zone.color` orange), `Geometry` (area, point-in-polygon, box–polygon overlap, IoU, simplicity), `PolygonEditor` (pure editing state machine), `ZoneState` (cooldown / re-arm / retry).
 - `CrossingLine` (P1 → P2 normalised, `Direction` both / aToB / bToA, side by the cross-product sign, `crossing(from:to:)` segment test, own `minScore`, `cooldownSeconds` 10, sound; always blue), `LineMarks` (arrow and A/B label positions, shared by the overlay and snapshots), `LineEditor` (two clicks or a drag, endpoint drag), `LineState` (greedy IoU / feet-distance tracker, crossings, cooldown). `AlarmSource` (id, name, sound) is what `SoundController` plays: the zone or the line.
 - `ZonesNSView` (App, AppKit `draw(_:)`) on the main window shows the zone and the line and hosts both editors; clicks pass through unless editing. `ZoneEditorModel` (`begin(.zone(id?))`, `begin(line:)`, `finish`) is shared by the Detection page and the main window.
 

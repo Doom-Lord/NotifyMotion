@@ -93,6 +93,39 @@ struct GeometryTests {
         #expect(!z.contains(person(0.3, 0.1, 0.1, 0.3)))  // body overlaps, feet at 0.4: outside
         #expect(!z.contains(person(0.7, 0.3, 0.1, 0.3)))  // beside it
     }
+
+    @Test func theLegsRuleCountsTheLowerPartOfTheBox() {
+        var z = rectZone("Z", 0.2, 0.5, 0.4, 0.4) // y 0.5…0.9
+        z.rule = .legs
+        #expect(z.contains(person(0.3, 0.3, 0.1, 0.3)))   // feet inside
+        let besideFeet = person(0.12, 0.3, 0.1, 0.3)       // x 0.12…0.22: feet at x 0.17 outside, legs reach in
+        #expect(z.contains(besideFeet))
+        z.rule = .feet
+        #expect(!z.contains(besideFeet))
+        z.rule = .legs
+        #expect(!z.contains(person(0.3, 0.1, 0.1, 0.3)))  // legs y 0.28…0.4: above the zone
+        #expect(!z.contains(person(0.7, 0.3, 0.1, 0.3)))  // beside it
+        let below = person(0.3, 0.7, 0.1, 0.3)             // y 0.7…1.0: legs 0.88…1.0, upper body in the zone
+        #expect(!z.contains(person(0.3, 0.75, 0.1, 0.25))) // legs 0.9…1.0: below the zone
+        #expect(z.contains(below))
+        z.rule = .anyOverlap
+        #expect(z.contains(person(0.3, 0.75, 0.1, 0.25)))
+    }
+
+    @Test func theAnyOverlapRuleCountsAnyPartOfTheBox() {
+        var z = rectZone("Z", 0.2, 0.5, 0.4, 0.4)
+        z.rule = .anyOverlap
+        #expect(z.contains(person(0.3, 0.3, 0.1, 0.3)))
+        #expect(z.contains(person(0.3, 0.1, 0.1, 0.45)))  // only the feet end reaches y 0.55
+        #expect(z.contains(person(0.1, 0.0, 0.8, 1.0)))   // box around the whole zone
+        #expect(!z.contains(person(0.3, 0.1, 0.1, 0.3)))  // ends at 0.4, above
+        // a triangle: the box overlaps its bounding box but not the triangle itself
+        let tri = Zone(name: "T", points: [CGPoint(x: 0.5, y: 0.5), CGPoint(x: 0.9, y: 0.9), CGPoint(x: 0.5, y: 0.9)])
+        var t = tri; t.rule = .anyOverlap
+        #expect(!t.contains(person(0.75, 0.5, 0.1, 0.1)))
+        #expect(t.contains(person(0.55, 0.75, 0.1, 0.1)))
+    }
+
 }
 
 // MARK: - The chain
@@ -115,6 +148,19 @@ struct ZoneEngineTests {
         let e = r.events[0]
         #expect(e.zoneID == leftZone.id && e.zoneName == "Zone" && e.score == 0.9 && e.secondLookScore == 0.9)
         #expect(r.outputs[1].persons.first?.rejection == nil)
+    }
+
+    @Test func theZoneRuleDecidesWhoCounts() {
+        // the left half's edge at x 0.5; box from x 0.48 to 0.55, feet at x 0.515 (right half)
+        let straddling = standing(0.48)
+        var feet = Runner(config())
+        feet.frames(3, [straddling])
+        #expect(feet.events.isEmpty && feet.outputs[0].persons[0].rejection == .outsideZone)
+        var z = leftZone
+        z.rule = .anyOverlap
+        var any = Runner(config(z))
+        any.frame([straddling])
+        #expect(any.events.count == 1 && any.outputs[0].persons[0].rejection == nil)
     }
 
     @Test func scoreBelowTheThresholdNeverCounts() {
@@ -320,5 +366,16 @@ struct ZoneSettingsTests {
         // a file from before the setting: 5 s, as before
         let old = try SettingsStore.decode(Data(#"{"schemaVersion":5,"zone":{"name":"A","points":[[0,0],[1,0],[1,1]]}}"#.utf8))
         #expect(old.zone?.rearmAfterSeconds == 5)
+        #expect(old.zone?.rule == .feet) // from before the rule setting: feet, as before
+        let badRule = try SettingsStore.decode(Data(#"{"schemaVersion":5,"zone":{"name":"A","rule":"elbows","points":[[0,0],[1,0],[1,1]]}}"#.utf8))
+        #expect(badRule.zone?.rule == .feet)
+    }
+
+    @Test func theRuleRoundTrips() throws {
+        var s = AppSettings()
+        for rule in ZoneRule.allCases {
+            var z = leftZone; z.rule = rule; s.zone = z
+            #expect(try SettingsStore.decode(SettingsStore.encode(s)).zone?.rule == rule)
+        }
     }
 }

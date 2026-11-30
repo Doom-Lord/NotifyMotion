@@ -8,7 +8,7 @@
 - Working app on `main`, in daily use on the owner's Mac (SecuritySpy, 1 zone + 1 line, 5 detect fps, armed).
 - **Simplification done** (2026-11-30, Batches 0–6; plan: `git show 790ade7:docs/SIMPLIFY.md`, old code: tag `pre-simplify`): personal use, one stream, 1 zone + 1 line, short chain, Mac tone, 2 entitlements. Tapo hub siren removed afterwards (same day). Numbers below.
 - Mode: **polish and refactor**, personal use. v1.0.0 (build 9) was released on GitHub 2026-11-30; no more releases or DMGs (release tooling removed): build Release, copy to /Applications.
-- Tests: 207 in 45 suites (the RTSP integration suite skips without its test server). CI: `.github/workflows/ci.yml` (macos-latest, no Neural Engine → CPU limits in `SteadyStateTests`).
+- Tests: 211 in 45 suites (the RTSP integration suite skips without its test server). CI: `.github/workflows/ci.yml` (macos-latest, no Neural Engine → CPU limits in `SteadyStateTests`).
 
 ## Simplification: baseline vs final (owner's Debug build from Xcode, live camera, armed, 5 fps, debug overlay on)
 | | Batch 0 (87b9be8) | Batch 6 (790ade7 + docs) |
@@ -73,6 +73,7 @@ Engineering:
 - 24 h soak on the current build.
 
 ## Recent changes (last 10, newest first)
+- 2026-11-30 Zone "Counts when" rule (Settings → Detection → Zone): Feet inside (default, as before) / Legs inside (bottom 40 % of the box overlaps) / Any overlap.
 - 2026-11-30 Zone "Re-arm when empty" setting (Settings → Detection → Zone, 0–60 s, default 5 s as before, Off = full cooldown); old files read as 5 s.
 - 2026-11-30 Preview: zone and line names removed (they hid the camera clock); after a trigger the title bar shows "Zone N s" / "Line N s" cooldown badges until each can fire again; the debug overlay's boxes no longer say "cooldown"; box tags and new snapshots read "Human 87%".
 - 2026-11-30 Debug builds: drop a video clip on the main window to play it through the whole chain instead of the camera (`ClipSource`, loops with a 2 s gap; right-click → Back to Camera). No new entitlement.
@@ -82,4 +83,3 @@ Engineering:
 - 2026-11-30 Simplification Batch 6: docs brought up to the final state (CLAUDE.md, DECISIONS, DETECTION), SIMPLIFY.md deleted, final CPU/memory vs baseline.
 - 2026-11-30 Simplification Batch 5: Getting Started guide removed (first launch shows the login sheet), `tools/release` + `tools/make_icon` removed, README is a short project page (old screenshots removed).
 - 2026-11-30 Simplification Batch 4: one stream (detect-stream URL, probe and frame ring removed; replay detects on full frames; test server without `--sub`); preview and boxes pause while the main window is hidden; CPU/memory measured on the test server.
-- 2026-11-30 Simplification Batch 3: built-in tones only, Play once / Loop until Stop (1 s gap); no import, spoken alerts, Export or Export Diagnostics; 2 entitlements; Alarm page (Zone | Line | General) replaces Sounds + Tapo Hub; Detection tabs (Zone | Line | Detector).

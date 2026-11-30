@@ -122,6 +122,7 @@ struct AppSettings: Codable, Equatable, Sendable {
             return nil
         }
         var zone = zones[i]
+        zone.rule = .feet // the old "any overlap" rule is not carried over
         if rules.count == zones.count {
             zone.minScore = rules[i].threshold
             zone.cooldownSeconds = rules[i].cooldownSeconds ?? globalCooldown ?? zone.cooldownSeconds

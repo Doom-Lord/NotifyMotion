@@ -3,7 +3,7 @@ import CoreGraphics
 import Foundation
 
 /// The detection zone (PRD §4): a polygon on the ground where people walk. A person counts when the
-/// bottom-centre of their box (the feet point) is inside.
+/// bottom-centre of their box (the feet point) is inside, or by the zone's `rule` their legs or any part.
 struct Zone: Codable, Equatable, Sendable, Identifiable {
     static let maxPoints = 12
     /// Drawn in this colour on the preview and on snapshots.
@@ -18,6 +18,8 @@ struct Zone: Codable, Equatable, Sendable, Identifiable {
     var enabled = true
     /// Normalised (0–1, top-left origin) so it survives resolution changes.
     var points: [CGPoint]
+    /// When a person counts as inside (owner, 2026-11-30: feet only before, still the default).
+    var rule = ZoneRule.feet
     /// Own minimum person score; nil = the global one (`FilterSettings.minScore`).
     var minScore: Double?
     /// Quiet time after it fires; it re-arms sooner once it has been empty for `rearmAfterSeconds`.
@@ -36,8 +38,14 @@ struct Zone: Codable, Equatable, Sendable, Identifiable {
 
     var isValid: Bool { Geometry.isValidPolygon(points) }
 
-    /// The feet point is inside the polygon.
-    func contains(_ d: Detection) -> Bool { Geometry.contains(d.feetPoint, polygon: points) }
+    /// The person counts as inside by `rule`.
+    func contains(_ d: Detection) -> Bool {
+        switch rule {
+        case .feet: Geometry.contains(d.feetPoint, polygon: points)
+        case .legs: Geometry.intersects(rect: ZoneRule.legsRect(d.rect), polygon: points)
+        case .anyOverlap: Geometry.intersects(rect: d.rect, polygon: points)
+        }
+    }
 
     /// Points clamped into the picture (max 12), override and cooldown in range.
     func sanitized() -> Zone {
@@ -49,6 +57,34 @@ struct Zone: Codable, Equatable, Sendable, Identifiable {
             ? min(max(z.rearmAfterSeconds, Self.rearmRange.lowerBound), Self.rearmRange.upperBound) : Self.defaultRearm
         z.sound = z.sound.sanitized()
         return z
+    }
+}
+
+/// When a person counts as inside the zone.
+enum ZoneRule: String, Codable, Sendable, CaseIterable, Identifiable {
+    /// The bottom-centre of the box is inside (default).
+    case feet
+    /// The lower part of the box (`legsFraction` of its height) overlaps the zone.
+    case legs
+    /// Any part of the box overlaps the zone.
+    case anyOverlap
+
+    /// Share of the box height, from the bottom, taken as the legs.
+    static let legsFraction = 0.4
+
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .feet: "Feet inside"
+        case .legs: "Legs inside"
+        case .anyOverlap: "Any overlap"
+        }
+    }
+
+    /// The bottom `legsFraction` of a person box.
+    static func legsRect(_ r: CGRect) -> CGRect {
+        let h = r.height * legsFraction
+        return CGRect(x: r.minX, y: r.maxY - h, width: r.width, height: h)
     }
 }
 
@@ -77,6 +113,7 @@ extension Zone {
         name = c.value(.name, "Zone")
         enabled = c.value(.enabled, true)
         points = c.value(.points, [])
+        rule = c.value(.rule, .feet)
         minScore = c.optional(.minScore)
         cooldownSeconds = c.value(.cooldownSeconds, 30)
         rearmAfterSeconds = c.value(.rearmAfterSeconds, Self.defaultRearm)

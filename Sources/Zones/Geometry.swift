@@ -42,6 +42,21 @@ enum Geometry {
         return abs(s) / 2
     }
 
+    /// True when the box and the polygon share any area (the "Legs inside" and "Any overlap" zone rules).
+    static func intersects(rect: CGRect, polygon: [CGPoint]) -> Bool {
+        guard polygon.count >= 3, !rect.isEmpty else { return false }
+        guard rect.intersects(boundingRect(polygon)) else { return false }
+        if polygon.contains(where: { rect.contains($0) }) { return true }
+        let corners = [CGPoint(x: rect.minX, y: rect.minY), CGPoint(x: rect.maxX, y: rect.minY),
+                       CGPoint(x: rect.maxX, y: rect.maxY), CGPoint(x: rect.minX, y: rect.maxY)]
+        if corners.contains(where: { contains($0, polygon: polygon) }) { return true }
+        for i in 0..<polygon.count {
+            let a = polygon[i], b = polygon[(i + 1) % polygon.count]
+            for k in 0..<4 where segmentsIntersect(a, b, corners[k], corners[(k + 1) % 4]) { return true }
+        }
+        return false
+    }
+
     static func segmentsIntersect(_ p1: CGPoint, _ p2: CGPoint, _ p3: CGPoint, _ p4: CGPoint) -> Bool {
         func cross(_ o: CGPoint, _ a: CGPoint, _ b: CGPoint) -> CGFloat { (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x) }
         let d1 = cross(p3, p4, p1), d2 = cross(p3, p4, p2), d3 = cross(p1, p2, p3), d4 = cross(p1, p2, p4)

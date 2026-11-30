@@ -221,6 +221,16 @@ private struct ZoneDetail: View {
         }
         SoundLinkRow(soundID: live.sound.soundID, tab: .zone)
         SettingsSectionHeader("Rules")
+        SettingsRow("Counts when") {
+            HStack(spacing: 6) {
+                Picker("", selection: $zone.rule) {
+                    ForEach(ZoneRule.allCases) { Text($0.label).tag($0) }
+                }
+                .labelsHidden()
+                .fixedSize()
+                InfoButton("When a person counts as in the zone. Feet inside: the bottom-centre of their box (fewest false alarms; birds on a wall above don't count). Legs inside: the lower part of the box touches the zone (helps when the feet are hidden, e.g. behind gate bars). Any overlap: any part of the box touches the zone.")
+            }
+        }
         MinScoreRow(minScore: $zone.minScore, global: filters.minScore,
                     info: "Score a person in this zone needs. By default the Min confidence under Detection below.")
         SettingsRow("Cooldown") {

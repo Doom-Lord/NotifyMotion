@@ -10,6 +10,8 @@ time without stopping anything the second look didn't. The debug overlay shows w
 1. **Only `person` triggers.** Birds (class 14) are detected too, but only drawn in the debug overlay.
 2. **Score and feet.** A person box counts when its score is ≥ the zone's min confidence (the global
    **0.50** unless the zone sets its own) and the **bottom-centre of the box** (the feet) is inside the zone.
+   The zone's rule can loosen this: **Legs inside** (lower 40 % of the box overlaps the zone; for feet hidden
+   behind gate bars) or **Any overlap** (any part of the box; pigeons on a wall above the zone can count again).
    Grey reasons: `low score`, `outside the zone`.
 3. **Second look** on the zone's best person: the model runs again on a crop of the full-resolution
    frame (box + 30 % on every side, at least 160 px). It passes when the best person overlapping
