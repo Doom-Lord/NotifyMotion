@@ -11,8 +11,7 @@ One line each; history is in git.
 - **One stream, no detect stream** (removed 2026-11-30, simplification Batch 4): the ROI crop and second look need the full frame anyway, and a smaller second stream made SecuritySpy re-encode. Decode cost is set by the camera's frame rate instead (10–15 fps is enough).
 - **Disarmed = detection keeps running, no sound** (zones can be tuned silently). Arm state is saved; mute/snooze is memory only. Test Sound plays even when disarmed/muted.
 - **Snapshots only for events whose sound actually plays** (disarmed/muted/already playing → none).
-- **Hub rings with the zone's sound, not instead of it**; per-zone switch (default on); duration is the hub's own timer, so a quit app can't leave it ringing > 5 min.
-- **Settings apply on Save** (owner chose Save over instant apply): one `SettingsDraft` per page; the zone's shape and Delete Zone, Arm/Mute/Stop, Connect/Forget are immediate actions, not draft fields. Detection and Alarm use **tabs within one page** (one draft, one Save) rather than more sidebar pages (owner, 2026-11-30); the trigger sounds live on the Alarm page only.
+- **Settings apply on Save** (owner chose Save over instant apply): one `SettingsDraft` per page; the zone's shape and Delete Zone, Arm/Mute/Stop, Connect (login sheet) and Forget Saved Key are immediate actions, not draft fields. Detection and Alarm use **tabs within one page** (one draft, one Save) rather than more sidebar pages (owner, 2026-11-30); the trigger sounds live on the Alarm page only.
 
 ## Credentials
 - **Camera API key in the Keychain, opt-in, off by default**: an alarm stuck at the login sheet after a power cut is a real gap; off by default because the key opens the live video.

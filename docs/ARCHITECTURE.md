@@ -72,4 +72,4 @@ Fixture: `Tests/Fixtures/settings/settings_v4.json` (a real schema 4 file), test
 Capture/decode on their own threads → `FrameHub` single slot (drop older) → `DetectionPipeline` actor → main-actor controllers (`@Observable`), overlays via layers. Audio on `SoundPlayer`'s queue; snapshot rendering on utility tasks.
 
 ## Logging
-`os.Logger`, subsystem `com.doomlord.NotifyMotion`; categories app / capture / detect / zone / audio / library / hub / ffmpeg. Credentials redacted at the source.
+`os.Logger`, subsystem `com.doomlord.NotifyMotion`; categories app / capture / detect / zone / audio / library / ffmpeg. Credentials redacted at the source.

@@ -44,7 +44,7 @@ draw.
 - Stop: Stop button, menu-bar bell, ⌘. ; Disarm and Mute also stop. Changing a zone's, the line's or the global output moves a playing alarm.
 - **Arm / Disarm** (⌘⇧A, title badge, menu bar, Settings → Alarm → General). Disarmed: detection, overlay and zone flashes continue, no sound, no snapshot. **Mute** 15 min / 1 h / until re-armed (not saved across launches).
 
-- Alerts are Mac audio outputs only (built-in, USB, Bluetooth, AirPlay…). The Tapo hub siren was removed 2026-11-30: older settings drop its block and its remembered password is deleted from the Keychain at launch.
+- Alerts are Mac audio outputs only (built-in, USB, Bluetooth, AirPlay…). Settings from the Tapo-hub era load fine: the `tapo` block is dropped and its remembered password is deleted from the Keychain at launch.
 
 ## 6. Snapshot library (no video)
 - Each time the zone or the line **plays a sound**: full frame (the zone, or the line with its arrow, + green box + `person 87% · Zone · time` label, `· Line A→B ·` for a crossing) and a clean crop of the person, from the detected frame itself. Metadata: time, zone, scores, box, sound.
