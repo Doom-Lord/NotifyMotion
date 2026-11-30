@@ -17,43 +17,6 @@ func event(zone: Zone, rect: CGRect = CGRect(x: 0.4, y: 0.3, width: 0.08, height
                  score: score, secondLookScore: 0.91)
 }
 
-// MARK: - Main-stream history
-
-@Suite("Frame history")
-struct FrameHistoryTests {
-    @Test func ringKeepsSpanAndCountAndFindsNearest() {
-        var ring = FrameRing(span: .milliseconds(400), maxFrames: 12)
-        let t0 = ContinuousClock.now
-        for i in 0..<25 { ring.append(Frame(pixelBuffer: makePixelBuffer(width: 10 + i), receivedAt: t0 + .milliseconds(40 * i))) }
-        // newest at 960 ms; 400 ms back = 560 ms → frames 14…24 (11), under the 12 cap
-        #expect(ring.frames.count == 11)
-        #expect(ring.frames.first?.width == 24)
-        #expect(ring.nearest(to: t0 + .milliseconds(745))?.width == 10 + 19) // 760 ms is closest
-        #expect(ring.nearest(to: t0)?.width == 24) // older than the ring: its oldest frame
-        var capped = FrameRing(span: .seconds(10), maxFrames: 3)
-        for i in 0..<5 { capped.append(Frame(pixelBuffer: makePixelBuffer(width: 10 + i), receivedAt: t0 + .milliseconds(40 * i))) }
-        #expect(capped.frames.map(\.width) == [12, 13, 14])
-        var off = FrameRing()
-        off.append(Frame(pixelBuffer: makePixelBuffer()))
-        #expect(off.frames.isEmpty)
-    }
-
-    @Test func hubNearestUsesHistoryOrLatest() {
-        let t0 = ContinuousClock.now
-        let plain = FrameHub(name: "plain")
-        let main = FrameHub(name: "main", history: .snapshots)
-        for i in 0..<10 {
-            let f = Frame(pixelBuffer: makePixelBuffer(width: 10 + i), receivedAt: t0 + .milliseconds(40 * i))
-            plain.publish(f)
-            main.publish(f)
-        }
-        #expect(plain.nearest(to: t0 + .milliseconds(120))?.width == 19) // no history: latest
-        #expect(main.nearest(to: t0 + .milliseconds(120))?.width == 13)
-        main.reset()
-        #expect(main.nearest(to: t0) == nil)
-    }
-}
-
 // MARK: - Retention + settings
 
 @Suite("Retention")

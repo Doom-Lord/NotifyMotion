@@ -7,7 +7,7 @@ import Testing
 
 /// End-to-end RTSP tests against tools/rtsp_test_server/server.py on localhost.
 /// Enabled only while that server runs (start it with
-/// `python3 tools/rtsp_test_server/server.py --sub work/sub.264 --url-key TESTKEY123`).
+/// `python3 tools/rtsp_test_server/server.py --url-key TESTKEY123`).
 /// SecuritySpy-style URLs with the server's throwaway TEST key, like the app connects.
 enum TestRTSPServer {
     static let main = "rtsp://127.0.0.1:8554/stream?cameraNum=0"
@@ -141,16 +141,12 @@ struct RTSPIntegrationTests {
         #expect(hub.stats().width == 1280)
     }
 
-    /// The detect stream: a second SecuritySpy URL, probed once before it starts.
-    @Test func detectStreamProbe() async {
-        let result = await RTSPSource.probe(url: "rtsp://127.0.0.1:8554/stream?cameraNum=1&width=640", credentials: TestRTSPServer.credentials)
-        // The server is normally started with --sub (640×360); without it the probe must fail cleanly.
-        switch result {
-        case .success(let r): #expect(r.width == 640 && r.height == 360)
-        case .failure(let f): #expect(f != .authenticationFailed)
-        }
-        let missing = await RTSPSource.probe(url: "rtsp://127.0.0.1:8554/stream?cameraNum=9",
-                                             credentials: TestRTSPServer.credentials, timeout: 3)
-        #expect(throws: SourceFailure.self) { try missing.get() }
+    /// A camera number SecuritySpy doesn't have (404): retried with back-off, never live, not an auth failure.
+    @Test func unknownCameraNumberRetries() async {
+        let (source, hub, log) = makeSource("rtsp://127.0.0.1:8554/stream?cameraNum=9")
+        defer { source.stop() }
+        #expect(await log.wait(timeout: 5) { if case .reconnecting(_, _, let reason) = $0 { reason.contains("404") } else { false } })
+        #expect(!log.all.contains(.live) && !log.all.contains(.failed(.authenticationFailed)))
+        #expect(hub.latest == nil)
     }
 }

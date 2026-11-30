@@ -108,13 +108,10 @@ import Testing
         #expect(camera.settings.rtsp.url == "rtsp://127.0.0.1:9/stream?cameraNum=2")
         try await eventually { logins.password(account: CameraLoginItem.account) == nil }   // Remember off this time
 
-        // Settings → Camera: the same rule for both URLs
-        #expect(throws: RTSPURLError.notSecuritySpy) { try camera.applyStreamURLs(main: "rtsp://127.0.0.1:9/live", detect: "") }
-        #expect(throws: RTSPURLError.notSecuritySpy) {
-            try camera.applyStreamURLs(main: "rtsp://127.0.0.1:9/stream?cameraNum=2", detect: "rtsp://127.0.0.1:9/Streaming/Channels/102")
-        }
-        try camera.applyStreamURLs(main: "rtsp://127.0.0.1:9/stream?cameraNum=2", detect: "rtsp://127.0.0.1:9/stream?cameraNum=2&width=640")
-        #expect(camera.settings.rtsp.detectStreamURL == "rtsp://127.0.0.1:9/stream?cameraNum=2&width=640")
+        // Settings → Camera: the same rule for the stream URL
+        #expect(throws: RTSPURLError.notSecuritySpy) { try camera.applyStreamURL("rtsp://127.0.0.1:9/live") }
+        try camera.applyStreamURL("rtsp://127.0.0.1:9/stream?cameraNum=2&width=640")
+        #expect(camera.settings.rtsp.url == "rtsp://127.0.0.1:9/stream?cameraNum=2&width=640")
 
         try await eventually { (try? Data(contentsOf: file)).map { String(decoding: $0, as: UTF8.self).contains("width=640") } ?? false }
         let json = String(decoding: try Data(contentsOf: file), as: UTF8.self)
@@ -183,8 +180,8 @@ import Testing
         #expect(!json.contains("127.0.0.1"))
         #expect(!json.contains("TESTKEY123"))
 
-        // picking URLs in Settings → Camera is the user's choice: that one is saved
-        try camera.applyStreamURLs(main: "rtsp://192.0.2.20:8000/stream?cameraNum=1", detect: "")
+        // picking a URL in Settings → Camera is the user's choice: that one is saved
+        try camera.applyStreamURL("rtsp://192.0.2.20:8000/stream?cameraNum=1")
         camera.stopSources()   // it reconnects; don't leave a connection thread allocating during other suites
         try await waitForFile(file) { $0.rtsp.url == "rtsp://192.0.2.20:8000/stream?cameraNum=1" }
     }

@@ -83,8 +83,9 @@ final class DetectionController {
             Task { @MainActor in self?.receive(frame, stats, snapshot: snapshot) }
         }
         self.pipeline = pipeline
-        camera.onDetectHubChange = { [weak self] hub in self?.run(on: hub) }
-        run(on: camera.detectHub)
+        clear()
+        let hub = camera.previewHub
+        Task { await pipeline.run(on: hub) }
     }
 
     func setFPS(_ fps: Int) {
@@ -145,13 +146,6 @@ final class DetectionController {
     }
 
     // MARK: - Private
-
-    private func run(on hub: FrameHub) {
-        clear()
-        let pipeline = self.pipeline
-        let preview = camera.previewHub
-        Task { await pipeline?.run(on: hub, fullRes: preview) }
-    }
 
     private func receive(_ frame: OverlayFrame, _ stats: DetectionPipeline.Stats, snapshot: Frame?) {
         for e in frame.output.events { handle(e, snapshot: snapshot) }

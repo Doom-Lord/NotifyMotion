@@ -210,12 +210,11 @@ private final class BoxLayer {
 /// Detector numbers for tuning (debug overlay), two compact lines in the bottom-left corner. Updated once a second.
 private struct DebugHUD: View {
     @Environment(DetectionController.self) private var detection
-    @Environment(CameraController.self) private var camera
 
     var body: some View {
         let s = detection.stats
         VStack(alignment: .leading, spacing: 1) {
-            Text("\(f1(s.fps))/\(Int(s.targetFPS)) fps on \(camera.detectStats.width)×\(camera.detectStats.height)\(s.roiActive ? " · ROI" : "") · \(Int(s.latencyMS.rounded())) ms (\(f1(s.preprocessMS))+\(f1(s.inferenceMS))+\(f1(s.postprocessMS)))")
+            Text("\(f1(s.fps))/\(Int(s.targetFPS)) fps\(s.roiActive ? " · ROI" : "") · \(Int(s.latencyMS.rounded())) ms (\(f1(s.preprocessMS))+\(f1(s.inferenceMS))+\(f1(s.postprocessMS)))")
             Text("people \(detection.personCount) · counting \(detection.countingCount) · birds \(detection.birdCount) · 2nd looks \(s.secondLooks) · triggers \(s.events) · skipped \(s.skipped)\(s.errors > 0 ? " · errors \(s.errors)" : "")")
             if let e = s.lastError { Text(e).foregroundStyle(.red) }
         }
@@ -225,7 +224,7 @@ private struct DebugHUD: View {
         .padding(.vertical, 3)
         .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 4))
         .foregroundStyle(.white.opacity(0.9))
-        .help("Detect rate on the detect stream · frame → boxes latency (letterbox + model + decode ms)")
+        .help("Detect rate · frame → boxes latency (letterbox + model + decode ms)")
     }
 
     private func f1(_ x: Double) -> String { String(format: "%.1f", x) }

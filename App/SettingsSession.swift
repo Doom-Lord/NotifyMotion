@@ -83,8 +83,8 @@ final class SettingsSession {
             if new.cameraName != old.cameraName {
                 cam.updateSettings { $0.cameraName = String(new.cameraName.prefix(AppSettings.cameraNameMaxLength)) }
             }
-            if new.mainURL != old.mainURL || new.detectURL != old.detectURL {
-                do { try cam.applyStreamURLs(main: new.mainURL, detect: new.detectURL) } catch { return error.localizedDescription }
+            if new.mainURL != old.mainURL {
+                do { try cam.applyStreamURL(new.mainURL) } catch { return error.localizedDescription }
             }
             return nil
         }

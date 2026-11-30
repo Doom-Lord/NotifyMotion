@@ -157,10 +157,4 @@ struct SettingsPagesTests {
         draft.rebase(DetectionPage(settings(zone: c))) { $0.reconciled(with: $1) }
         #expect(draft.value.zone?.name == "C" && draft.value.filters.secondLookScore == 0.7 && draft.hasUnsavedChanges)
     }
-
-    @Test func cameraPageShowsEmptyDetectURLWhenNone() {
-        var s = AppSettings()
-        s.rtsp.detectStreamURL = nil
-        #expect(CameraPage(s).detectURL == "")
-    }
 }

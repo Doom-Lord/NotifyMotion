@@ -9,17 +9,7 @@ import Synchronization
 ///   preview enqueues to its own queue and drops when busy).
 /// - `frames()` streams buffer at most one frame: a busy consumer (detection) only ever sees
 ///   the newest frame when it asks for the next one; the frames in between are counted as dropped.
-/// - With `history` set, the hub also remembers the frames of the last `history.span` (at most
-///   `history.maxFrames`) so a snapshot can use the main-stream frame nearest in time to a detect
-///   frame (PRD §2.1). Off by default: every kept frame holds a decoder buffer.
 final class FrameHub: Sendable {
-    struct History: Sendable, Equatable {
-        var span: Duration
-        var maxFrames: Int
-        /// ~0.4 s of 25 fps 1080p NV12 ≈ 10 × 3 MB.
-        static let snapshots = History(span: .milliseconds(400), maxFrames: 12)
-    }
-
     struct Stats: Equatable, Sendable {
         var published: UInt64 = 0
         var fps: Double = 0
@@ -32,7 +22,6 @@ final class FrameHub: Sendable {
 
     private struct State {
         var latest: Frame?
-        var recent = FrameRing()
         var published: UInt64 = 0
         var meter = RateMeter()
         var nextID: UInt64 = 1
@@ -43,17 +32,13 @@ final class FrameHub: Sendable {
     let name: String
     private let state = Mutex(State())
 
-    init(name: String, history: History? = nil) {
+    init(name: String) {
         self.name = name
-        if let history {
-            state.withLock { $0.recent = FrameRing(span: history.span, maxFrames: history.maxFrames) }
-        }
     }
 
     func publish(_ frame: Frame) {
         let (observers, streams) = state.withLock { s in
             s.latest = frame
-            s.recent.append(frame)
             s.published &+= 1
             s.meter.record(frame.receivedAt)
             return (Array(s.observers.values), Array(s.streams.values))
@@ -63,11 +48,6 @@ final class FrameHub: Sendable {
     }
 
     var latest: Frame? { state.withLock { $0.latest } }
-
-    /// The remembered frame whose arrival is closest to `t` (the latest frame without history).
-    func nearest(to t: ContinuousClock.Instant) -> Frame? {
-        state.withLock { s in s.recent.nearest(to: t) ?? s.latest }
-    }
 
     func stats(now: ContinuousClock.Instant = .now) -> Stats {
         state.withLock { s in
@@ -85,7 +65,6 @@ final class FrameHub: Sendable {
     func reset() {
         state.withLock { s in
             s.latest = nil
-            s.recent.removeAll()
             s.meter = RateMeter()
         }
     }
@@ -117,38 +96,6 @@ final class FrameHub: Sendable {
             _ = self?.state.withLock { $0.streams.removeValue(forKey: id) }
         }
         return stream
-    }
-}
-
-/// The frames of the last `span` (at most `maxFrames`), oldest first. `maxFrames == 0` keeps nothing.
-/// Pure value type (unit-tested).
-struct FrameRing: Sendable {
-    var span: Duration = .zero
-    var maxFrames = 0
-    private(set) var frames: [Frame] = []
-
-    init(span: Duration = .zero, maxFrames: Int = 0) {
-        self.span = span
-        self.maxFrames = maxFrames
-        frames.reserveCapacity(maxFrames)
-    }
-
-    mutating func append(_ f: Frame) {
-        guard maxFrames > 0 else { return }
-        if frames.count >= maxFrames { frames.removeFirst(frames.count - maxFrames + 1) }
-        frames.append(f)
-        let cutoff = f.receivedAt - span
-        if let keep = frames.firstIndex(where: { $0.receivedAt >= cutoff }), keep > 0 { frames.removeFirst(keep) }
-    }
-
-    func nearest(to t: ContinuousClock.Instant) -> Frame? {
-        frames.min { a, b in Self.distance(a.receivedAt, t) < Self.distance(b.receivedAt, t) }
-    }
-
-    mutating func removeAll() { frames.removeAll(keepingCapacity: true) }
-
-    private static func distance(_ a: ContinuousClock.Instant, _ b: ContinuousClock.Instant) -> Duration {
-        a > b ? a - b : b - a
     }
 }
 

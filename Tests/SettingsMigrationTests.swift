@@ -68,7 +68,6 @@ struct SettingsMigrationTests {
         #expect(s.schemaVersion == AppSettings.currentSchemaVersion && s.onboardingCompleted)
         #expect(s.cameraName == "Shop")
         #expect(s.rtsp.url == RTSPURL.defaultMain && s.rtsp.rememberLogin) // direct camera URLs → SecuritySpy default
-        #expect(s.rtsp.detectStreamURL == nil)
         #expect(s.detection.fps == 7)
         let z = try #require(s.zone) // the IP camera's zone; the webcam's are gone
         #expect(z.name == "Desk" && z.minScore == nil && z.cooldownSeconds == 45 && z.sound.volume == 0.8)
@@ -180,7 +179,6 @@ struct SettingsMigrationTests {
         let json = #"{"schemaVersion":4,"rtsp":{"url":"rtsp://admin:secret@192.168.1.20:8000/stream?cameraNum=0&auth=API_secret","detectStreamURL":"rtsp://admin:secret@192.168.1.20:8000/stream?cameraNum=0&width=640"}}"#
         let s = try SettingsStore.decode(Data(json.utf8))
         #expect(s.rtsp.url == "rtsp://192.168.1.20:8000/stream?cameraNum=0")
-        #expect(s.rtsp.detectStreamURL == "rtsp://192.168.1.20:8000/stream?cameraNum=0&width=640")
         let out = try #require(String(data: SettingsStore.encode(s), encoding: .utf8))
         #expect(!out.contains("secret") && !out.contains("admin"))
     }

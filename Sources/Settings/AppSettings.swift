@@ -37,15 +37,14 @@ struct AppSettings: Codable, Equatable, Sendable {
     }
 
     struct RTSPSettings: Codable, Equatable, Sendable {
-        /// Main stream (preview, snapshots): a SecuritySpy re-stream URL (`cameraNum=`), without its key.
+        /// The one stream (preview, detection, snapshots): a SecuritySpy re-stream URL (`cameraNum=`), without its key.
         var url = RTSPURL.defaultMain
         // No transport setting: RTP over the RTSP TCP connection only. UDP would need the
         // app to bind receive ports, which the sandbox allows only with network.server
         // (not used, docs/PERMISSIONS_AND_PRIVACY.md). TCP is also more reliable over Wi-Fi.
         // (`useSubStreamForDetection`, the Hikvision `…/102` guess, was dropped with direct camera
-        // connections on 2026-11-30; old files' key is ignored.)
-        /// Optional second SecuritySpy URL for detection (e.g. the same camera at a smaller width). Nil = main.
-        var detectStreamURL: String?
+        // connections on 2026-11-30; old files' key is ignored. `detectStreamURL`, an optional second
+        // SecuritySpy URL for detection, went in simplification Batch 4; old files' key is ignored too.)
         /// The SecuritySpy API key is in the Keychain (login sheet "Remember", off by default;
         /// owner-approved 2026-11-29). The key itself is never in this file.
         var rememberLogin = false
@@ -115,7 +114,6 @@ struct AppSettings: Codable, Equatable, Sendable {
         // SecuritySpy re-streams only (2026-11-30): a direct camera URL from an older file can't be used any
         // more, so it goes back to the default (SecuritySpy on this Mac) and the login sheet asks.
         s.rtsp.url = (try? RTSPURL.sanitizeSecuritySpy(s.rtsp.url).url) ?? RTSPURL.defaultMain
-        s.rtsp.detectStreamURL = s.rtsp.detectStreamURL.flatMap { try? RTSPURL.sanitizeSecuritySpy($0).url }
         s.detection.fps = min(max(s.detection.fps, DetectionSettings.fpsRange.lowerBound), DetectionSettings.fpsRange.upperBound)
         s.filters = s.filters.sanitized()
         s.zone = s.zone.map { $0.sanitized() }.flatMap { $0.isValid ? $0 : nil }
@@ -140,7 +138,6 @@ extension AppSettings.RTSPSettings {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = Self()
         url = c.value(.url, d.url)
-        detectStreamURL = c.optional(.detectStreamURL)
         rememberLogin = c.value(.rememberLogin, d.rememberLogin)
     }
 }

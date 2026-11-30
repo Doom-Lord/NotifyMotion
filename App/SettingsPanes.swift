@@ -45,9 +45,8 @@ private struct SecuritySpyRows: View {
         SettingsSectionHeader("SecuritySpy re-stream (RTSP over TCP)")
         SettingsRow("Server") { Text(server) }
         if camera.previewStats.width > 0 {
-            SettingsRow("Main stream") { Text("\(camera.previewStats.width)×\(camera.previewStats.height)") }
+            SettingsRow("Stream") { Text("\(camera.previewStats.width)×\(camera.previewStats.height)") }
         }
-        SettingsRow("Detect stream") { Text(detectText).foregroundStyle(.secondary) }
         SettingsRow("API key") {
             HStack {
                 Button("Enter Key Again…") {
@@ -60,22 +59,12 @@ private struct SecuritySpyRows: View {
                 }
             }
         }
-        SettingsRow("Main stream URL") {
-            TextField("", text: $editor.draft.value.mainURL, prompt: Text(RTSPURL.defaultMain))
-                .autocorrectionDisabled()
-                .frame(width: 360)
-        }
-        SettingsRow("Detect stream URL") {
+        SettingsRow("Stream URL") {
             HStack(spacing: 6) {
-                TextField("", text: $editor.draft.value.detectURL, prompt: Text("none: detect on the main stream"))
+                TextField("", text: $editor.draft.value.mainURL, prompt: Text(RTSPURL.defaultMain))
                     .autocorrectionDisabled()
                     .frame(width: 360)
-                InfoButton("""
-                    Usually leave this empty. Optional: a second SecuritySpy URL for the same camera at a smaller size \
-                    (e.g. width=640). It only sets the detection rhythm (the detector still looks at the main stream \
-                    around your zone), and SecuritySpy has to re-encode it, which costs CPU on the SecuritySpy Mac. \
-                    Both URLs come from SecuritySpy's URL Generator; a pasted auth=<key> is taken out before saving.
-                    """)
+                InfoButton("From SecuritySpy's URL Generator. Preview, detection and snapshots all use this one stream; a pasted auth=<key> is taken out before saving.")
             }
         }
     }
@@ -86,15 +75,6 @@ private struct SecuritySpyRows: View {
         let port = URLComponents(string: url)?.port.map { ":\($0)" } ?? ""
         let number = URLComponents(string: url)?.queryItems?.first { $0.name.lowercased() == "cameranum" }?.value
         return "\(host)\(port)" + (number.map { ", camera \($0)" } ?? "")
-    }
-
-    private var detectText: String {
-        switch camera.detectStream {
-        case .sameAsPreview: "main stream"
-        case .probing: "connecting…"
-        case .separate(_, let w, let h): "detect stream \(w)×\(h)"
-        case .notFound(let why): "main stream (\(why.lowercased()))"
-        }
     }
 }
 

@@ -49,7 +49,7 @@ struct EMA: Sendable, Equatable {
     }
 }
 
-/// Runs the model on the detect stream: reads `FrameHub.frames()` (one-frame buffer, so a busy
+/// Runs the model on the camera stream: reads `FrameHub.frames()` (one-frame buffer, so a busy
 /// pipeline only ever sees the newest frame), throttles to the target fps, never queues.
 /// Results go to `onResult` (any thread) together with running stats.
 actor DetectionPipeline {
@@ -63,7 +63,7 @@ actor DetectionPipeline {
         /// Frame arrival → detections ready (includes waiting for the model).
         var latencyMS: Double = 0
         var processed: UInt64 = 0
-        /// Frames the detect stream delivered that we skipped (throttle or busy).
+        /// Frames the stream delivered that we skipped (throttle or busy).
         var skipped: UInt64 = 0
         var errors: UInt64 = 0
         var lastError: String?
@@ -81,8 +81,6 @@ actor DetectionPipeline {
     private let processor: FrameProcessor
     private let onResult: ResultHandler
     private var hub: FrameHub?
-    /// Main-stream hub for ROI / second-look crops when detection runs on the detect stream.
-    private var fullResHub: FrameHub?
     private var task: Task<Void, Never>?
     private var throttle: DetectThrottle
     private var stats = Stats()
@@ -97,10 +95,8 @@ actor DetectionPipeline {
         stats.targetFPS = targetFPS
     }
 
-    /// Start (or move to) a hub. No-op when already running on it. `fullRes` is the preview (main
-    /// stream) hub; it is used for crops only when it has more pixels than `hub`.
-    func run(on hub: FrameHub, fullRes: FrameHub? = nil) {
-        fullResHub = fullRes === hub ? nil : fullRes
+    /// Start (or move to) a hub. No-op when already running on it.
+    func run(on hub: FrameHub) {
         guard hub !== self.hub || task == nil else { return }
         task?.cancel()
         self.hub = hub
@@ -134,11 +130,8 @@ actor DetectionPipeline {
             return
         }
         do {
-            var out = try await processor.process(frame, fullRes: fullResHub?.latest)
-            if !out.engine.events.isEmpty {
-                // Snapshot source: the main-stream frame nearest in time (the detect frame when it is the main stream).
-                out.snapshotFrame = fullResHub?.nearest(to: frame.receivedAt) ?? frame
-            }
+            var out = try await processor.process(frame)
+            if !out.engine.events.isEmpty { out.snapshotFrame = frame }
             stats.secondLooks &+= UInt64(out.engine.secondLooks.count)
             stats.events &+= UInt64(out.engine.events.count)
             stats.roiActive = out.engine.roi != nil

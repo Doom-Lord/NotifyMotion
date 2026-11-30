@@ -19,7 +19,7 @@ enum DetectionClass {
 }
 
 /// One detected object in **normalised frame coordinates** (0–1, origin top-left, y down).
-/// Normalised so a box found on the detect stream maps onto the main-stream preview (PRD §2.1).
+/// Normalised so a box maps onto the preview at any view size (PRD §2.1).
 struct Detection: Sendable, Equatable {
     var classID: Int
     var score: Float
@@ -45,7 +45,7 @@ struct DetectTimings: Sendable, Equatable {
 struct DetectionResult: Sendable {
     /// Person + bird detections with score ≥ the postprocess confidence (0.25), after NMS.
     var detections: [Detection]
-    /// Size of the frame the detections were computed on (detect stream).
+    /// Size of the frame the detections were computed on.
     var frameWidth: Int
     var frameHeight: Int
     /// When the source frame arrived (monotonic) — for latency and "nearest main frame" lookups.

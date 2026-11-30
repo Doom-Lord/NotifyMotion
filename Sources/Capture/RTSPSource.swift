@@ -13,12 +13,10 @@ final class RTSPSource: @unchecked Sendable {
         /// URL **without** credentials (as stored in settings).
         var url: String
         var credentials: RTSPCredentials?
-        /// false = one attempt only (used by the detect-stream probe).
-        var reconnect = true
         var openTimeout: Double = 5
         /// Max silence while streaming before we call the stream dead.
         var readTimeout: Double = 5
-        /// "main" / "detect" / "probe", for logs.
+        /// For logs and the thread name.
         var role = "main"
     }
 
@@ -93,10 +91,6 @@ final class RTSPSource: @unchecked Sendable {
                       RTSPURL.isLocalNetworkHost(host), LocalNetworkProbe.isDenied(host: host, port: port) {
                 Log.capture.error("rtsp: Local Network access denied for \(host, privacy: .public)")
                 emit(.failed(.localNetworkDenied(host: host)))
-                return
-            }
-            guard options.reconnect else {
-                emit(.failed(.unreachable(reason)))
                 return
             }
             attempt += 1
@@ -258,46 +252,6 @@ final class RTSPSource: @unchecked Sendable {
         case AVErr.posix(EHOSTUNREACH), AVErr.posix(ENETUNREACH): "SecuritySpy unreachable"
         case AVErr.eof: "SecuritySpy closed the stream"
         default: LogRedaction.redactCredentials(in: AVErr.describe(code))
-        }
-    }
-
-    // MARK: - One-shot probe (detect stream)
-
-    struct ProbeResult: Sendable, Equatable {
-        var width: Int
-        var height: Int
-    }
-
-    /// Tries `url` once; returns its resolution if a frame arrives within `timeout`.
-    static func probe(url: String, credentials: RTSPCredentials?, timeout: Double = 5) async -> Result<ProbeResult, SourceFailure> {
-        let hub = FrameHub(name: "probe")
-        var options = Options(url: url, credentials: credentials)
-        options.reconnect = false
-        options.openTimeout = timeout
-        options.readTimeout = timeout
-        options.role = "probe"
-        let source = RTSPSource(options: options, hub: hub)
-        let once = Atomic<Bool>(false)
-        return await withCheckedContinuation { continuation in
-            let finish: @Sendable (Result<ProbeResult, SourceFailure>) -> Void = { result in
-                guard !once.exchange(true, ordering: .sequentiallyConsistent) else { return }
-                source.stop()
-                continuation.resume(returning: result)
-            }
-            source.start { state in
-                switch state {
-                case .live:
-                    let f = hub.latest
-                    finish(.success(ProbeResult(width: f?.width ?? 0, height: f?.height ?? 0)))
-                case .failed(let failure):
-                    finish(.failure(failure))
-                default:
-                    break
-                }
-            }
-            DispatchQueue.global().asyncAfter(deadline: .now() + timeout + 1) {
-                finish(.failure(.unreachable("No answer within \(Int(timeout)) s")))
-            }
         }
     }
 }

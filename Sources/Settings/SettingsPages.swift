@@ -9,12 +9,10 @@ import Foundation
 struct CameraPage: Equatable, Sendable {
     var cameraName: String
     var mainURL: String
-    var detectURL: String
 
     init(_ s: AppSettings) {
         cameraName = s.cameraName
         mainURL = s.rtsp.url
-        detectURL = s.rtsp.detectStreamURL ?? ""
     }
 }
 

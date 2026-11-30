@@ -147,8 +147,6 @@ private struct FailureView: View {
                 Button("Try Again") { camera.retry() }
             case .authenticationFailed:
                 Button("Enter API Key…") { camera.showLoginSheet() }
-            default:
-                Button("Try Again") { camera.retry() }
             }
         }
         .foregroundStyle(.secondary)
@@ -158,7 +156,6 @@ private struct FailureView: View {
         switch failure {
         case .authenticationFailed: "API key rejected"
         case .localNetworkDenied: "Local Network access is off"
-        case .unreachable: "Can't show the camera"
         }
     }
 
@@ -166,7 +163,6 @@ private struct FailureView: View {
         switch failure {
         case .localNetworkDenied: "network.slash"
         case .authenticationFailed: "lock"
-        default: "exclamationmark.triangle"
         }
     }
 
@@ -176,8 +172,6 @@ private struct FailureView: View {
             "SecuritySpy rejected the API key."
         case .localNetworkDenied(let host):
             "macOS is blocking NotifyMotion from reaching \(host) on your network. Turn NotifyMotion on in System Settings → Privacy & Security → Local Network, then click Try Again."
-        case .unreachable(let text):
-            text
         }
     }
 }

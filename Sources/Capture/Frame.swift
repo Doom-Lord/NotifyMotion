@@ -25,8 +25,6 @@ enum SourceFailure: Error, Equatable, Sendable {
     case authenticationFailed
     /// macOS Local Network privacy blocks us from reaching a LAN host.
     case localNetworkDenied(host: String)
-    /// The detect-stream probe (a one-shot open) failed.
-    case unreachable(String)
 }
 
 enum SourceState: Equatable, Sendable {

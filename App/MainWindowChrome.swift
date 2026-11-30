@@ -218,9 +218,6 @@ private struct StatusDetails: View {
             row("State", stateText)
             if camera.state.isLive {
                 row("Preview", "\(camera.previewStats.width)×\(camera.previewStats.height) · \(String(format: "%.1f", camera.previewStats.fps)) fps")
-                if case .separate = camera.detectStream {
-                    row("Detect stream", "\(camera.detectStats.width)×\(camera.detectStats.height) · \(String(format: "%.1f", camera.detectStats.fps)) fps")
-                }
             }
             row("Model", modelText)
             if camera.state.isLive, detection.stats.processed > 0 {

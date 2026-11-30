@@ -266,19 +266,17 @@ struct SettingsTests {
     @Test func defaults() {
         let s = AppSettings()
         #expect(s.rtsp.url == "rtsp://localhost:8000/stream?cameraNum=0&vcodec=h264&acodec=none")
-        #expect(s.rtsp.detectStreamURL == nil && !s.rtsp.rememberLogin)
+        #expect(!s.rtsp.rememberLogin)
     }
 
     @Test func roundTripsAndNeverStoresCredentials() throws {
         var s = AppSettings()
         s.rtsp.url = "rtsp://admin:hunter2@192.168.31.65:8000/stream?cameraNum=2&auth=API_SeCrEt"
-        s.rtsp.detectStreamURL = "rtsp://admin:hunter2@192.168.31.65:8000/stream?cameraNum=2&width=640&auth=API_SeCrEt"
         let data = try SettingsStore.encode(s)
         let text = String(decoding: data, as: UTF8.self)
         #expect(!text.contains("hunter2") && !text.contains("admin") && !text.contains("SeCrEt") && !text.contains("auth"))
         let back = try SettingsStore.decode(data)
         #expect(back.rtsp.url == "rtsp://192.168.31.65:8000/stream?cameraNum=2")
-        #expect(back.rtsp.detectStreamURL == "rtsp://192.168.31.65:8000/stream?cameraNum=2&width=640")
     }
 
     @Test func missingAndUnknownKeysUseDefaults() throws {
