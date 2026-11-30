@@ -7,7 +7,8 @@
                                                                      ▼
           DetectionPipeline (actor, throttled, never queues) → FrameProcessor:
             ROI crop (main frame) → ModelRunner (Core ML) → YOLOPostprocess
-            → DetectionEngine: score + feet in the zone → second look → cooldown (ZoneState) → [TriggerEvent]
+            → DetectionEngine: score + feet in the zone (ZoneState) / feet crossing the line (LineState)
+              → second look → cooldown → [TriggerEvent]
                                                                      ▼
           DetectionController (main actor) ── overlay layers (≤ 10 Hz)
               └─ for each event: SoundController.trigger ──▶ SoundPlayer (device X) + TapoController (hub siren)
@@ -26,19 +27,20 @@
 - **ModelRunner**: actor on its own serial dispatch queue; loads the bundled `yolov9-s.mlpackage` (`.all` compute units); `detect(_:crop:)` returns full-frame normalised boxes; postprocessor built from the label count; output written into a reused FP16 IOSurface `MLMultiArray`.
 - **Letterboxer** (vImage): crop + scale NV12 planes, YCbCr→BGRA (601/709 from attachments) into a padded 640×640 pool buffer.
 - **YOLOPostprocess**: `[1, 84, N]`, vImage/vDSP for FP16→Float, max, argmax; best class must be person (0) or bird (14), ≥ 0.25 → class-wise NMS 0.45 → map back from letterbox/crop. Matches the Python fixtures.
-- **Regions**: ROI crop (the zone's bounds + 15 % margin + 35 % frame-height headroom, min 640 px, none when it covers ≥ 90 %), second-look crop (box + 30 %, min 160 px) and verdict (person ≥ threshold and above every other class overlapping it). Constants, not settings.
-- **DetectionEngine** (pure Swift, unit-tested, details in DETECTION_AND_PIGEONS.md): `update` judges each person box (`Rejection`: low score / outside the zone / second look failed) and picks the zone's best person, `secondLookRequests` says what to re-check, `resolve` takes the verdicts and returns the events. `ZoneState` holds the cooldown, the 5 s re-arm and the 3 s second-look retry. Time comes from frames, so `tools/replay` is deterministic.
+- **Regions**: ROI crop (the zone's bounds and the line's bounds + 10 % of the frame on each side, + 15 % margin + 35 % frame-height headroom, min 640 px, none when it covers ≥ 90 %), second-look crop (box + 30 %, min 160 px) and verdict (person ≥ threshold and above every other class overlapping it). Constants, not settings.
+- **DetectionEngine** (pure Swift, unit-tested, details in DETECTION_AND_PIGEONS.md): `update` judges each person box (`Rejection`: low score / outside the zone / not crossing the line / second look failed), picks the zone's best person and the line's best crosser, `secondLookRequests` says what to re-check (one look when both are the same box), `resolve` takes the verdicts and returns the events (a line event carries its `crossing`). `ZoneState` holds the zone's cooldown, the 5 s re-arm and the 3 s second-look retry; `LineState` the line's tracker, crossings, per-track used directions and cooldown. Time comes from frames, so `tools/replay` is deterministic.
 - **FrameProcessor** (shared with `tools/replay`): ROI → detect → engine → second-look detects → events; logs second looks, triggers and once-a-minute reject counts.
 - **DetectionPipeline** (actor): reads `detectHub.frames()`, `DetectThrottle` (2–15 fps, default 5, steady cadence, drops frames > 1 s old), attaches the main-stream frame nearest in time to events, EMA stats.
-- **DetectionController** (App, main actor): pushes `EngineConfig` when settings change, feeds the overlay (`BoxesNSView`, Core Animation) directly, sends events to the main actor unthrottled (flash, last trigger, sound, snapshot); `updateZone` for shape edits.
+- **DetectionController** (App, main actor): pushes `EngineConfig` when settings change, feeds the overlay (`BoxesNSView`, Core Animation) directly, sends events to the main actor unthrottled (flash, last trigger, sound, snapshot); `updateZone` / `updateLine` for shape edits.
 
-## Zones (`Sources/Zones`) and editing UI
+## Zone, line (`Sources/Zones`) and editing UI
 - `Zone` (normalised polygon ≤ 12 points, `Geometry.isValidPolygon`, feet-point `contains`, optional `minScore`, `cooldownSeconds`, sound; always `Zone.color` orange), `Geometry` (area, point-in-polygon, IoU, simplicity), `PolygonEditor` (pure editing state machine), `ZoneState` (cooldown / re-arm / retry).
-- `ZonesNSView` (App, AppKit `draw(_:)`) on the main window shows the zone and hosts the editor; clicks pass through unless editing. `ZoneEditorModel` (`begin(.zone(id?))`, `finish`) is shared by the Detection page and the main window.
+- `CrossingLine` (P1 → P2 normalised, `Direction` both / aToB / bToA, side by the cross-product sign, `crossing(from:to:)` segment test, own `minScore`, `cooldownSeconds` 10, sound; always blue), `LineMarks` (arrow and A/B label positions, shared by the overlay and snapshots), `LineEditor` (two clicks or a drag, endpoint drag), `LineState` (greedy IoU / feet-distance tracker, crossings, cooldown). `AlarmSource` (id, name, sound) is what `SoundController` plays: the zone or the line.
+- `ZonesNSView` (App, AppKit `draw(_:)`) on the main window shows the zone and the line and hosts both editors; clicks pass through unless editing. `ZoneEditorModel` (`begin(.zone(id?))`, `begin(line:)`, `finish`) is shared by the Detection page and the main window.
 
 ## Audio (`Sources/Audio`)
 - **AudioDeviceList** / `AudioDeviceWatcher`: CoreAudio output devices by UID (hidden and `CADefaultDeviceAggregate-*` skipped), add/remove/default-change listener.
-- **OutputRouting** (pure): zone override ?? global ?? system default; missing → default + warning, back on return.
+- **OutputRouting** (pure): zone's / line's override ?? global ?? system default; missing → default + warning, back on return.
 - **SoundPlayer** (own serial queue): one `AVAudioEngine` per device in use, `kAudioOutputUnitProperty_CurrentDevice` set before start, one player node per sounding zone; cached decoded buffers; `PlaybackSchedule` (once / repeat / loop + safety stop); `updateRouting` + reroute on device or setting change; engines stop after 30 s idle; never touches input.
 - **AlarmPolicy** (pure): armed, snoozed, no stacking, one-at-a-time → play or why not.
 - **SoundLibrary**: `builtin:` tones, `spoken:` alerts (rendered with `AVSpeechSynthesizer.write` at first use into `Sounds/Spoken/`), `imported:<uuid>` copies (validated, ≤ 30 s / 50 MB).
@@ -57,10 +59,10 @@
 | Schema | Change |
 |---|---|
 | ≤ 4 | two zones, ignore masks, learned boxes, ~25 filter knobs (until 2026-11-30, tag `pre-simplify`) |
-| 5 (current) | one optional `zone` (own `minScore`, `cooldownSeconds`), `filters` = `minScore` + `secondLookScore`. Older files: `AppSettings.convertedZone` keeps the first enabled zone, the rest is dropped; non-SecuritySpy URLs reset to the default |
+| 5 (current) | one optional `zone` (own `minScore`, `cooldownSeconds`), one optional `line` (added in Batch 2 without a version bump: tolerant decoding), `filters` = `minScore` + `secondLookScore`. Older files: `AppSettings.convertedZone` keeps the first enabled zone, the rest is dropped; non-SecuritySpy URLs reset to the default |
 
 Fixture: `Tests/Fixtures/settings/settings_v4.json` (a real schema 4 file), tested in `SettingsMigrationTests` with an inline file shaped like the owner's.
-- **Settings window** (App): `SettingsView` + `SettingsSidebar` (`SettingsPane` enum), `SettingsChrome` (`SettingsPage` card + Save bar, `SettingsForm` columns, `InfoButton`), `SettingsPanes`, `DetectionSettingsView` (zone + detector) and the other page views. **Save model**: `SettingsDraft<Value>` (pure: base vs edited, revert, markSaved, rebase on outside changes) per page via `SettingsPages`; `SettingsSession` (in `AppModel`) owns the editors, asks Save / Don't Save / Cancel on page switch or close (`SettingsWindowCloseGuard`), sets the edited dot. The zone's shape is merged back by id on Save (a zone drawn, replaced or deleted meanwhile wins); its sound goes through `SoundController.updateSound`.
+- **Settings window** (App): `SettingsView` + `SettingsSidebar` (`SettingsPane` enum), `SettingsChrome` (`SettingsPage` card + Save bar, `SettingsForm` columns, `InfoButton`), `SettingsPanes`, `DetectionSettingsView` (zone + line + detector) and the other page views. **Save model**: `SettingsDraft<Value>` (pure: base vs edited, revert, markSaved, rebase on outside changes) per page via `SettingsPages`; `SettingsSession` (in `AppModel`) owns the editors, asks Save / Don't Save / Cancel on page switch or close (`SettingsWindowCloseGuard`), sets the edited dot. The zone's shape and the line's ends are merged back by id on Save (one drawn, replaced or deleted meanwhile wins); their sounds go through `SoundController.updateSound`.
 
 ## App lifecycle (`App/`)
 - `NotifyMotionApp` / `AppModel` wire the controllers. Menu-bar extra (`MenuBar.swift`, always inserted). `applicationShouldTerminateAfterLastWindowClosed` → false.

@@ -28,7 +28,9 @@ One line each; history is in git.
 - **Short chain: score 0.50 + feet in the zone + second look 0.60 + cooldown** (owner, 2026-11-30, docs/SIMPLIFY.md): on the owner's clips no pigeon scored above 0.47 as a person, so the extra layers (tracker, persistence, size, bird veto, masks, night profile, learned boxes, presets) only cost real people and time.
 - **One zone, feet point only, always orange** (owner, 2026-11-30): "any overlap" let pigeons on the wall above count; the second zone was unused. Old files keep their first enabled zone.
 - **Second look must beat every other class** overlapping the person, not only birds (owner, decision F): a dog or a pigeon scored as both stays out.
-- **Cooldown is per trigger (the zone's own, default 30 s); re-arm after 5 s empty and the 3 s second-look retry are constants**: nobody tuned them, and the line crossing (Batch 2) gets its own cooldown.
+- **Cooldown is per trigger (the zone's own, default 30 s; the line's own, default 10 s); re-arm after 5 s empty and the 3 s second-look retry are constants**: nobody tuned them.
+- **Line crossing (Batch 2)**: the tracker exists only for the line (the zone needs none). A track's "previous point" is its last feet point *off* the line, so standing exactly on it and stepping off still counts once. A direction is used up per track only when it **fires** (a crossing in the cooldown or with a failed look isn't), so the cooldown is what stops jitter; a failed second look blocks that track's re-checks for 3 s instead (no inference per frame for something hovering on the line). The zone and the line share one second look when they pick the same box.
+- **Line sides: A = left of P1 → P2 on the picture**, so the labels follow how it was drawn. The line got no settings-schema bump: `line` is a new optional key, read tolerantly.
 - **ROI and second-look sizes are constants** (margin 0.15, min 640 px; padding 0.3, min 160 px): never changed from the defaults.
 - **Model 640 on `.all` (Neural Engine)**; 320 not bundled (halves pixels on far people — exactly what separates people from pigeons); yolov9-t not needed (~5 ms CPU per inference at 640).
 - **Model scales pixels by 1/255 internally**; Swift feeds a 640×640 BGRA buffer directly.
@@ -37,7 +39,7 @@ One line each; history is in git.
 - **`ModelRunner` = actor on its own serial dispatch queue** calling synchronous Core ML (async variant needs sending non-Sendable `MLModel`; blocking a cooperative thread stalls others).
 - **Overlay = Core Animation layers fed directly**: SwiftUI invalidation re-laid-out the window at ~10 ms main-thread per update.
 - **ROI and second look use the main-stream frame** (≤ 0.5 s old); ROI headroom 35 % of frame height above zones (people stand up out of ground zones).
-- **Second look on the zone's best person only**; a fail blocks re-checks for 3 s while someone is still inside (a pigeon mustn't cost an extra inference every frame).
+- **Second look on the zone's best person (and the line's best crosser) only**; a fail blocks re-checks for 3 s while someone is still inside (a pigeon mustn't cost an extra inference every frame).
 - **The zone's min confidence is optional** (nil = the global one).
 - **Fixture rule**: best class per anchor, keep ≥ 0.25 if person/bird, class-wise NMS 0.45 (YOLO's own behaviour). Fixture images are CC0 Wikimedia photos, never `samples/`.
 - **`tools/replay` is an unsandboxed CLI target** sharing `FrameProcessor` (the sandboxed app can't read `samples/`); Settings imports nothing from Audio/Library so replay stays small.

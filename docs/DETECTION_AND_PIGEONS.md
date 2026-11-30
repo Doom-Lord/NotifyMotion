@@ -1,6 +1,6 @@
 # Detection pipeline & pigeon defence
 
-A sound plays only when a confirmed **person** is in the zone. The chain is short on purpose
+A sound plays only when a confirmed **person** is in the zone or crosses the line. The chain is short on purpose
 (simplification, 2026-11-30, docs/SIMPLIFY.md): on the owner's clips YOLOv9 never scored a pigeon above
 0.47 as a person, so the score gate plus the second look stop them; the old extra layers (tracker,
 persistence, size and shape, bird veto, ignore masks, night profile, learned boxes) cost real people and
@@ -19,12 +19,28 @@ time without stopping anything the second look didn't. The debug overlay shows w
 4. **Cooldown**: after a trigger the zone is quiet for its cooldown (default **30 s**), or until it has
    been empty for **5 s**. Boxes in the zone meanwhile are green, noted `cooldown`.
 
+## Line crossing
+Only when a line is drawn. Persons scoring ≥ the line's min confidence (global unless set) go through a
+minimal tracker: greedy match to the last frame's tracks by IoU ≥ **0.3**, then the rest by the nearest
+feet point within **10 %** of the frame width; a track unseen for **1.5 s** is forgotten. Each track keeps
+its last feet point that was off the line (a point exactly on it has no side and is skipped).
+A **crossing** is the move from that point (≤ 1.5 s old) to the current feet point going across the
+segment P1P2 (sides by the sign of the cross product; through an end counts, beside it doesn't). It counts
+when its direction matches the line's (Both / A → B / B → A) and the track hasn't fired that direction
+yet. The best crosser gets the same **second look** as the zone (one look if it is also the zone's
+person). Pass → the line fires (`Line A→B`) and its cooldown starts (default **10 s**: crossings
+meanwhile are green, noted `crossed A→B · line cooldown`); fail → no event, and that track isn't re-checked
+for **3 s**. Jitter on the line: the reverse crossing falls in the cooldown, the same direction is used up.
+Grey reason without a zone: `not crossing the line`.
+
 Constants: ROI margin 0.15, headroom 0.35, min 640 px; second-look padding 0.3, min 160 px, retry 3 s;
-re-arm 5 s. Settings: min confidence and second look (Settings → Detection), the zone's own min
-confidence and cooldown.
+re-arm 5 s; line: track match IoU 0.3 / 10 % width, loss 1.5 s, ROI +10 % of the frame. Settings: min
+confidence and second look (Settings → Detection), the zone's and the line's own min confidence and
+cooldown, the line's direction.
 
 ## ROI crop
-Detection crops the newest main-stream frame to the zone's bounds (+15 % margin, +35 % frame-height
+Detection crops the newest main-stream frame to the zone's bounds and the line's bounds (+10 % of the
+frame on each side of the line, which has no height of its own) (+15 % margin, +35 % frame-height
 headroom above, min 640 px) before letterboxing to 640, so far people get more pixels. No crop when the
 zone covers ≥ 90 % of the frame.
 
@@ -39,4 +55,6 @@ prints reject counts per reason — e.g. `tools/replay/run.sh --settings samples
 
 Replay on the owner's samples after the change (2026-11-30): pigeons 140 frames, 2 boxes in the zone,
 both failed the second look, 0 triggers; people clip 2 triggers (4.4 s and 19.0 s, the second after the
-zone had been empty 5 s); night and empty stills 0 boxes.
+zone had been empty 5 s); night and empty stills 0 boxes. Batch 2 (line crossing): same zone results; a
+line across the courtyard at y 0.6 (both ways) fires 2 × A→B on the people clip (5.0 s, 21.4 s), 0 on the
+pigeons.

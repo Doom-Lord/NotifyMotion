@@ -20,38 +20,41 @@ draw.
 ## 3. Main window (live preview)
 - The picture only, resizable, locked to the video's aspect ratio (no bars; 16:9 before the first frame).
 - Title: camera name/address + preview/detect fps, or the connection state. Title-bar badges: last trigger (opens Library), Armed (click toggles), sound playing (click stops), speaker missing, snooze, model failure, Snapshot Library button, ⓘ details popover, ⚙ Settings.
-- Overlay: box per person with `person 87%`; green = in the zone and counts, grey = ignored. The zone as a semi-transparent orange polygon with its name; it flashes 3 s when it triggers.
+- Overlay: box per person with `person 87%`; green = counts (feet in the zone, or crossing the line this frame), grey = ignored. The zone as a semi-transparent orange polygon with its name; the line in blue with its name, a direction arrow and "A" / "B" on its two sides. Each flashes 3 s when it triggers.
 - **Debug overlay** (toggle): birds, low-score and rejected boxes with the reason, inference fps/latency.
-- Right-click menu: Arm, Stop Sound, Zone…, Camera…, Settings…, Snapshot Library, Debug Overlay.
+- Right-click menu: Arm, Stop Sound, Zone and Line…, Camera…, Settings…, Snapshot Library, Debug Overlay.
 - Big Stop button over the picture while a sound plays.
 
-## 4. Zone
+## 4. Zone and line
 - **One zone** (or none), normalised coordinates, always orange. No ignore masks.
 - Drawn **on the main window**, started from Settings → Detection (Draw Zone… / Edit Shape): click points (≥ 3, ≤ 12), click the first point or Return to finish; drag on an empty picture = rectangle; drag points, click an edge to add a point, Delete removes, Esc cancels. While editing, the main window's title/toolbar show the hint and Undo / Cancel / Done; finishing returns to Settings. Shapes that would be invalid (flat/tiny/self-crossing) can't be finished. Delete Zone removes it at once.
 - The zone's settings: name, on/off, sound (§5), min confidence (the global one unless set: "custom" badge, **Use Default**), cooldown (default 30 s), last trigger.
 - A person is in the zone when the **bottom-centre of the box** (the feet) is inside and the box scores at least the zone's confidence (default 50 %). Before it fires, the person is checked again on a crop of the full-resolution picture (**second look**): it must score at least 60 % and beat every other kind of object overlapping it. A failed check is retried after 3 s while someone is still inside.
 - After a trigger the zone is quiet for its cooldown, or until it has been empty for 5 s.
+- **One crossing line** (or none), normalised, always blue. Drawn on the main window from Settings → Detection (Draw Line… / Edit Line): click one end, then the other (or drag from one end to the other); drag either end to move it; Return or Done saves, Esc cancels, Undo Point removes the last end. Lines shorter than 2 % of the picture can't be finished. Delete Line removes it at once.
+- Sides: **A** is on the left of the line as drawn from its first end to its second (a line drawn left to right has A above, B below). The line's settings: name, on/off, **direction Both ways / A → B / B → A**, sound (§5), min confidence (global unless set), cooldown (default **10 s**), last trigger.
+- The line fires when a tracked person's feet move from one side to the other across the segment (passing exactly through an end counts, passing beside it doesn't), in a direction the line wants, and the second look passes. A failed second look doesn't fire (the moment has passed); that person's crossings aren't re-checked for 3 s. Each person fires at most once per direction; after a trigger the line is quiet for its cooldown, which also covers someone jittering on the line. A person lost for more than 1.5 s starts afresh.
 - Settings files from before 2026-11-30 (two zones, masks, many rules): the first enabled zone is kept with its name, shape, sound, confidence and cooldown; the rest is dropped. A copy of the old file is kept as `settings.v<N>.json`.
 
 ## 5. Sound
-- Per zone: sound (7 built-in tones, 3 spoken alerts rendered on the Mac at first use, or an imported file — wav/aiff/mp3/m4a/caf, ≤ 30 s, copied into the container), volume, output device override, playback **once / repeat N (2–10, gap 0–5 s) / loop until Stop**, "Ring the Tapo hub" switch, Test.
+- Per zone and per line: sound (7 built-in tones, 3 spoken alerts rendered on the Mac at first use, or an imported file — wav/aiff/mp3/m4a/caf, ≤ 30 s, copied into the container), volume, output device override, playback **once / repeat N (2–10, gap 0–5 s) / loop until Stop**, "Ring the Tapo hub" switch, Test.
 - Global: default output (CoreAudio devices; missing device → system default + warning, back when it returns), loop safety stop (default 2 min), one alarm at a time.
-- Same zone already playing → no stacking; another zone mixes unless one-alarm-at-a-time.
-- Stop: Stop button, menu-bar bell, ⌘. ; Disarm and Mute also stop. Changing a zone's or the global output moves a playing alarm.
+- Same zone (or line) already playing → no stacking; the other one mixes unless one-alarm-at-a-time.
+- Stop: Stop button, menu-bar bell, ⌘. ; Disarm and Mute also stop. Changing a zone's, the line's or the global output moves a playing alarm.
 - **Arm / Disarm** (⌘⇧A, title badge, menu bar, Settings → Sounds). Disarmed: detection, overlay and zone flashes continue, no sound, no snapshot. **Mute** 15 min / 1 h / until re-armed (not saved across launches).
 
 ### 5.1 Tapo hub siren (optional)
 - Settings → Tapo Hub: hub IP[:port], Tapo account email + password, "Remember the password in the Keychain" (on by default), Connect (status shows model/name), siren sound from the hub's list, volume 1–10, duration 5–300 s, Test Hub Alarm (5 s), Forget Hub.
-- When a zone's sound plays (armed, not muted, policy says play) and the zone's "Ring the Tapo hub" is on (default), the hub rings too; Stop / Disarm / Mute stop it. H200 only, direct LAN HTTPS, no cloud.
+- When the zone's or the line's sound plays (armed, not muted, policy says play) and its "Ring the Tapo hub" is on (default), the hub rings too; Stop / Disarm / Mute stop it. H200 only, direct LAN HTTPS, no cloud.
 
 ## 6. Snapshot library (no video)
-- Each time a zone **plays a sound**: full frame (zone + green box + `person 87% · Zone · time` label) and a clean crop of the person, from the main-stream frame nearest in time. Metadata: time, zone, scores, box, sound.
-- Library window (⌘L): thumbnails grouped by day, newest first; filter by zone and date; inspector; large view (←/→); delete / multi-delete; Show in Finder; Export… to a folder picked in a panel; drag out.
+- Each time the zone or the line **plays a sound**: full frame (the zone, or the line with its arrow, + green box + `person 87% · Zone · time` label, `· Line A→B ·` for a crossing) and a clean crop of the person, from the main-stream frame nearest in time. Metadata: time, zone, scores, box, sound.
+- Library window (⌘L): thumbnails grouped by day, newest first; filter by trigger (zone or line) and date; inspector; large view (←/→); delete / multi-delete; Show in Finder; Export… to a folder picked in a panel; drag out.
 - Retention: 30 days and/or 2,000 snapshots by default (at least one limit on), at launch, hourly and after saves.
 
 ## 7. App behaviour
-- **Settings window**: sidebar (Getting Started while setup is unfinished, General, Camera, Detection, Sounds, Tapo Hub, Snapshots), card pages with "Label:" columns and ⓘ popovers. Each page edits a draft: **Save (⌘S) / Revert**, a dot on pages with unsaved changes, Save / Don't Save / Cancel when leaving a page or closing the window. Actions (the shape, Delete Zone, Arm, Stop, imports, Connect, Forget) apply at once.
-- **Detection page**: the zone (§4), then min confidence (default 50 %), second look (default 60 %), detect rate (2–15 fps, default 5), debug overlay, live counts, model facts.
+- **Settings window**: sidebar (Getting Started while setup is unfinished, General, Camera, Detection, Sounds, Tapo Hub, Snapshots), card pages with "Label:" columns and ⓘ popovers. Each page edits a draft: **Save (⌘S) / Revert**, a dot on pages with unsaved changes, Save / Don't Save / Cancel when leaving a page or closing the window. Actions (the shape and the line, Delete Zone / Line, Arm, Stop, imports, Connect, Forget) apply at once.
+- **Detection page**: the zone and the line (§4), then min confidence (default 50 %), second look (default 60 %), detect rate (2–15 fps, default 5), debug overlay, live counts, model facts.
 - **Getting Started**: 3 steps (camera live, a zone, sound + armed), ticked by real state; first run doesn't open the login sheet by itself.
 - **Menu-bar shield** always present (armed / disarmed / muted / bell while playing): status, camera line, Stop, Arm/Disarm, Mute, Open, Library, Settings, Quit. Closing the window keeps the app running.
 - Mac doesn't idle-sleep while armed (power assertion; display may sleep). **Start at login** (Settings → General, off by default).
