@@ -165,7 +165,6 @@ struct FilterSettingsView: View {
     }
 }
 
-private func round3(_ v: Double) -> Double { (v * 1000).rounded() / 1000 }
 private func pct(_ v: Double) -> String { "\(Int((v * 100).rounded())) %" }
 private func pct1(_ v: Double) -> String { String(format: "%.1f %%", v * 100) }
 private func dec1(_ v: Double) -> String { String(format: "%.1f", v) }

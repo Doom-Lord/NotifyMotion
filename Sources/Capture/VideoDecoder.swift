@@ -68,19 +68,19 @@ final class VideoDecoder {
     }
 
     /// Decodes one access unit (AVCC). `onFrame` is called synchronously for each output image.
-    func decode(avcc: [UInt8], pts: CMTime, onFrame: @escaping (CVPixelBuffer, CMTime) -> Void) throws(DecoderError) {
+    func decode(avcc: [UInt8], pts: CMTime, onFrame: @escaping (CVPixelBuffer) -> Void) throws(DecoderError) {
         guard let session, let formatDescription, !avcc.isEmpty else { return }
         let sample = try Self.makeSampleBuffer(avcc, pts: pts, format: formatDescription)
         // flags [] = synchronous: the handler runs on this thread before DecodeFrame returns,
         // so these captures are never touched concurrently.
         nonisolated(unsafe) var decodeError: OSStatus = noErr
         nonisolated(unsafe) let onFrame = onFrame
-        let status = VTDecompressionSessionDecodeFrame(session, sampleBuffer: sample, flags: [], infoFlagsOut: nil) { status, _, image, outPTS, _ in
+        let status = VTDecompressionSessionDecodeFrame(session, sampleBuffer: sample, flags: [], infoFlagsOut: nil) { status, _, image, _, _ in
             guard status == noErr, let image else {
                 decodeError = status
                 return
             }
-            onFrame(image, outPTS)
+            onFrame(image)
         }
         if status != noErr { throw .decode(status) }
         if decodeError != noErr { throw .decode(decodeError) }

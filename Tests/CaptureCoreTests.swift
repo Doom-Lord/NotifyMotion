@@ -18,7 +18,7 @@ struct FrameHubTests {
         #expect(hub.latest == nil)
         let t0 = ContinuousClock.now
         for i in 0..<5 {
-            hub.publish(Frame(pixelBuffer: makePixelBuffer(width: 10 + i), pts: .invalid, receivedAt: t0 + .milliseconds(40 * i)))
+            hub.publish(Frame(pixelBuffer: makePixelBuffer(width: 10 + i), receivedAt: t0 + .milliseconds(40 * i)))
         }
         #expect(hub.latest?.width == 14)
         let stats = hub.stats(now: t0 + .milliseconds(170))
@@ -30,11 +30,11 @@ struct FrameHubTests {
     @Test func streamDropsOlderFramesWhenConsumerIsBusy() async {
         let hub = FrameHub(name: "t")
         let stream = hub.frames()
-        for i in 0..<10 { hub.publish(Frame(pixelBuffer: makePixelBuffer(width: 100 + i), pts: .invalid)) }
+        for i in 0..<10 { hub.publish(Frame(pixelBuffer: makePixelBuffer(width: 100 + i))) }
         var iterator = stream.makeAsyncIterator()
         let first = await iterator.next()
         #expect(first?.width == 109) // the 9 older frames were dropped, not queued
-        hub.publish(Frame(pixelBuffer: makePixelBuffer(width: 200), pts: .invalid))
+        hub.publish(Frame(pixelBuffer: makePixelBuffer(width: 200)))
         #expect(await iterator.next()?.width == 200)
     }
 
@@ -42,16 +42,16 @@ struct FrameHubTests {
         let hub = FrameHub(name: "t")
         let count = Counter()
         let id = hub.observe { _ in count.increment() }
-        hub.publish(Frame(pixelBuffer: makePixelBuffer(), pts: .invalid))
-        hub.publish(Frame(pixelBuffer: makePixelBuffer(), pts: .invalid))
+        hub.publish(Frame(pixelBuffer: makePixelBuffer()))
+        hub.publish(Frame(pixelBuffer: makePixelBuffer()))
         hub.removeObserver(id)
-        hub.publish(Frame(pixelBuffer: makePixelBuffer(), pts: .invalid))
+        hub.publish(Frame(pixelBuffer: makePixelBuffer()))
         #expect(count.value == 2)
     }
 
     @Test func resetClearsLatest() {
         let hub = FrameHub(name: "t")
-        hub.publish(Frame(pixelBuffer: makePixelBuffer(), pts: .invalid))
+        hub.publish(Frame(pixelBuffer: makePixelBuffer()))
         hub.reset()
         #expect(hub.latest == nil)
         #expect(hub.stats().fps == 0)

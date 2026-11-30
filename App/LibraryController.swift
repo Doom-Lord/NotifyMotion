@@ -335,7 +335,7 @@ final class LibraryController {
             }
         }
         CVPixelBufferUnlockBaseAddress(pb, [])
-        return Frame(pixelBuffer: pb, pts: .invalid)
+        return Frame(pixelBuffer: pb)
     }
     #endif
 }

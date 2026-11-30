@@ -177,8 +177,6 @@ final class CameraController {
         if c == nil { Log.capture.notice("API key not remembered") } else { Log.capture.notice("API key saved in the Keychain") }
     }
 
-    func clearLoginError() { loginError = nil }
-
     func showLoginSheet() {
         loginError = nil
         showLogin = true

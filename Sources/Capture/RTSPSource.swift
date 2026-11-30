@@ -228,8 +228,8 @@ final class RTSPSource: VideoSource, @unchecked Sendable {
                 ? CMTime.invalid
                 : CMTime(value: packet.pointee.pts * Int64(timeBase.num), timescale: timeBase.den)
             do {
-                try decoder.decode(avcc: au.avcc, pts: pts) { [hub] image, outPTS in
-                    hub.publish(Frame(pixelBuffer: image, pts: outPTS))
+                try decoder.decode(avcc: au.avcc, pts: pts) { [hub] image in
+                    hub.publish(Frame(pixelBuffer: image))
                 }
                 if !live, hub.latest != nil {
                     live = true

@@ -125,7 +125,7 @@ struct SteadyStateTests {
         var i = 0
         func step(_ n: Int) async throws {
             for _ in 0..<n {
-                let frame = Frame(pixelBuffer: pb, pts: .invalid, receivedAt: t0 + .milliseconds(200 * i))
+                let frame = Frame(pixelBuffer: pb, receivedAt: t0 + .milliseconds(200 * i))
                 _ = try await processor.process(frame, fullRes: nil)
                 i += 1
             }

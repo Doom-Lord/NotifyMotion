@@ -275,8 +275,8 @@ for (group, url) in files {
     var tally = Tally()
     var dumped = 0
     func handle(_ detectPB: CVPixelBuffer, full: CVPixelBuffer?, t: Double) async throws {
-        let frame = Frame(pixelBuffer: detectPB, pts: .invalid, receivedAt: clock)
-        let fullFrame = full.map { Frame(pixelBuffer: $0, pts: .invalid, receivedAt: clock) }
+        let frame = Frame(pixelBuffer: detectPB, receivedAt: clock)
+        let fullFrame = full.map { Frame(pixelBuffer: $0, receivedAt: clock) }
         let o = try await processor.process(frame, fullRes: fullFrame)
         tally.add(o, t: t)
         if opt.verbose {

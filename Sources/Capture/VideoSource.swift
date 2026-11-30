@@ -1,20 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import CoreGraphics
-import CoreMedia
 import CoreVideo
 
 /// One decoded video frame. The pixel buffer is never written after it is published,
 /// so handing it to other threads is safe (hence `@unchecked`).
 struct Frame: @unchecked Sendable {
     let pixelBuffer: CVPixelBuffer
-    /// Stream presentation time (`.invalid` if the source has none).
-    let pts: CMTime
     /// When the frame was handed to the app (monotonic). Used for FPS and nearest-in-time lookups.
     let receivedAt: ContinuousClock.Instant
 
-    init(pixelBuffer: CVPixelBuffer, pts: CMTime, receivedAt: ContinuousClock.Instant = .now) {
+    init(pixelBuffer: CVPixelBuffer, receivedAt: ContinuousClock.Instant = .now) {
         self.pixelBuffer = pixelBuffer
-        self.pts = pts
         self.receivedAt = receivedAt
     }
 
@@ -31,7 +27,6 @@ enum SourceFailure: Error, Equatable, Sendable {
     case localNetworkDenied(host: String)
     /// The sub-stream probe or a one-shot open failed.
     case unreachable(String)
-    case other(String)
 }
 
 enum SourceState: Equatable, Sendable {

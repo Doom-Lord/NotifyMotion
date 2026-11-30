@@ -157,7 +157,7 @@ private struct FailureView: View {
         switch failure {
         case .authenticationFailed: "API key rejected"
         case .localNetworkDenied: "Local Network access is off"
-        case .unreachable, .other: "Can't show the camera"
+        case .unreachable: "Can't show the camera"
         }
     }
 
@@ -175,7 +175,7 @@ private struct FailureView: View {
             "SecuritySpy rejected the API key."
         case .localNetworkDenied(let host):
             "macOS is blocking NotifyMotion from reaching \(host) on your network. Turn NotifyMotion on in System Settings → Privacy & Security → Local Network, then click Try Again."
-        case .unreachable(let text), .other(let text):
+        case .unreachable(let text):
             text
         }
     }

@@ -137,9 +137,9 @@ class Control:
 
 
 class Session:
-    def __init__(self, conn, addr, clip, transport, args, control):
+    def __init__(self, conn, addr, clip, args, control):
         self.conn, self.addr = conn, addr
-        self.clip, self.transport, self.args, self.control = clip, transport, args, control
+        self.clip, self.args, self.control = clip, args, control
         self.id = "%08X" % random.getrandbits(32)
         self.ssrc = random.getrandbits(32)
         self.seq = random.getrandbits(16)
@@ -318,7 +318,7 @@ def handle_client(conn, addr, clips, args, control):
                 if "TCP" not in tr.upper():
                     reply(cseq, 461, "Unsupported Transport")  # the app only uses RTP over the RTSP TCP connection
                     continue
-                session = Session(conn, addr, clip, tr, args, control)
+                session = Session(conn, addr, clip, args, control)
                 reply(cseq, 200, "OK", ["Transport: RTP/AVP/TCP;unicast;interleaved=0-1", f"Session: {session.id};timeout=60"])
             elif method == "PLAY":
                 if not session:

@@ -24,17 +24,17 @@ struct FrameHistoryTests {
     @Test func ringKeepsSpanAndCountAndFindsNearest() {
         var ring = FrameRing(span: .milliseconds(400), maxFrames: 12)
         let t0 = ContinuousClock.now
-        for i in 0..<25 { ring.append(Frame(pixelBuffer: makePixelBuffer(width: 10 + i), pts: .invalid, receivedAt: t0 + .milliseconds(40 * i))) }
+        for i in 0..<25 { ring.append(Frame(pixelBuffer: makePixelBuffer(width: 10 + i), receivedAt: t0 + .milliseconds(40 * i))) }
         // newest at 960 ms; 400 ms back = 560 ms → frames 14…24 (11), under the 12 cap
         #expect(ring.frames.count == 11)
         #expect(ring.frames.first?.width == 24)
         #expect(ring.nearest(to: t0 + .milliseconds(745))?.width == 10 + 19) // 760 ms is closest
         #expect(ring.nearest(to: t0)?.width == 24) // older than the ring: its oldest frame
         var capped = FrameRing(span: .seconds(10), maxFrames: 3)
-        for i in 0..<5 { capped.append(Frame(pixelBuffer: makePixelBuffer(width: 10 + i), pts: .invalid, receivedAt: t0 + .milliseconds(40 * i))) }
+        for i in 0..<5 { capped.append(Frame(pixelBuffer: makePixelBuffer(width: 10 + i), receivedAt: t0 + .milliseconds(40 * i))) }
         #expect(capped.frames.map(\.width) == [12, 13, 14])
         var off = FrameRing()
-        off.append(Frame(pixelBuffer: makePixelBuffer(), pts: .invalid))
+        off.append(Frame(pixelBuffer: makePixelBuffer()))
         #expect(off.frames.isEmpty)
     }
 
@@ -43,7 +43,7 @@ struct FrameHistoryTests {
         let plain = FrameHub(name: "plain")
         let main = FrameHub(name: "main", history: .snapshots)
         for i in 0..<10 {
-            let f = Frame(pixelBuffer: makePixelBuffer(width: 10 + i), pts: .invalid, receivedAt: t0 + .milliseconds(40 * i))
+            let f = Frame(pixelBuffer: makePixelBuffer(width: 10 + i), receivedAt: t0 + .milliseconds(40 * i))
             plain.publish(f)
             main.publish(f)
         }
@@ -145,7 +145,7 @@ struct SnapshotRendererTests {
 
     @Test func rendersAnNV12CameraFrame() throws {
         let nv12 = try toNV12(try loadBGRA("people_pigeons.jpg"))
-        let out = try SnapshotRenderer.render(Frame(pixelBuffer: nv12, pts: .invalid), box: CGRect(x: 0.3, y: 0.4, width: 0.05, height: 0.2),
+        let out = try SnapshotRenderer.render(Frame(pixelBuffer: nv12), box: CGRect(x: 0.3, y: 0.4, width: 0.05, height: 0.2),
                                               zonePoints: [], color: .orange, label: SnapshotRenderer.label(score: 0.873, zoneName: "Square", date: Date()))
         #expect(out.width == CVPixelBufferGetWidth(nv12) && out.annotated.count > 20_000 && out.crop.count > 1_000)
         #expect(SnapshotRenderer.label(score: 0.873, zoneName: "Gate", date: Date(timeIntervalSince1970: 0)).hasPrefix("person 87% · Gate · "))
@@ -172,7 +172,7 @@ struct SnapshotStoreTests {
         SnapshotRequest(event: event(zone: zone, date: date), zoneColor: .teal, zonePoints: zone.points, soundName: "Two-tone doorbell", frame: frame)
     }
 
-    var smallFrame: Frame { Frame(pixelBuffer: solidBGRA(width: 320, height: 180, b: 60, g: 90, r: 30), pts: .invalid) }
+    var smallFrame: Frame { Frame(pixelBuffer: solidBGRA(width: 320, height: 180, b: 60, g: 90, r: 30)) }
 
     @Test func addListDeleteAndReopen() async throws {
         let root = tempDir()
@@ -257,7 +257,7 @@ struct SnapshotStoreTests {
     /// Phase 5 acceptance (part): 100 events at 1080p — save time, index load and grid thumbnails.
     @Test func hundredEventsStayFast() async throws {
         let store = try SnapshotStore(root: tempDir())
-        let frame = Frame(pixelBuffer: try toNV12(try loadBGRA("people_pigeons.jpg")), pts: .invalid)
+        let frame = Frame(pixelBuffer: try toNV12(try loadBGRA("people_pigeons.jpg")))
         let now = Date()
         let t0 = ContinuousClock.now
         for i in 0..<100 { try await store.add(try SnapshotStore.prepare(request(now.addingTimeInterval(-Double(i) * 3600), frame: frame))) }
@@ -311,7 +311,7 @@ struct LibraryWiringTests {
     @Test func snapshotOnlyWhenTheSoundPlays() async throws {
         let zone = rectZone("Gate", 0, 0.5, 0.5, 0.5)
         let s = try setup(zones: [zone])
-        let frame = Frame(pixelBuffer: solidBGRA(width: 320, height: 180, b: 1, g: 2, r: 3), pts: .invalid)
+        let frame = Frame(pixelBuffer: solidBGRA(width: 320, height: 180, b: 1, g: 2, r: 3))
         var decisions: [AlarmPolicy.Decision] = [.disarmed, .muted, .alreadyPlaying, .play]
         s.detection.onTrigger = { _ in decisions.removeFirst() }
         for _ in 0..<4 { s.detection.handle(event(zone: zone), snapshot: frame) }
@@ -325,7 +325,7 @@ struct LibraryWiringTests {
     @Test func deleteRemovesFromListAndDisk() async throws {
         let zone = rectZone("Gate", 0, 0.5, 0.5, 0.5)
         let s = try setup(zones: [zone])
-        let frame = Frame(pixelBuffer: solidBGRA(width: 320, height: 180, b: 1, g: 2, r: 3), pts: .invalid)
+        let frame = Frame(pixelBuffer: solidBGRA(width: 320, height: 180, b: 1, g: 2, r: 3))
         for i in 0..<5 { s.library.capture(event(zone: zone, date: Date().addingTimeInterval(-Double(i))), frame: frame) }
         try await waitForSaves(s.library, count: 5)
         let doomed = Set(s.library.snapshots.prefix(3).map(\.id))
@@ -356,7 +356,7 @@ struct LibraryWiringTests {
             let t0 = ContinuousClock.now
             var events: [TriggerEvent] = []
             for i in 0..<100 {
-                let frame = Frame(pixelBuffer: pb, pts: .invalid, receivedAt: t0 + .milliseconds(200 * i))
+                let frame = Frame(pixelBuffer: pb, receivedAt: t0 + .milliseconds(200 * i))
                 let out = try await p.process(frame, fullRes: nil)
                 for e in out.engine.events {
                     events.append(e)

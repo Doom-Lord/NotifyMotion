@@ -43,7 +43,7 @@ Product:
 - Developer ID signing + notarisation if a paid account appears; release CI job on a tag; Sparkle (opt-in); localisation.
 Engineering:
 - Re-convert the model with an FP16 multi-array input (skip Core ML's CPU BGRA→float).
-- Remaining review cleanup: remove `Frame.pts`; Regions crop/RMS dedup; CoreAudio `scalar<T>` helper (+ fake_speaker `/ 4`); `PolygonEditor.hitVertex` reuse; UI dedup (Night/IR steppers, `ZoneColor`→`Color`, rounding helpers, About `DisclosureGroup`); `TapoController.closeClient()` reuse; test-helper consolidation (iou, bundle tokens, tempDir, polling loops).
+- Remaining review cleanup: Regions crop/RMS dedup; CoreAudio `scalar<T>` helper (+ fake_speaker `/ 4`); `PolygonEditor.hitVertex` reuse; UI dedup (Night/IR steppers, `ZoneColor`→`Color`, rounding helpers, About `DisclosureGroup`); `TapoController.closeClient()` reuse; test-helper consolidation (iou, bundle tokens, tempDir, polling loops).
 - 24 h soak on the current build with the hub set up.
 
 ## Recent changes (last 10, newest first)

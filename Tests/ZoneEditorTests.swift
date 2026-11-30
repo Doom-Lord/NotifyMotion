@@ -115,7 +115,7 @@ struct FrameProcessorTests {
         let t0 = ContinuousClock.now
         var outs: [FrameProcessor.Output] = []
         for i in 0..<frames {
-            let frame = Frame(pixelBuffer: pb, pts: .invalid, receivedAt: t0 + .milliseconds(200 * i))
+            let frame = Frame(pixelBuffer: pb, receivedAt: t0 + .milliseconds(200 * i))
             outs.append(try await processor.process(frame, fullRes: nil))
         }
         return outs

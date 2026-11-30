@@ -298,7 +298,7 @@ struct DetectionEndToEndTests {
         try await runner.load(from: .main, computeUnits: .cpuOnly) // the reference ran CPU_ONLY too
         var buffer = try loadBGRA(name)
         if nv12 { buffer = try toNV12(buffer) }
-        let result = try await runner.detect(Frame(pixelBuffer: buffer, pts: .invalid))
+        let result = try await runner.detect(Frame(pixelBuffer: buffer))
         #expect(result.frameWidth == image.width && result.frameHeight == image.height)
 
         let m = DetectionMatch(result.detections, image.expected_coreml, width: image.width, height: image.height)
@@ -323,7 +323,7 @@ struct DetectionEndToEndTests {
     @Test func concurrentCallsAreSerialised() async throws {
         let runner = ModelRunner()
         try await runner.load(from: .main, computeUnits: .cpuOnly)
-        let frame = Frame(pixelBuffer: try loadBGRA("pigeon_only.jpg"), pts: .invalid)
+        let frame = Frame(pixelBuffer: try loadBGRA("pigeon_only.jpg"))
         async let a = runner.detect(frame)
         async let b = runner.detect(frame)
         let results = try await [a, b]
