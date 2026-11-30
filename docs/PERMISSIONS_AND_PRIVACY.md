@@ -5,7 +5,7 @@ App Sandbox, hardened runtime (Release). **Exactly two entitlements** (the CI wo
 | Entitlement | Why | Prompt |
 |---|---|---|
 | `com.apple.security.app-sandbox` | Sandbox | never |
-| `com.apple.security.network.client` | RTSP to SecuritySpy (+ its `++triggermd` HTTP command when enabled) | never (see Local Network) |
+| `com.apple.security.network.client` | RTSP to SecuritySpy | never (see Local Network) |
 
 Info.plist: `NSLocalNetworkUsageDescription` — "NotifyMotion connects to SecuritySpy on your
 local network." Denied → clear message + button to System Settings → Privacy &
@@ -34,7 +34,7 @@ Nothing else. (A system framework makes a silent Accessibility TCC preflight at 
 - **No Keychain** since 2026-11-30. A key an older build remembered (item `com.doomlord.NotifyMotion.camera` / `login`) is read once, moved into settings.json and the item deleted (`LegacyCameraKey`, only while the old file still says `rememberLogin: true`); an ad-hoc rebuild may show one last "wants to use your confidential information" prompt for it: Allow moves the key, Deny → the login sheet asks once). The Tapo hub's old item (`com.doomlord.NotifyMotion.tapo`) is no longer touched: `security delete-generic-password -s com.doomlord.NotifyMotion.tapo` removes it if it is still there.
 
 ## Network
-- Only the configured SecuritySpy address: RTSP over TCP, and, when "Also trigger SecuritySpy recording" is on, one HTTP GET `++triggermd` per trigger to the same host and port (the token in its query, never logged). No telemetry, analytics, update checks or crash uploads.
+- Only the configured SecuritySpy address (RTSP over TCP). No telemetry, analytics, update checks or crash uploads.
 
 ## Data on disk
 - `~/Library/Containers/com.doomlord.NotifyMotion/Data/Library/Application Support/NotifyMotion/`: `settings.json` (with the SecuritySpy URL and its token), `Sounds/` (only older versions' imports and spoken alerts, unused), `Snapshots/<yyyy-MM-dd>/*.jpg` + `index.store`. JPEGs carry no EXIF/GPS. They leave only by a drag to Finder (or the user copying them from the folder Show in Finder opens). Retention deletes the oldest (30 days / 2,000 by default).

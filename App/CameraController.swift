@@ -215,27 +215,6 @@ final class CameraController {
         }
     }
 
-    // MARK: - SecuritySpy recording trigger
-
-    @ObservationIgnored private let securitySpyTrigger = SecuritySpyTrigger()
-
-    /// Settings → Alarm → General "Also trigger SecuritySpy recording": after a trigger's sound started
-    /// (never before it), one `++triggermd` for the stream's camera, off the main actor. Not while a debug
-    /// clip plays (the real camera would record a clip's people).
-    func triggerSecuritySpyRecording(_ e: TriggerEvent) {
-        guard settings.sound.triggerSecuritySpy, useSavedLogin else { return }
-        #if DEBUG
-        guard clip == nil else { return }
-        #endif
-        guard let url = SecuritySpyTrigger.url(streamURL: settings.rtsp.url, key: settings.rtsp.key) else {
-            Log.capture.error("SecuritySpy recording trigger: the camera URL has no token or cameraNum")
-            return
-        }
-        let trigger = securitySpyTrigger
-        let label = e.zoneName
-        Task.detached(priority: .utility) { await trigger.send(url, label: label) }
-    }
-
     // MARK: - Settings, devices, stats
 
     /// The one place settings change (also used by `DetectionController`); saves off the main thread.

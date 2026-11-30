@@ -20,7 +20,6 @@ struct AlarmSettingsView: View {
                 case .general:
                     d.value.outputDeviceUID != d.base.outputDeviceUID || d.value.loopMaxSeconds != d.base.loopMaxSeconds
                         || d.value.oneAlarmAtATime != d.base.oneAlarmAtATime
-                        || d.value.triggerSecuritySpy != d.base.triggerSecuritySpy
                 }
             }
             SettingsForm {
@@ -46,8 +45,7 @@ struct AlarmSettingsView: View {
 
     static let help = """
         Zone and Line: the sound each one plays when it triggers. \
-        General: the speaker they use unless they pick their own, the loop safety stop, and whether \
-        a trigger also makes SecuritySpy record.
+        General: the speaker they use unless they pick their own, and the loop safety stop.
 
         Everything on these tabs takes effect when you press Save; the speaker button plays a sound as \
         set here, before you save. Arm, Disarm, Mute and Stop act at once.
@@ -117,13 +115,6 @@ private struct GeneralAlarmRows: View {
             HStack(spacing: 6) {
                 Toggle("One alarm at a time", isOn: $page.oneAlarmAtATime)
                 InfoButton("When on, the zone doesn't play while the line's sound is still playing, and the other way round. When off, both play (mixed). A trigger whose own sound is still playing never starts a second copy.")
-            }
-        }
-        SettingsSectionHeader("SecuritySpy")
-        SettingsRow("Recording") {
-            HStack(spacing: 6) {
-                Toggle("Also trigger SecuritySpy recording", isOn: $page.triggerSecuritySpy)
-                InfoButton("When a trigger plays its sound, NotifyMotion also tells SecuritySpy there is motion on the same camera (its ++triggermd command, with the camera URL's token). SecuritySpy then records if that camera's Motion Capture is armed. The token's SecuritySpy account needs permission to trigger motion detection. Failures are logged; the sound plays either way.")
             }
         }
     }

@@ -85,7 +85,6 @@ struct AlarmPage: Equatable, Sendable {
     var outputDeviceUID: String?
     var loopMaxSeconds: Double
     var oneAlarmAtATime: Bool
-    var triggerSecuritySpy: Bool
     var zone: TriggerSound?
     var line: TriggerSound?
 
@@ -93,7 +92,6 @@ struct AlarmPage: Equatable, Sendable {
         outputDeviceUID = s.sound.outputDeviceUID
         loopMaxSeconds = s.sound.loopMaxSeconds
         oneAlarmAtATime = s.sound.oneAlarmAtATime
-        triggerSecuritySpy = s.sound.triggerSecuritySpy
         zone = s.zone.map(TriggerSound.init)
         line = s.line.map(TriggerSound.init)
     }
