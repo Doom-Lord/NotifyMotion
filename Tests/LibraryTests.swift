@@ -80,7 +80,7 @@ struct SnapshotRendererTests {
         let image = try #require(SnapshotRenderer.cgImage(from: pb))
         let line = CrossingLine(start: CGPoint(x: 0.1, y: 0.8), end: CGPoint(x: 0.9, y: 0.8), direction: .aToB)
         let a = try #require(SnapshotRenderer.annotate(image, box: CGRect(x: 0.5, y: 0.1, width: 0.1, height: 0.3), zonePoints: [],
-                                                       line: line, color: CrossingLine.color, label: "person 90% · Line A→B"))
+                                                       line: line, color: CrossingLine.color, label: "Human 90% · Line A→B"))
         let px = rgba(a)
         let onLine = px(100, 288) // y = 0.8 × 360, top-down
         #expect(onLine.b > 200 && onLine.r < 80)
@@ -93,7 +93,7 @@ struct SnapshotRendererTests {
         let image = try #require(SnapshotRenderer.cgImage(from: pb))
         let box = CGRect(x: 0.5, y: 0.25, width: 0.1, height: 0.5)
         let zone = [CGPoint(x: 0, y: 0.5), CGPoint(x: 0.4, y: 0.5), CGPoint(x: 0.4, y: 1), CGPoint(x: 0, y: 1)]
-        let a = try #require(SnapshotRenderer.annotate(image, box: box, zonePoints: zone, color: .blue, label: "person 87% · Gate · 12:00:00"))
+        let a = try #require(SnapshotRenderer.annotate(image, box: box, zonePoints: zone, color: .blue, label: "Human 87% · Gate · 12:00:00"))
         let px = rgba(a)
         // left edge of the box (x = 320, y = 180+) is the box green
         let edge = px(320, 250)
@@ -120,7 +120,7 @@ struct SnapshotRendererTests {
         let out = try SnapshotRenderer.render(Frame(pixelBuffer: nv12), box: CGRect(x: 0.3, y: 0.4, width: 0.05, height: 0.2),
                                               zonePoints: [], color: .orange, label: SnapshotRenderer.label(score: 0.873, zoneName: "Square", date: Date()))
         #expect(out.width == CVPixelBufferGetWidth(nv12) && out.annotated.count > 20_000 && out.crop.count > 1_000)
-        #expect(SnapshotRenderer.label(score: 0.873, zoneName: "Gate", date: Date(timeIntervalSince1970: 0)).hasPrefix("person 87% · Gate · "))
+        #expect(SnapshotRenderer.label(score: 0.873, zoneName: "Gate", date: Date(timeIntervalSince1970: 0)).hasPrefix("Human 87% · Gate · "))
     }
 
     func rgba(_ image: CGImage) -> (Int, Int) -> (r: UInt8, g: UInt8, b: UInt8) {

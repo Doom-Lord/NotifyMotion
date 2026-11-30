@@ -48,7 +48,7 @@ draw.
 - Alerts are Mac audio outputs only (built-in, USB, Bluetooth, AirPlay…). Settings from the Tapo-hub era load fine: the `tapo` block is dropped and the app no longer touches the Keychain.
 
 ## 6. Snapshot library (no video)
-- Each time the zone or the line **plays a sound**: full frame (the zone, or the line with its arrow, + green box + `person 87% · Zone · time` label, `· Line A→B ·` for a crossing) and a clean crop of the person, from the detected frame itself. Metadata: time, zone, scores, box, sound.
+- Each time the zone or the line **plays a sound**: full frame (the zone, or the line with its arrow, + green box + `Human 87% · Zone · time` label, `· Line A→B ·` for a crossing) and a clean crop of the person, from the detected frame itself. Metadata: time, zone, scores, box, sound.
 - Library window (⌘L): thumbnails grouped by day, newest first; filter by trigger (zone or line) and date; inspector; large view (←/→); delete / multi-delete; Show in Finder; drag out (no Export: it needed the file entitlement).
 - Retention: 30 days and/or 2,000 snapshots by default (at least one limit on), at launch, hourly and after saves.
 

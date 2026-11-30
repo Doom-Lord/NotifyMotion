@@ -3,7 +3,7 @@ import AppKit
 import QuartzCore
 import SwiftUI
 
-/// Boxes over the live preview (PRD §3): `person 87%` in green when it counts (feet in the zone, or
+/// Boxes over the live preview (PRD §3): `Human 87%` in green when it counts (feet in the zone, or
 /// crossing the line this frame), grey when it is detected but ignored. The debug overlay adds the
 /// reason next to each grey box, birds, low-score persons, the detect region (ROI crop) and a HUD.
 ///

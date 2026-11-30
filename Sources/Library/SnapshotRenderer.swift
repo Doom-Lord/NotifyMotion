@@ -150,7 +150,7 @@ enum SnapshotRenderer {
         return CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary)
     }
 
-    /// "person 87% · Courtyard · 14:03:22"
+    /// "Human 87% · Courtyard · 14:03:22"
     private static let timeFormatter: DateFormatter = {
         let f = DateFormatter()
         f.dateFormat = "HH:mm:ss"
@@ -158,6 +158,6 @@ enum SnapshotRenderer {
     }()
 
     static func label(score: Double, zoneName: String, date: Date) -> String {
-        "person \(Int((score * 100).rounded()))% · \(zoneName) · \(timeFormatter.string(from: date))"
+        "Human \(Int((score * 100).rounded()))% · \(zoneName) · \(timeFormatter.string(from: date))"
     }
 }
