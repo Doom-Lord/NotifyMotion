@@ -11,6 +11,11 @@ Main window = the live preview only; everything else is in a **Settings window w
 page edits a draft and applies on Save**. Menu-bar shield, keeps running when the window closes.
 No video recording, no cloud, no account, no telemetry.
 
+> **Simplification in progress (owner-approved 2026-11-30): docs/SIMPLIFY.md is the target** — personal use,
+> 1 zone + 1 line crossing, a short detection chain, Mac sound + Tapo siren, 2 entitlements. Where it differs
+> from the rest of this file or the other docs, SIMPLIFY.md wins (including rules 1 and 7 for the changes it
+> lists). Other docs describe the current code until each batch updates them.
+
 **Removed on purpose — don't bring back** (old settings files are migrated away from them):
 webcam / AVFoundation capture / UVC anti-flicker, direct camera or Hikvision logins, the `/102`
 sub-stream probe, RTSP over UDP, the side panel, the Enlarge / "Draw Shapes" window, the separate
@@ -49,6 +54,7 @@ Settings picture.
 | Doc | Read when |
 |---|---|
 | PROGRESS.md | always (short: status, known issues, backlog, recent changes) |
+| docs/SIMPLIFY.md | always while it exists (the target scope and batch plan) |
 | docs/PRD.md | changing or checking user-visible behaviour |
 | docs/ARCHITECTURE.md | touching module structure, threading, settings/migration, data flow |
 | docs/DETECTION_AND_PIGEONS.md | detection filters, presets, tracker, zones engine, night mode |

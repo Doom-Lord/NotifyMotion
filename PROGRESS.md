@@ -6,6 +6,7 @@
 
 ## Status
 - Working app on `main`, in daily use on the owner's Mac (SecuritySpy, 2 zones, 5 detect fps, armed).
+- **Next: simplification** to the scope in docs/SIMPLIFY.md (personal use, 1 zone + 1 line, short detection chain, Mac + Tapo alarm). Batch 0 not started.
 - Mode: **polish and refactor**. Released **v1.0.0** (build 9) on GitHub 2026-11-30; new releases only when the owner asks (`tools/release/README.md`).
 - Tests: ~228 (RTSP + Tapo integration suites skip without their test servers). CI: `.github/workflows/ci.yml` (macos-latest, no Neural Engine → CPU limits in `SteadyStateTests`).
 
@@ -45,6 +46,7 @@ Engineering:
 - 24 h soak on the current build with the hub set up.
 
 ## Recent changes (last 10, newest first)
+- 2026-11-30 Simplification approved: docs/SIMPLIFY.md (target scope + batches).
 - 2026-11-30 v1.0.0 released on GitHub (DMG); README wording updated; Xcode 27.2 recommended settings (arm64 kept).
 - 2026-11-30 Leftover cleanup: CI entitlement check fixed (3), dead code and `VideoSource` protocol removed, SecuritySpy wording in messages, RTSP tests on SecuritySpy URLs.
 - 2026-11-30 Docs trimmed to current state; PHASES/QUESTIONS/FRESH_INSTALL_TEST removed, DECISIONS.md added.
@@ -54,4 +56,3 @@ Engineering:
 - 2026-11-29 Zones / Ignore Masks pages without their own picture; shapes drawn on the main window.
 - 2026-11-29 External code review: bug fixes, migration moved into `SettingsStore.migrate`, replay decoupled, dead code removed.
 - 2026-11-29 Camera name; Snapshot Library button in the title bar; zones as tabs.
-- 2026-11-29 Debug test URL no longer overwrites the real camera; settings saves serialised.
