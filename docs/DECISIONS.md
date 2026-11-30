@@ -1,0 +1,67 @@
+# Decisions (still in force)
+
+Why things are the way they are. Check here before "simplifying" something that looks odd.
+One line each; history is in git.
+
+## Product / scope
+- **SecuritySpy re-stream only** (owner, 2026-11-30): the camera keeps one connection (SecuritySpy's). A URL without `cameraNum=` is refused; old direct-camera settings fall back to the default `localhost:8000` URL and an old camera login in the Keychain is deleted.
+- **No webcam** (owner, 2026-11-30): removes the Camera and USB entitlements entirely.
+- **Detect stream is an optional second SecuritySpy URL**, empty by default: the ROI crop already uses the main frame, and a smaller stream would make SecuritySpy re-encode.
+- **Disarmed = detection keeps running, no sound** (zones can be tuned silently). Arm state is saved; mute/snooze is memory only. Test Sound plays even when disarmed/muted.
+- **Snapshots only for events whose sound actually plays** (disarmed/muted/already playing → none).
+- **Hub rings with the zone's sound, not instead of it**; per-zone switch (default on); duration is the hub's own timer, so a quit app can't leave it ringing > 5 min.
+- **Tapo H200 only, IP typed in**: discovery needs UDP broadcast replies (`network.server`); H100 is a different transport (backlog). MD5 "less secure" login not implemented (fake-hub hash harvest).
+- **Settings apply on Save** (owner chose Save over instant apply): one `SettingsDraft` per page; shapes, imported sounds, Arm/Mute/Stop, Connect/Forget, Calibrate are immediate actions, not draft fields.
+
+## Credentials
+- **Camera API key in the Keychain, opt-in, off by default**: an alarm stuck at the login sheet after a power cut is a real gap; off by default because the key opens the live video.
+- **Tapo password in the Keychain, on by default**: a siren needing a retyped password after a restart fails silently. Login-keychain generic password, no entitlement (data-protection keychain needs a Team ID); ad-hoc updates may ask once to allow access.
+- No `.textContentType(.username/.password)` on login fields (no AutoFill save offer).
+
+## Capture
+- **FFmpeg statically linked**: ad-hoc builds have no Team ID, so hardened-runtime library validation rejects embedded dylibs; static keeps validation on. LGPL relinking covered by public source + `build.sh`.
+- **RTSP over TCP only**: RTP over UDP needs bound ports → `network.server`.
+- **`VideoSource` publishes into a `FrameHub`** (sink-based) so preview and detection share one decode. Frames are NV12 (420v).
+- **Snapshot frame = main-stream frame nearest in time from a 0.4 s ring** (≤ 12 frames, ~3 MB each at 1080p, main hub only).
+
+## Detection
+- **Sensitivity presets, Balanced default**: on the owner's clips no pigeon scored above 0.47 as a person, while stricter gates cost real people and time. Balanced = score 0.50, persistence 1, second look as the confirmation. Strict = the old v1.0 defaults.
+- **Model 640 on `.all` (Neural Engine)**; 320 not bundled (halves pixels on far people — exactly what separates people from pigeons); yolov9-t not needed (~5 ms CPU per inference at 640).
+- **Model scales pixels by 1/255 internally**; Swift feeds a 640×640 BGRA buffer directly.
+- **Conversion = custom trace + `coremltools.convert`** (the repo's export.py only writes legacy `.mlmodel`). Pinned torch 2.7.0 / coremltools 9.0 / Python 3.12; reproducibility checked via `weight.bin` hash.
+- **Post-processing in vImage/vDSP, not hand SIMD / generic loops**: the owner runs -Onone Debug builds, where generic Swift is 10–20× slower.
+- **`ModelRunner` = actor on its own serial dispatch queue** calling synchronous Core ML (async variant needs sending non-Sendable `MLModel`; blocking a cooperative thread stalls others).
+- **Overlay = Core Animation layers fed directly**: SwiftUI invalidation re-laid-out the window at ~10 ms main-thread per update.
+- **ROI and second look use the main-stream frame** (≤ 0.5 s old); ROI headroom 35 % of frame height above zones (people stand up out of ground zones).
+- **Rejected boxes don't enter the tracker** (except Layer 7, which needs stillness); persistence = consecutive frames.
+- **Second look once per track**; a fail blocks it and retries after 3 s.
+- **Zone overrides are optional fields** (nil = Advanced value); a zone may lower min height.
+- **Night = chroma RMS from neutral** (thresholds 1.5 / 2.5, 10 s hold), not variance.
+- **Fixture rule**: best class per anchor, keep ≥ 0.25 if person/bird, class-wise NMS 0.45 (YOLO's own behaviour). Fixture images are CC0 Wikimedia photos, never `samples/`.
+- **`tools/replay` is an unsandboxed CLI target** sharing `FrameProcessor` (the sandboxed app can't read `samples/`); Settings imports nothing from Audio/Library so replay stays small.
+
+## Audio
+- **One AVAudioEngine per device, started on demand, stopped after 30 s idle** (a running engine keeps the device awake); first start ≈ 50 ms.
+- **Rerouting restarts the sound from the start** on the new device.
+- **Spoken alerts rendered on the user's Mac at first use**, not shipped (Apple system-voice licence).
+- **Imports ≤ 30 s / 50 MB**, stored as `<uuid>.<ext>` (a settings file can't point outside the Sounds folder).
+- Loop mode uses the zone's gap and stops at the safety limit (default 2 min).
+
+## Library
+- **`files.user-selected.read-write`** (not read-only): Export writes into a folder picked in a panel; read-write covers the sound import too.
+- **Export = one folder panel** for any selection.
+- **Render off the main actor; write files before the index**; `reconcile` at launch cleans either half.
+- **JPEG 0.8, no metadata**. Retention: either limit can be off, never both.
+- **"Not a person" stores snapshot id + zone** and is undoable; deleting the snapshot keeps the learned box.
+- Large view is a sheet (accepted ~250 ms animation pause).
+
+## Settings / app
+- **Tolerant per-field decoding**; a migration step only when a value's meaning changes; every step in `SettingsStore.migrate`; real fixture file per schema in Tests.
+- **Settings saves go through one serial queue** (older snapshots used to win races).
+- **Debug test URL is session-only**: saves keep writing the real camera.
+- **Main-thread hang monitor opt-in** (`NOTIFYMOTION_DEBUG_HANGS=1`).
+
+## Build / signing
+- **Ad-hoc signing, no notarisation** (no paid Apple account). Hardened runtime on Release only; Debug keeps Xcode's default so the test bundle can be injected.
+- `START_HERE.md` is local-only (git-ignored).
+- `TabView` uses the macOS 15 `Tab` API (deployment target stays 15).

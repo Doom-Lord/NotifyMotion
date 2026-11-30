@@ -17,7 +17,7 @@ python3 server.py --port 8564 --control-port 8565 --main work/main.265 --no-spro
 ```
 
 - `work/` is git-ignored: clips made from `samples/` contain the owner's footage and must never be committed.
-- URLs: `rtsp://127.0.0.1:8554/Streaming/Channels/101` (and `/102` with `--sub`).
+- URLs: SecuritySpy-style `rtsp://127.0.0.1:8554/stream?cameraNum=0&auth=<key>` (main) and `cameraNum=1` (the `--sub` clip) when started with `--url-key <key>` (the app only accepts these); Hikvision-style `/Streaming/Channels/101` (and `/102`) with the digest login below, used by the capture tests.
 - Login: Digest, throwaway **test** credentials `testuser` / `testpass` (change with `--user/--password`).
 - Simulate failures through the control port: `echo "stall 8" | nc 127.0.0.1 8555` (socket open,
   no data, like a pulled cable), `echo "down 6" | nc …` (camera off), `echo drop | nc …` (reboot).

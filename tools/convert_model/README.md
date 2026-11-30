@@ -25,14 +25,14 @@ The script:
 |---|---|
 | Input `image` | 640×640 RGB image (`CVPixelBuffer`), the model scales pixels by 1/255 |
 | Output `output` | multi-array `[1, 84, 8400]`: rows 0–3 = cx, cy, w, h in 640-input pixels; rows 4–83 = 80 COCO class scores (already sigmoid, no objectness) |
-| NMS | not in the model. Done in Swift (Phase 2) |
+| NMS | not in the model. Done in Swift (`YOLOPostprocess.swift`) |
 
 Anchors/strides are baked in for 640×640. A 320 input needs a separate conversion with `--imgsz 320`.
 
 ## Why not `export.py --include coreml`?
 The YOLOv9 repo's exporter writes a legacy NeuralNetwork `.mlmodel` and quantizes it with the
 deprecated API. We need an ML Program `.mlpackage` with FP16 compute, so `convert.py` traces
-the same way and calls `coremltools.convert` directly (the fallback documented in docs/PHASES.md).
+the same way and calls `coremltools.convert` directly.
 
 ## Fixture JSON
 Per image: letterbox parameters, `expected_coreml` / `expected_torch` detections (person + bird,

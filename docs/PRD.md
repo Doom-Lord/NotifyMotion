@@ -1,68 +1,67 @@
-# NotifyMotion — Product Requirements
+# NotifyMotion — what the app does (current behaviour)
+
+The reference for polish and refactoring: changes must keep this behaviour unless the owner asks.
+Section numbers are cited in code comments (`PRD §N`) — keep them stable.
 
 ## 1. One-liner
-A small, private Mac app that watches one camera and plays a sound I choose, on the
-speaker I choose, when a **person** (not a pigeon) walks into one of two areas I draw.
+A small, private Mac app that watches one camera through SecuritySpy and plays a sound I choose, on the
+speaker I choose (and optionally a Tapo hub siren), when a **person** (not a pigeon) walks into one of
+two areas I draw.
 
-## 2. Camera sources (exactly one active at a time)
-### 2.1 Camera through SecuritySpy (RTSP re-stream)
-- **SecuritySpy only** (owner request 2026-11-30): NotifyMotion never connects to a camera directly; it watches SecuritySpy's re-stream, so the camera keeps one connection (SecuritySpy's). A URL without `cameraNum=` is refused with a pointer to SecuritySpy's URL Generator.
-- Default URL pre-filled: `rtsp://localhost:8000/stream?cameraNum=0&vcodec=h264&acodec=none` (SecuritySpy on this Mac, first camera).
-- On app launch, a sheet asks for the **SecuritySpy URL + API key** (key field is secure; a pasted URL Generator link's `auth=<key>` moves into it). Not saved unless the sheet's **Remember the API key in the Keychain** is ticked (off by default; owner-approved 2026-11-29); then later launches connect without the sheet. Never in settings.json or logs. A direct camera URL or camera login from an older version is dropped (URL back to the default, Keychain item deleted); zones are kept.
-- The key is appended to the URL in memory only (never written into a saved URL). TCP transport (more reliable than UDP over Wi-Fi). *(Phase 1: the UDP option was dropped — receiving RTP over UDP in the sandbox needs `network.server`, which we don't use.)*
-- Auto-reconnect with back-off (1 s, 2 s, 5 s, 10 s, max 30 s) and a clear "Reconnecting…" banner. A rejected key stops and re-shows the sheet.
-- **Detect stream** (optional): a second SecuritySpy URL for the same camera (e.g. `width=640`) set in Settings → Camera; detection runs on it, preview shows the main stream, boxes mapped between the two by normalised coords. Snapshots are taken from the main stream frame nearest in time. Without one (default), or if it fails, detection uses the main stream. *(The Hikvision `…/102` auto-probe went with direct connections.)*
+## 2. Camera
+### 2.1 SecuritySpy re-stream (the only source)
+- Only SecuritySpy RTSP URLs (`cameraNum=` required; otherwise refused with a pointer to SecuritySpy's URL Generator). Default: `rtsp://localhost:8000/stream?cameraNum=0&vcodec=h264&acodec=none`.
+- Login sheet at launch: **URL + API key** (secure field; a pasted URL Generator link's `auth=<key>` moves into it). "Remember the API key in the Keychain" (off by default) → later launches connect without the sheet. The key is appended in memory only, never saved in a URL or settings.json.
+- TCP only. Auto-reconnect 1, 2, 5, 10, then 30 s with a "Reconnecting…" banner. A rejected key stops and re-shows the sheet. Local Network denial → message + button to System Settings.
+- **Detect stream** (optional): a second SecuritySpy URL for the same camera (Settings → Camera); detection runs on it, preview shows the main stream, boxes mapped by normalised coords. Empty (default) or failing → detection uses the main stream.
+- **Camera name** (optional, ≤ 40 chars): shown in the window title, menu bar and "Connecting to …" instead of the address.
+- Old settings with a direct-camera URL fall back to the default URL; zones, masks and sounds are kept.
 
-### 2.2 Webcam — removed
-- Webcam support (USB / AVFoundation, C922 anti-flicker) was removed on 2026-11-30 (owner request). The app watches IP cameras only, so it never needs the Camera permission.
+## 3. Main window (live preview)
+- The picture only, resizable, locked to the video's aspect ratio (no bars; 16:9 before the first frame).
+- Title: camera name/address + preview/detect fps, or the connection state. Title-bar badges: last trigger (opens Library), Armed (click toggles), sound playing (click stops), speaker missing, snooze, night, model failure, Snapshot Library button, ⓘ details popover, ⚙ Settings.
+- Overlay: box per person with `person 87%`; green = in a zone and counts, grey = ignored. Zones as semi-transparent polygons with names; a zone flashes 3 s when it triggers.
+- **Debug overlay** (toggle): birds, low-score and rejected boxes with the reason, inference fps/latency.
+- Right-click menu: Arm, Stop Sound, Zones…, Ignore Masks…, Camera…, Settings…, Snapshot Library, Debug Overlay.
+- Big Stop button over the picture while a sound plays.
 
-## 3. Live preview
-- Shows the live feed, scaled to fit, aspect preserved.
-- Overlay: bounding box around each detected person with label and confidence, e.g. `person 87%`. Box colour = green when it is inside a zone and counts, grey when it is detected but ignored (outside zone / filtered).
-- Zones drawn as semi-transparent polygons with their names.
-- Toggleable **debug overlay**: shows birds and rejected boxes with the rejection reason (too small, wrong shape, too short-lived, bird overlap…), inference FPS and latency.
-- Title bar (v1.1, was a status bar): camera, connection state, preview/detect FPS, armed/disarmed and status badges.
-
-## 4. Detection zones (max 2)
-- Draw as a polygon by clicking points on the preview (min 3, max ~12 points); drag points to edit; delete zone. Rectangle shortcut (drag) also fine.
-- Coordinates stored normalised (0–1) so they survive resolution changes.
-- Each camera has one set of zones and ignore masks. (v1.1 to 2026-11-30 the webcam had its own; those are dropped when an old settings file loads.)
-- Per zone: name, colour, enabled, **sound**, volume, cooldown (default 30 s), min confidence, min object size, trigger mode (see DETECTION_AND_PIGEONS.md).
-- A person "is in" a zone when the **bottom-centre of their box** (where their feet are) is inside the polygon (same rule Frigate uses). Configurable to "any overlap".
-- If a person is in both zones, both zones may trigger (each has its own cooldown).
+## 4. Zones and ignore masks
+- Max **2 zones**, max **4 ignore masks**, normalised coordinates, one set per camera.
+- Drawn **on the main window**, started from Settings → Zones / Ignore Masks (Add… / Edit Shape): click points (≥ 3), click the first point or Return to finish; drag on an empty picture = rectangle; drag points, click an edge to add a point, Delete removes, Esc cancels. While editing, the main window's title/toolbar show the hint and Undo / Cancel / Done; finishing returns to Settings. Shapes that would be invalid (flat/tiny/self-crossing) can't be finished.
+- While Settings shows Zones, the main window draws the selected zone bold and a click on a zone selects its tab; on Ignore Masks the masks are drawn stronger.
+- Per zone: name, colour, enabled, sound settings (§5), rules (confidence, size, persistence, cooldown, trigger mode — each optional, "custom" badge, **Use Defaults**), last trigger, Calibrate size (stand in the zone 5 s → suggested min height).
+- A person is in a zone when the **bottom-centre of the box** is inside (or "any overlap", per zone). Both zones can trigger independently.
 
 ## 5. Sound
-- Each zone has its own sound. Choose from bundled defaults or **import** your own (wav, aiff, mp3, m4a, caf). Imported files are **copied** into the app's container so the app never needs ongoing file access.
-- **Output device** picker listing all CoreAudio output devices (built-in speakers, AirPlay, USB/Bluetooth speakers, HDMI). Default: one device for all zones; per-zone device optional (QUESTIONS.md Q6). If the chosen device disappears, fall back to system default and show a warning; switch back when it returns.
-- "Test sound" button per zone.
-- Playback mode per zone (all three available):
-  - **Play once** (default)
-  - **Repeat N times** (2–10, gap between plays 0–5 s)
-  - **Loop until Stop** — big Stop button in the main window + menu-bar Stop + ⌘. ; safety auto-stop after a max duration (default 2 min, configurable).
-  A new trigger while a sound is still playing on the same zone does not stack; on a different zone it plays (mixing) unless "one alarm at a time" is on.
+- Per zone: sound (7 built-in tones, 3 spoken alerts rendered on the Mac at first use, or an imported file — wav/aiff/mp3/m4a/caf, ≤ 30 s, copied into the container), volume, output device override, playback **once / repeat N (2–10, gap 0–5 s) / loop until Stop**, "Ring the Tapo hub" switch, Test.
+- Global: default output (CoreAudio devices; missing device → system default + warning, back when it returns), loop safety stop (default 2 min), one alarm at a time.
+- Same zone already playing → no stacking; another zone mixes unless one-alarm-at-a-time.
+- Stop: Stop button, menu-bar bell, ⌘. ; Disarm and Mute also stop. Changing a zone's or the global output moves a playing alarm.
+- **Arm / Disarm** (⌘⇧A, title badge, menu bar, Settings → Sounds). Disarmed: detection, overlay and zone flashes continue, no sound, no snapshot. **Mute** 15 min / 1 h / until re-armed (not saved across launches).
 
-### 5.1 Built-in alerts (generated in-repo, CC0, ~1–3 s each, 48 kHz CAF)
-Soft chime · Two-tone doorbell · Triple beep · Urgent beep · Siren sweep · Bell ding · Gentle ping · Spoken "Person detected" / "Zone one" / "Zone two" (spoken ones rendered **on the user's Mac at first use** with AVSpeechSynthesizer `write(_:toBufferCallback:)` and cached in the container — Apple's system-voice licence doesn't allow shipping the rendered audio; Phase 4 decision). Generated by `tools/make_sounds/` (Swift or Python synthesis), reproducible, recorded in THIRD_PARTY_NOTICES as own work.
-- Global mute / snooze (15 min, 1 h, until re-armed).
+### 5.1 Tapo hub siren (optional)
+- Settings → Tapo Hub: hub IP[:port], Tapo account email + password, "Remember the password in the Keychain" (on by default), Connect (status shows model/name), siren sound from the hub's list, volume 1–10, duration 5–300 s, Test Hub Alarm (5 s), Forget Hub.
+- When a zone's sound plays (armed, not muted, policy says play) and the zone's "Ring the Tapo hub" is on (default), the hub rings too; Stop / Disarm / Mute stop it. H200 only, direct LAN HTTPS, no cloud.
 
 ## 6. Snapshot library (no video)
-- Each time a zone **plays a sound**, save one JPEG: full frame with the box and zone drawn, plus a clean crop of the person. Metadata: time, zone, confidence, box, sound played.
-- Library window: grid of thumbnails, newest first, grouped by day; filter by zone and date; click to open large; delete; multi-select delete; "Show in Finder" and "Export…" (copies the selected full frames + crops into a folder picked in a panel).
-- Per snapshot: **"Not a person"** button → marks false positive and feeds the false-positive suppression list (see pigeon doc).
-- Retention: keep last N days (default 30) and/or max N snapshots (default 2,000); oldest deleted automatically.
+- Each time a zone **plays a sound**: full frame (zone + green box + `person 87% · Zone · time` label) and a clean crop of the person, from the main-stream frame nearest in time. Metadata: time, zone, scores, box, sound, night.
+- Library window (⌘L): thumbnails grouped by day, newest first; filter by zone and date; inspector; large view (←/→); delete / multi-delete; Show in Finder; Export… to a folder picked in a panel; drag out.
+- **Not a person** (⇧⌘N, undoable) → learned false-positive box (see DETECTION_AND_PIGEONS.md Layer 7); listed and removable in Settings → Snapshots.
+- Retention: 30 days and/or 2,000 snapshots by default (at least one limit on), at launch, hourly and after saves.
 
 ## 7. App behaviour
-- Single main window (v1.1: the preview only, locked to the video's aspect ratio), a Library window, Settings with a sidebar (zones and masks are drawn there).
-- Arm / Disarm toggle (keyboard shortcut ⌘⇧A).
-- Prevent the Mac from idle-sleeping while armed (power assertion; no permission needed). Display may sleep.
-- Optional menu-bar icon showing armed state (QUESTIONS.md Q5).
-- All settings persist across launches **except credentials**.
+- **Settings window**: sidebar (Getting Started while setup is unfinished, General, Camera, Zones, Ignore Masks, Detection, Sounds, Tapo Hub, Snapshots, Advanced), card pages with "Label:" columns and ⓘ popovers. Each page edits a draft: **Save (⌘S) / Revert**, a dot on pages with unsaved changes, Save / Don't Save / Cancel when leaving a page or closing the window. Actions (shapes, Arm, Stop, imports, Connect, Forget, Calibrate) apply at once.
+- **Detection page**: Sensitivity preset High / Balanced (default) / Strict, detect rate (2–15 fps, default 5), debug overlay, live counts. **Advanced**: every filter knob in tabs; changing one shows "Custom".
+- **Getting Started**: 3 steps (camera live, ≥ 1 zone, sound + armed), ticked by real state; first run doesn't open the login sheet by itself.
+- **Menu-bar shield** always present (armed / disarmed / muted / bell while playing): status, camera line, Stop, Arm/Disarm, Mute, Open, Library, Settings, Quit. Closing the window keeps the app running.
+- Mac doesn't idle-sleep while armed (power assertion; display may sleep). **Start at login** (Settings → General, off by default).
+- Help → **Export Diagnostics…** (version, macOS, settings, this run's last hour of logs; credentials redacted).
+- Everything persists across launches except credentials (unless remembered in the Keychain) and mute.
 
 ## 8. Non-functional
-- Detection latency (person enters → sound) target: < 1 s on Apple silicon.
-- CPU target on M1 with one 1080p stream at 5 detect fps: < 25 % of one core average for the app; use ANE/GPU.
-- Works offline (LAN only). No analytics, no telemetry, no network calls except to the camera.
-- Memory steady over 24 h (no leaks in frame pipeline) — tested in Phase 6.
+- Person enters → sound: < 1 s (measured: sound 8–75 ms after the trigger).
+- ~12–16 % of one core on the M4 (1080p main + detect at 5 fps); inference on the Neural Engine.
+- LAN only, no telemetry; memory flat over long runs.
 
-## 9. Out of scope for v1
-Multiple cameras, video recording, cloud, push to phone, face recognition, iOS app.
+## 9. Not doing
+Multiple cameras, video recording, cloud, push to phone, webcams, direct camera connections, iOS app.
