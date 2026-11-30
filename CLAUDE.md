@@ -71,13 +71,15 @@ xcodebuild -project NotifyMotion.xcodeproj -scheme NotifyMotion -derivedDataPath
 open build/Build/Products/Debug/NotifyMotion.app
 /usr/bin/log show --last 5m --predicate 'subsystem == "com.doomlord.NotifyMotion"'   # zsh has a `log` builtin, use the full path
 
-# Local RTSP test server: SecuritySpy-style /stream?cameraNum=0 (main) and =1 (sub) with the TEST key TESTKEY123
+# Local RTSP test server: SecuritySpy-style /stream?cameraNum=0 with the TEST key TESTKEY123
 # (the default --url-key). Integration tests run while it is up.
-(cd tools/rtsp_test_server && mkdir -p work && swift make_stream.swift h264 1280 720 25 10 work/main.264 && swift make_stream.swift h264 640 360 25 10 work/sub.264 && python3 server.py --sub work/sub.264 --url-key TESTKEY123)
+(cd tools/rtsp_test_server && mkdir -p work && swift make_stream.swift h264 1280 720 25 10 work/main.264 && python3 server.py --url-key TESTKEY123)
+# HEVC instance for the in-band parameter-set tests
+(cd tools/rtsp_test_server && swift make_stream.swift hevc 1280 720 25 10 work/main.265 && python3 server.py --port 8564 --control-port 8565 --main work/main.265 --no-sprop --url-key TESTKEY123)
 # Debug only: skip the login sheet (session only; settings.json keeps the real camera)
-NOTIFYMOTION_DEBUG_RTSP_URL='rtsp://127.0.0.1:8554/stream?cameraNum=0&auth=TESTKEY123' NOTIFYMOTION_DEBUG_DETECT_URL='rtsp://127.0.0.1:8554/stream?cameraNum=1' build/Build/Products/Debug/NotifyMotion.app/Contents/MacOS/NotifyMotion
+NOTIFYMOTION_DEBUG_RTSP_URL='rtsp://127.0.0.1:8554/stream?cameraNum=0&auth=TESTKEY123' build/Build/Products/Debug/NotifyMotion.app/Contents/MacOS/NotifyMotion
 # Test clip with people + pigeons: add a photo as the 7th make_stream argument
-(cd tools/rtsp_test_server && swift make_stream.swift h264 1920 1080 25 10 work/people_main.264 ../../Tests/Fixtures/images/people_pigeons.jpg && swift make_stream.swift h264 640 360 25 10 work/people_sub.264 ../../Tests/Fixtures/images/people_pigeons.jpg && python3 server.py --main work/people_main.264 --sub work/people_sub.264 --url-key TESTKEY123)
+(cd tools/rtsp_test_server && swift make_stream.swift h264 1920 1080 25 10 work/people_main.264 ../../Tests/Fixtures/images/people_pigeons.jpg && python3 server.py --main work/people_main.264 --url-key TESTKEY123)
 # A real recording: make_stream's optional video argument, e.g. ../../samples/people/<clip>.m4v; second server: --port 8574 --control-port 8575
 python3 tools/tapo_test_hub/server.py                     # fake H200 on https://127.0.0.1:8443 (TEST password testpass, --md5 = older firmware)
 swift tools/fake_speaker/fake_speaker.swift add|remove    # "NM Test Speaker" aggregate output: unplug/replug without hardware

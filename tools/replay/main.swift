@@ -18,7 +18,6 @@ struct Options {
     var wholeFrame = false
     var fps = 5.0
     var repeatStill = 5
-    var detectSize: (Int, Int)? = (640, 360)
     var dumpDir: String?
     var model = "Resources/Models/yolov9-s.mlpackage"
     var labels = "Resources/Models/coco80.txt"
@@ -34,8 +33,6 @@ func usage() -> Never {
       --whole-frame        one zone covering the whole picture (worst case for pigeons)
       --fps <n>            detect rate (default 5)
       --repeat <n>         frames per still image (default 5 = 1 s at 5 fps)
-      --detect-size <WxH|full>  emulate a detect stream for detection (default 640x360;
-                           the original frame is used for ROI and second-look crops, like the app)
       --set key=value      override a filter, e.g. --set minScore=0.4 (FilterSettings field names)
       --dump <dir>         write annotated JPEGs of trigger / second-look frames
       --verbose            one line per detect frame
@@ -53,13 +50,6 @@ while let a = args.first {
     case "--whole-frame": opt.wholeFrame = true
     case "--fps": opt.fps = Double(next()) ?? 5
     case "--repeat": opt.repeatStill = Int(next()) ?? 5
-    case "--detect-size":
-        let v = next()
-        if v == "full" { opt.detectSize = nil } else {
-            let p = v.split(separator: "x").compactMap { Int($0) }
-            guard p.count == 2 else { usage() }
-            opt.detectSize = (p[0], p[1])
-        }
     case "--dump": opt.dumpDir = next()
     case "--model": opt.model = next()
     case "--set":
@@ -102,7 +92,7 @@ let shapes = [config.zone.map { "zone: \($0.name)" }, config.line.map { "line: \
 let runner = ModelRunner()
 let compiled = try await MLModel.compileModel(at: URL(fileURLWithPath: opt.model))
 let info = try await runner.load(compiledModel: compiled, labels: URL(fileURLWithPath: opt.labels))
-print("model \(info.name) \(info.inputWidth)×\(info.inputHeight) on \(info.computeUnits); \(shapes.joined(separator: ", ")); detect at \(opt.fps) fps on \(opt.detectSize.map { "\($0.0)x\($0.1) (main frame for crops)" } ?? "full frames")")
+print("model \(info.name) \(info.inputWidth)×\(info.inputHeight) on \(info.computeUnits); \(shapes.joined(separator: ", ")); detect at \(opt.fps) fps on full frames")
 
 // MARK: - Frame sources
 
@@ -274,10 +264,9 @@ for (group, url) in files {
     let processor = FrameProcessor(runner: runner, config: config)
     var tally = Tally()
     var dumped = 0
-    func handle(_ detectPB: CVPixelBuffer, full: CVPixelBuffer?, t: Double) async throws {
-        let frame = Frame(pixelBuffer: detectPB, receivedAt: clock)
-        let fullFrame = full.map { Frame(pixelBuffer: $0, receivedAt: clock) }
-        let o = try await processor.process(frame, fullRes: fullFrame)
+    func handle(_ pb: CVPixelBuffer, t: Double) async throws {
+        let frame = Frame(pixelBuffer: pb, receivedAt: clock)
+        let o = try await processor.process(frame)
         tally.add(o, t: t)
         if opt.verbose {
             let ps = o.engine.persons.map { p in String(format: "%.2f", p.detection.score) + (p.rejection.map { "/" + $0.rawValue } ?? "/OK") }
@@ -286,7 +275,7 @@ for (group, url) in files {
         }
         if opt.dumpDir != nil, !o.engine.events.isEmpty || !o.engine.secondLooks.isEmpty, dumped < 40 {
             dumped += 1
-            dump(full ?? detectPB, o, name: "\(url.deletingPathExtension().lastPathComponent)-\(String(format: "%06.1f", t))")
+            dump(pb, o, name: "\(url.deletingPathExtension().lastPathComponent)-\(String(format: "%06.1f", t))")
         }
     }
     let ext = url.pathExtension.lowercased()
@@ -296,9 +285,8 @@ for (group, url) in files {
                 print("can't read \(url.lastPathComponent)"); continue
             }
             let full = try nv12(from: img)
-            let detect = try opt.detectSize.map { try scaled(full, width: $0.0, height: $0.1) }
             for i in 0..<opt.repeatStill {
-                try await handle(detect ?? full, full: detect == nil ? nil : full, t: Double(i) / opt.fps)
+                try await handle(full, t: Double(i) / opt.fps)
                 clock = clock + .milliseconds(Int64(1000 / opt.fps))
             }
         } else {
@@ -307,8 +295,7 @@ for (group, url) in files {
             while let (pb, t) = try clip.nextFrame() {
                 if start == nil { start = clock }
                 clock = start! + .milliseconds(Int64(t * 1000))
-                let detect = try opt.detectSize.map { try scaled(pb, width: $0.0, height: $0.1) }
-                try await handle(detect ?? pb, full: detect == nil ? nil : pb, t: t)
+                try await handle(pb, t: t)
             }
             clock = clock + .seconds(10) // a gap between clips: tracks and cooldowns end
         }

@@ -3,10 +3,9 @@
 """
 Tiny RTSP server for testing NotifyMotion's RTSPSource on localhost (Python stdlib only).
 
-Serves Annex-B clips (made by make_stream.swift) in a loop on SecuritySpy-style re-stream paths
+Serves an Annex-B clip (made by make_stream.swift) in a loop on a SecuritySpy-style re-stream path
 (what the app connects to; other query parameters ignored, any other path or camera is 404):
-  rtsp://127.0.0.1:8554/stream?cameraNum=0&auth=KEY   the main clip (--main)
-  rtsp://127.0.0.1:8554/stream?cameraNum=1&auth=KEY   the sub clip (--sub; omit to test "no detect stream")
+  rtsp://127.0.0.1:8554/stream?cameraNum=0&auth=KEY   the clip (--main)
 
 Like SecuritySpy's API key, `auth=KEY` must be in the URL (--url-key, default the TEST key
 TESTKEY123 — never a real key); anything else gets 401. RTP over the RTSP TCP connection only (UDP is refused, like the app). H.264 (RFC 6184) and H.265 (RFC 7798).
@@ -341,7 +340,6 @@ def main():
     p.add_argument("--control-port", type=int, default=8555)
     p.add_argument("--url-key", default="TESTKEY123", help="the auth=<key> the URL must carry, like SecuritySpy's API key (TEST key only)")
     p.add_argument("--main", default=os.path.join(here, "work/main.264"))
-    p.add_argument("--sub", default=None, help="clip for cameraNum=1, the detect stream (omit = none)")
     p.add_argument("--fps", type=int, default=25)
     p.add_argument("--no-sprop", action="store_true", help="no parameter sets in SDP (in-band only)")
     p.add_argument("--inband-params", action="store_true", help="also send SPS/PPS before keyframes")
@@ -349,8 +347,6 @@ def main():
 
     codec_of = lambda path: "hevc" if path.endswith((".265", ".hevc")) else "h264"
     clips = {"0": Clip(args.main, codec_of(args.main), args.fps)}
-    if args.sub:
-        clips["1"] = Clip(args.sub, codec_of(args.sub), args.fps)
     control = Control()
     threading.Thread(target=control_loop, args=(args.control_port, control), daemon=True).start()
 
