@@ -2,7 +2,7 @@
 import Foundation
 
 /// The sounds the zone and the line can use (PRD §5): the bundled tones (`tools/make_sounds`, CC0).
-/// Spoken alerts and imported sounds were removed on 2026-11-30 (docs/SIMPLIFY.md); their files may
+/// Spoken alerts and imported sounds were removed on 2026-11-30 (docs/DECISIONS.md); their files may
 /// still be in the container's `Sounds/` folder, unused.
 ///
 /// Ids: `builtin:<file>`.

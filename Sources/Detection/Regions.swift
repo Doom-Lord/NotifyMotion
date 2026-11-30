@@ -54,7 +54,7 @@ enum RegionOfInterest {
     static let minPixels = 640
 
     /// Extra room around the line's bounding box on every side (fraction of the frame): a near-horizontal
-    /// line has no height of its own, and the people crossing it stand beside it (SIMPLIFY.md E).
+    /// line has no height of its own, and the people crossing it stand beside it (docs/DECISIONS.md).
     static let lineMargin = 0.10
 
     /// The shapes the crop must cover: the zone's bounding box, the line's (+ `lineMargin`).

@@ -24,7 +24,7 @@ struct EngineConfig: Sendable, Equatable {
 /// The zone or the line fired: its sound plays, and a snapshot is saved if the sound does play.
 struct TriggerEvent: Sendable, Identifiable, Equatable {
     var id = UUID()
-    /// The zone's or the line's id and name (snapshot records keep these field names, SIMPLIFY.md C).
+    /// The zone's or the line's id and name (snapshot records keep these field names, docs/DECISIONS.md).
     var zoneID: UUID
     var zoneName: String
     var at: ContinuousClock.Instant

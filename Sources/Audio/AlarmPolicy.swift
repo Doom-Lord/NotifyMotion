@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import Foundation
 
-/// Once, or loop until Stop with a fixed gap (PRD §5; decision D: the gap is not a setting).
+/// Once, or loop until Stop with a fixed gap (PRD §5; the gap is not a setting, docs/DECISIONS.md).
 /// Pure: the player asks it after every play.
 struct PlaybackSchedule: Equatable, Sendable {
     enum Next: Equatable, Sendable {

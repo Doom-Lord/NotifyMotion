@@ -5,7 +5,7 @@ import Foundation
 /// (CLAUDE.md rule 2): the RTSP URLs here are always stored without `user:pass@`; a remembered camera
 /// login and the Tapo password live in the Keychain only.
 struct AppSettings: Codable, Equatable, Sendable {
-    /// 5 = simplification (2026-11-30, docs/SIMPLIFY.md): one zone, two thresholds. Older files are
+    /// 5 = simplification (2026-11-30, tag `pre-simplify` = before): one zone, two thresholds. Older files are
     /// converted once, while decoding (`convertedZone`); `SettingsStore.load` keeps a copy of them first.
     static let currentSchemaVersion = 5
 
