@@ -44,7 +44,7 @@
 - **OutputRouting** (pure): zone's / line's override ?? global ?? system default; missing → default + warning, back on return.
 - **SoundPlayer** (own serial queue): one `AVAudioEngine` per device in use, `kAudioOutputUnitProperty_CurrentDevice` set before start, one player node per sounding zone; cached decoded buffers; `PlaybackSchedule` (once / loop with a fixed 1 s gap + safety stop); `updateRouting` + reroute on device or setting change; engines stop after 30 s idle; never touches input.
 - **AlarmPolicy** (pure): armed, snoozed, no stacking, one-at-a-time → play or why not.
-- **SoundLibrary**: the 7 bundled `builtin:` tones only (spoken alerts and imports removed 2026-11-30; `ZoneSound.sanitized` maps any other id to the doorbell).
+- **SoundLibrary**: the 8 bundled `builtin:` tones only (7 from `tools/make_sounds`, plus `modern-buzzer.caf`, the owner's file) (spoken alerts and imports removed 2026-11-30; `ZoneSound.sanitized` maps any other id to the doorbell).
 - **SoundController** (App, main actor): Arm/Disarm, snooze, Test/Stop, power assertion while armed.
 
 ## Library (`Sources/Library`)

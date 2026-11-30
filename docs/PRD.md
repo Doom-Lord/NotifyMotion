@@ -39,7 +39,7 @@ draw.
 - Settings files from before 2026-11-30 (two zones, masks, many rules): the first enabled zone is kept with its name, shape, sound, confidence and cooldown; the rest is dropped. A copy of the old file is kept as `settings.v<N>.json`.
 
 ## 5. Sound
-- Per zone and per line (Settings → Alarm → Zone / Line tabs): sound (7 built-in tones), volume, output device override, playback **Play once / Loop until Stop** (fixed 1 s gap), Test. Older settings with a spoken alert or an imported sound fall back to the doorbell; "repeat N" becomes Play once.
+- Per zone and per line (Settings → Alarm → Zone / Line tabs): sound (8 built-in tones: 7 synthesised + the owner's "Modern buzzer"), volume, output device override, playback **Play once / Loop until Stop** (fixed 1 s gap), Test. Older settings with a spoken alert or an imported sound fall back to the doorbell; "repeat N" becomes Play once.
 - Global (Alarm → General): default output (CoreAudio devices; missing device → system default + warning, back when it returns), loop safety stop (default 2 min), one alarm at a time.
 - Same zone (or line) already playing → no stacking; the other one mixes unless one-alarm-at-a-time.
 - Stop: Stop button, menu-bar bell, ⌘. ; Disarm and Mute also stop. Changing a zone's, the line's or the global output moves a playing alarm.

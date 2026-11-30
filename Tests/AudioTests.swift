@@ -113,7 +113,7 @@ private func dev(_ uid: String, _ id: AudioDeviceID = 1, transport: UInt32 = kAu
     let library = SoundLibrary()
 
     @Test func builtinsAreBundled48kHz() throws {
-        #expect(SoundLibrary.builtins.count == 7)
+        #expect(SoundLibrary.builtins.count == 8)
         for b in SoundLibrary.builtins {
             let url = try #require(library.url(for: "builtin:\(b.file)"), "\(b.file) missing")
             let f = try AVAudioFile(forReading: url)
@@ -125,7 +125,8 @@ private func dev(_ uid: String, _ id: AudioDeviceID = 1, transport: UInt32 = kAu
 
     @Test func entriesAndIDs() {
         let e = library.entries
-        #expect(e.count == 7)
+        #expect(e.count == 8)
+        #expect(library.name(of: "builtin:modern-buzzer") == "Modern buzzer")
         #expect(e.contains { $0.id == ZoneSound.defaultSoundID })
         #expect(library.name(of: "builtin:bell-ding") == "Bell ding")
         #expect(library.url(for: "builtin:../../etc/passwd") == nil)

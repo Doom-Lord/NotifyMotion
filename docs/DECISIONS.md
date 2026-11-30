@@ -51,7 +51,7 @@ One line each; history is in git.
 ## Audio
 - **One AVAudioEngine per device, started on demand, stopped after 30 s idle** (a running engine keeps the device awake); first start ≈ 50 ms.
 - **Rerouting restarts the sound from the start** on the new device.
-- **Built-in tones only** (owner, 2026-11-30): spoken alerts and sound import removed (import needed the file entitlement); old ids fall back to the doorbell, their files stay in `Sounds/` unused.
+- **Built-in tones only** (owner, 2026-11-30): spoken alerts and sound import removed (import needed the file entitlement); old ids fall back to the doorbell, their files stay in `Sounds/` unused. A custom sound is added by bundling it as one more built-in tone (the owner's "Modern buzzer", same day), not by an import: no entitlement.
 - **Play once / Loop until Stop, fixed 1 s loop gap** (owner, 2026-11-30): "repeat N" and the gap setting were never used; loop stops at the safety limit (default 2 min).
 
 ## Library

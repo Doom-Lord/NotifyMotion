@@ -73,6 +73,7 @@ Engineering:
 - 24 h soak on the current build.
 
 ## Recent changes (last 10, newest first)
+- 2026-11-30 New built-in tone "Modern buzzer" (the owner's WAV, converted to 48 kHz mono CAF, 2.7 s): 8 tones; no import, no entitlement.
 - 2026-11-30 Crossing line back (the removal was reverted the same hour: replay showed it is what catches people at the gate); detection now always runs on the whole frame (no ROI crop or "detect region" box): a zone-only crop had hidden everyone at the gate and on the street.
 - 2026-11-30 Zone "Counts when" rule (Settings → Detection → Zone): Feet inside (default, as before) / Legs inside (bottom 40 % of the box overlaps) / Any overlap.
 - 2026-11-30 Zone "Re-arm when empty" setting (Settings → Detection → Zone, 0–60 s, default 5 s as before, Off = full cooldown); old files read as 5 s.
@@ -82,4 +83,3 @@ Engineering:
 - 2026-11-30 Keychain dropped: the SecuritySpy URL is saved whole in settings.json (`auth=<resource token>`, never logged); launch connects without the sheet; one URL field in the login sheet and Settings → Camera; a remembered key is moved out of the Keychain once.
 - 2026-11-30 Tapo hub siren removed (H200 changed DHCP address, no reservation possible on the Jio router): speakers only; `tapo` settings dropped on load, its Keychain item deleted at launch, python-kasa credit and the fake hub tool removed.
 - 2026-11-30 Simplification Batch 6: docs brought up to the final state (CLAUDE.md, DECISIONS, DETECTION), SIMPLIFY.md deleted, final CPU/memory vs baseline.
-- 2026-11-30 Simplification Batch 5: Getting Started guide removed (first launch shows the login sheet), `tools/release` + `tools/make_icon` removed, README is a short project page (old screenshots removed).

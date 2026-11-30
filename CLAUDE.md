@@ -89,7 +89,7 @@ tools/replay/run.sh --whole-frame samples/pigeons          # --set key=value, --
 tools/bench_model/run.sh Resources/Models/yolov9-s.mlpackage --fps 5
 tools/convert_model/convert.sh                            # only to regenerate the model + test fixtures (python3.12)
 Vendor/FFmpeg/build.sh                                    # only to rebuild the static FFmpeg.xcframework
-swift tools/make_sounds/make_sounds.swift Resources/Sounds   # only to regenerate the 7 built-in tones
+swift tools/make_sounds/make_sounds.swift Resources/Sounds   # only to regenerate the 7 synthesised tones (modern-buzzer.caf is the owner's file, not generated)
 ```
 Debug extras: drop a .mp4/.m4v/.mov on the main window = play it instead of the camera (loops; right-click → Back to Camera); ⌥⌘⇧E = simulate 100 snapshot events; `NOTIFYMOTION_DEBUG_HANGS=1` logs main-thread stalls > 100 ms.
 Snapshots live in `~/Library/Containers/com.doomlord.NotifyMotion/Data/Library/Application Support/NotifyMotion/Snapshots/`.
@@ -106,7 +106,7 @@ Sources/Audio/       AudioDeviceList, SoundPlayer, SoundLibrary, AlarmPolicy
 Sources/Library/     SnapshotStore, SnapshotModel, SnapshotRenderer, Retention
 Sources/Settings/    AppSettings (+ migration), FilterSettings, SoundSettings, LibrarySettings, SettingsDraft, SettingsPages, TolerantDecoding
 Sources/Support/     Log, LegacyCameraKey (one-time Keychain migration), PowerAssertion, ThirdPartyComponents
-Resources/           Models/ (yolov9-s.mlpackage, coco80.txt), Sounds/ (7 tones)
+Resources/           Models/ (yolov9-s.mlpackage, coco80.txt), Sounds/ (8 tones)
 Vendor/FFmpeg/       static LGPL xcframework + build script
 Tests/               Swift Testing suites + Fixtures/ (CC0 images, model outputs, a schema 4 settings file)
 tools/               convert_model, bench_model, replay, rtsp_test_server, fake_speaker, make_sounds

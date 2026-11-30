@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import Foundation
 
-/// The sounds the zone and the line can use (PRD §5): the bundled tones (`tools/make_sounds`, CC0).
+/// The sounds the zone and the line can use (PRD §5): the bundled tones (7 from `tools/make_sounds`,
+/// CC0, plus the owner's "Modern buzzer", added 2026-11-30 as a bundled file instead of an import).
 /// Spoken alerts and imported sounds were removed on 2026-11-30 (docs/DECISIONS.md); their files may
 /// still be in the container's `Sounds/` folder, unused.
 ///
@@ -15,7 +16,7 @@ struct SoundLibrary: Sendable {
     static let builtins: [(file: String, name: String)] = [
         ("soft-chime", "Soft chime"), ("doorbell", "Two-tone doorbell"), ("triple-beep", "Triple beep"),
         ("urgent-beep", "Urgent beep"), ("siren-sweep", "Siren sweep"), ("bell-ding", "Bell ding"),
-        ("gentle-ping", "Gentle ping"),
+        ("gentle-ping", "Gentle ping"), ("modern-buzzer", "Modern buzzer"),
     ]
 
     let bundle: Bundle

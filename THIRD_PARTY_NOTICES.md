@@ -41,5 +41,6 @@ components below. This list is also shown in the app's **About** window.
 
 ## Own work
 - `Resources/Sounds/*.caf` (7 built-in alert tones): own work, **CC0**, synthesised by `tools/make_sounds/make_sounds.swift` (pure math, reproducible).
+- `Resources/Sounds/modern-buzzer.caf` ("Modern buzzer"): the owner's own work (made by them, 2026-11-30), distributed with the app under its licence, **GPL-3.0-or-later**.
 - `App/Assets.xcassets/AppIcon.appiconset` (app icon): own work, **CC0** (drawn in Core Graphics; the generator was removed 2026-11-30, the PNGs are committed).
 
