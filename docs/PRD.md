@@ -5,12 +5,13 @@ A small, private Mac app that watches one camera and plays a sound I choose, on 
 speaker I choose, when a **person** (not a pigeon) walks into one of two areas I draw.
 
 ## 2. Camera sources (exactly one active at a time)
-### 2.1 IP camera (RTSP)
-- Default URL pre-filled: `rtsp://192.168.31.65:554/Streaming/Channels/101` (Hikvision-style main stream).
-- On app launch, a sheet asks for **username + password** (password field is secure). Not saved unless the sheet's **Remember the login in the Keychain** is ticked (off by default; owner-approved 2026-11-29); then later launches connect without the sheet. Never in settings.json or logs.
-- Credentials are injected into the URL in memory only (never written into a saved URL). TCP transport (more reliable than UDP over Wi-Fi). *(Phase 1: the UDP option was dropped — receiving RTP over UDP in the sandbox needs `network.server`, which we don't use.)*
-- Auto-reconnect with back-off (1 s, 2 s, 5 s, 10 s, max 30 s) and a clear "Reconnecting…" banner. After 3 auth failures, stop and re-show the login sheet.
-- **Sub-stream auto-probe**: after login, try `/Streaming/Channels/102` (5 s timeout). If it works, offer "Use sub-stream for detection" (default ON) — detection runs on 102, preview shows 101, boxes mapped between the two by normalised coords. Snapshots are taken from the main stream frame nearest in time. If 102 fails, use 101 for both. Manual "Detect stream URL" override in Settings.
+### 2.1 Camera through SecuritySpy (RTSP re-stream)
+- **SecuritySpy only** (owner request 2026-11-30): NotifyMotion never connects to a camera directly; it watches SecuritySpy's re-stream, so the camera keeps one connection (SecuritySpy's). A URL without `cameraNum=` is refused with a pointer to SecuritySpy's URL Generator.
+- Default URL pre-filled: `rtsp://localhost:8000/stream?cameraNum=0&vcodec=h264&acodec=none` (SecuritySpy on this Mac, first camera).
+- On app launch, a sheet asks for the **SecuritySpy URL + API key** (key field is secure; a pasted URL Generator link's `auth=<key>` moves into it). Not saved unless the sheet's **Remember the API key in the Keychain** is ticked (off by default; owner-approved 2026-11-29); then later launches connect without the sheet. Never in settings.json or logs. A direct camera URL or camera login from an older version is dropped (URL back to the default, Keychain item deleted); zones are kept.
+- The key is appended to the URL in memory only (never written into a saved URL). TCP transport (more reliable than UDP over Wi-Fi). *(Phase 1: the UDP option was dropped — receiving RTP over UDP in the sandbox needs `network.server`, which we don't use.)*
+- Auto-reconnect with back-off (1 s, 2 s, 5 s, 10 s, max 30 s) and a clear "Reconnecting…" banner. A rejected key stops and re-shows the sheet.
+- **Detect stream** (optional): a second SecuritySpy URL for the same camera (e.g. `width=640`) set in Settings → Camera; detection runs on it, preview shows the main stream, boxes mapped between the two by normalised coords. Snapshots are taken from the main stream frame nearest in time. Without one (default), or if it fails, detection uses the main stream. *(The Hikvision `…/102` auto-probe went with direct connections.)*
 
 ### 2.2 Webcam — removed
 - Webcam support (USB / AVFoundation, C922 anti-flicker) was removed on 2026-11-30 (owner request). The app watches IP cameras only, so it never needs the Camera permission.

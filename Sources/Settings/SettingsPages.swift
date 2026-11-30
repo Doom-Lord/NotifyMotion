@@ -10,13 +10,11 @@ struct CameraPage: Equatable, Sendable {
     var cameraName: String
     var mainURL: String
     var detectURL: String
-    var useSubStream: Bool
 
     init(_ s: AppSettings) {
         cameraName = s.cameraName
         mainURL = s.rtsp.url
         detectURL = s.rtsp.detectStreamURL ?? ""
-        useSubStream = s.rtsp.useSubStreamForDetection
     }
 }
 

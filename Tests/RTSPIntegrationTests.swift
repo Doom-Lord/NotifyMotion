@@ -6,7 +6,8 @@ import Testing
 @testable import NotifyMotion
 
 /// End-to-end RTSP tests against tools/rtsp_test_server/server.py on localhost.
-/// Enabled only while that server runs (start it with `python3 tools/rtsp_test_server/server.py --sub work/sub.264`).
+/// Enabled only while that server runs (start it with
+/// `python3 tools/rtsp_test_server/server.py --sub work/sub.264 --url-key TESTKEY123`).
 /// Uses the server's throwaway TEST credentials, not a camera login.
 enum TestRTSPServer {
     static let main = "rtsp://127.0.0.1:8554/Streaming/Channels/101"
@@ -130,8 +131,27 @@ struct RTSPIntegrationTests {
         #expect(log.all.count == count)
     }
 
+    /// What the app connects to: SecuritySpy's re-stream path with the API key as `auth=` (server started with
+    /// `--url-key TESTKEY123`), main and second camera.
+    @Test func securitySpyPathWithKey() async throws {
+        let key = RTSPCredentials(username: "", password: "TESTKEY123", kind: .urlKey)
+        let (source, hub, log) = makeSource("rtsp://127.0.0.1:8554/stream?cameraNum=0&vcodec=h264&acodec=none", credentials: key)
+        defer { source.stop() }
+        #expect(await log.wait(timeout: 3) { $0 == .live })
+        try await Task.sleep(for: .seconds(1))
+        #expect(hub.stats().width == 1280)
+
+        let (wrong, _, wrongLog) = makeSource("rtsp://127.0.0.1:8554/stream?cameraNum=0",
+                                              credentials: RTSPCredentials(username: "", password: "WRONG", kind: .urlKey))
+        defer { wrong.stop() }
+        #expect(await wrongLog.wait(timeout: 4) { $0 == .failed(.authenticationFailed) })
+
+        let second = await RTSPSource.probe(url: "rtsp://127.0.0.1:8554/stream?cameraNum=1&width=640", credentials: key)
+        if case .success(let r) = second { #expect(r.width == 640 && r.height == 360) }
+    }
+
     @Test func subStreamProbe() async {
-        let sub = RTSPURL.subStream(of: TestRTSPServer.main)!
+        let sub = "rtsp://127.0.0.1:8554/Streaming/Channels/102"
         let result = await RTSPSource.probe(url: sub, credentials: TestRTSPServer.credentials)
         // The server is normally started with --sub (640×360); without it the probe must fail cleanly.
         switch result {

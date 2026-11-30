@@ -28,9 +28,9 @@ message, something that didn't work) next to the step.
 ## 3. First run: Getting started
 - [ ] Settings opens on **Getting Started** next to the main window, and there is **no login sheet**.
 - [ ] A **shield** (with a slash = disarmed) is in the menu bar.
-- [ ] Step 1 → **IP Camera…** → login sheet → enter the camera's URL/username/password, leave
-      **Remember the login** off for now → Connect.
-- [ ] **Local Network** prompt → **Allow**. (Expected.)
+- [ ] Step 1 → **SecuritySpy…** → sheet → paste a SecuritySpy URL Generator link (H.264 RTSP, API key),
+      leave **Remember the API key** off for now → Connect.
+- [ ] Only if SecuritySpy is on another Mac: **Local Network** prompt → **Allow**. (Expected.)
 - [ ] The camera is live within a few seconds; step 1 gets a green tick.
 - [ ] Step 2 → **Draw Zone** → click 4 points on the ground → click the first point. Tick.
 - [ ] Step 3 → pick a sound for the zone → **Test** (you hear it) → **Arm**. Tick → **Done**; the guide disappears.
@@ -48,10 +48,10 @@ message, something that didn't work) next to the step.
 - [ ] Help → **Export Diagnostics…** → save to Desktop. Open it: no password anywhere.
 - [ ] Quit (menu-bar shield → Quit). Open again: the **login sheet** appears (Remember was off), the
       zone, sound and armed state are kept, the guide does not come back.
-- [ ] On that login sheet tick **Remember the login in the Keychain** → Connect. Quit, open again: it
-      connects without the sheet and **without a Keychain prompt**. Settings → Camera → **Forget Saved Login**.
+- [ ] On that sheet tick **Remember the API key in the Keychain** → Connect. Quit, open again: it
+      connects without the sheet and **without a Keychain prompt**. Settings → Camera → **Forget Saved Key**.
 - [ ] Optional (Tapo H200): Settings → Tapo Hub → Connect → Test Hub Alarm. No prompt besides Local Network.
-- [ ] Any prompt in sections 3–6 besides Local Network (and Camera in 5)? ____
+- [ ] Any prompt in sections 3–6 besides Local Network? ____
 
 ## 6. After
 - [ ] Log out of the test account, back to yours; tell Claude the time you finished: ____

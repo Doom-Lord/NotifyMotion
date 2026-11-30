@@ -22,12 +22,14 @@ enum RTSPURLError: Error, Equatable, LocalizedError {
     case empty
     case notRTSP
     case missingHost
+    case notSecuritySpy
 
     var errorDescription: String? {
         switch self {
-        case .empty: "Enter the camera's RTSP URL."
+        case .empty: "Enter the SecuritySpy URL."
         case .notRTSP: "The URL must start with rtsp://"
-        case .missingHost: "The URL has no camera address."
+        case .missingHost: "The URL has no server address."
+        case .notSecuritySpy: "This isn't a SecuritySpy stream URL (it has no cameraNum=). In SecuritySpy choose Window → URL Generator, Video “H.264 RTSP”, and copy the Result."
         }
     }
 }
@@ -35,7 +37,8 @@ enum RTSPURLError: Error, Equatable, LocalizedError {
 /// Helpers for camera URLs. Stored/displayed URLs never contain credentials; the credentialed
 /// form is built only at connect time and passed straight to FFmpeg.
 enum RTSPURL {
-    static let defaultMain = "rtsp://192.168.31.65:554/Streaming/Channels/101"
+    /// SecuritySpy on this Mac, its first camera (the URL Generator's H.264 RTSP form, no audio).
+    static let defaultMain = "rtsp://localhost:8000/stream?cameraNum=0&vcodec=h264&acodec=none"
 
     /// The query parameter SecuritySpy's URL Generator uses for an API key / resource token.
     static let keyParameter = "auth"
@@ -128,20 +131,23 @@ enum RTSPURL {
         LogRedaction.redactCredentials(in: url)
     }
 
-    /// Hikvision-style sub-stream: `.../Streaming/Channels/101` → `.../Streaming/Channels/102`.
-    static func subStream(of url: String) -> String? {
-        guard let regex = try? Regex(#"(?i)(/Streaming/Channels/\d+)01(/|\?|$)"#),
-              let match = url.firstMatch(of: regex) else { return nil }
-        var out = url
-        let prefix = match.output[1].substring.map(String.init) ?? ""
-        let tail = match.output[2].substring.map(String.init) ?? ""
-        out.replaceSubrange(match.range, with: prefix + "02" + tail)
-        return out == url ? nil : out
-    }
-
     /// SecuritySpy's re-stream URLs carry `cameraNum=` (`/stream?cameraNum=0…`, `/++stream?cameraNum=0…`).
     static func looksLikeSecuritySpy(_ url: String) -> Bool {
         URLComponents(string: url)?.queryItems?.contains { $0.name.lowercased() == "cameranum" } ?? false
+    }
+
+    /// `sanitize`, for the only kind of URL the app connects to: a SecuritySpy re-stream (`cameraNum=`).
+    /// The embedded secret, if any, is the `auth=` key; a `user:pass@` part is removed and ignored.
+    static func sanitizeSecuritySpy(_ raw: String) throws(RTSPURLError) -> (url: String, key: RTSPCredentials?) {
+        let (clean, embedded) = try sanitize(raw)
+        guard looksLikeSecuritySpy(clean) else { throw .notSecuritySpy }
+        let key = keyParameterValue(raw).map { RTSPCredentials(username: "", password: $0, kind: .urlKey) }
+        return (clean, key ?? (embedded?.kind == .urlKey ? embedded : nil))
+    }
+
+    private static func keyParameterValue(_ raw: String) -> String? {
+        URLComponents(string: raw.trimmingCharacters(in: .whitespacesAndNewlines))?.percentEncodedQueryItems?
+            .last { $0.name.lowercased() == keyParameter }?.value?.removingPercentEncoding.flatMap { $0.isEmpty ? nil : $0 }
     }
 
     static func host(of url: String) -> String? {

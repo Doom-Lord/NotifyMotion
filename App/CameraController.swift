@@ -3,20 +3,20 @@ import AppKit
 import Foundation
 import Observation
 
-/// Owns the active camera source(s), the persisted camera settings and the in-memory RTSP login.
+/// Owns the active camera source(s), the persisted camera settings and the in-memory SecuritySpy API key.
+/// The app connects only through SecuritySpy's re-stream (owner request 2026-11-30): one connection to
+/// each camera, SecuritySpy's own.
 /// Main-actor UI state only; capture and decode run on the sources' own threads.
 @MainActor
 @Observable
 final class CameraController {
     /// What the detect pipeline (Phase 2) reads from.
     enum DetectStream: Equatable {
-        /// Detection uses the preview stream.
+        /// Detection uses the preview stream (no detect stream URL set).
         case sameAsPreview
         case probing
-        /// Sub-stream found by the probe (or the manual URL) and running.
+        /// The detect stream URL (Settings → Camera) answered and runs.
         case separate(url: String, width: Int, height: Int)
-        /// Sub-stream found, but the user turned it off.
-        case availableButOff(width: Int, height: Int)
         case notFound(String)
     }
 
@@ -32,18 +32,16 @@ final class CameraController {
     private(set) var detectStats = FrameHub.Stats()
     private(set) var detectStream: DetectStream = .sameAsPreview
 
-    // Login sheet
+    // Login sheet (SecuritySpy URL + API key)
     var showLogin = false
     private(set) var loginError: String?
-    /// Username of the current session, to prefill the sheet after a failure. Memory only.
-    private(set) var lastUsername = ""
 
     /// Main stream; remembers ~0.4 s of frames for snapshots (nearest in time to the detect frame).
     let previewHub = FrameHub(name: "preview", history: .snapshots)
     private let subHub = FrameHub(name: "detect")
-    /// Frames for detection: the sub-stream when it runs, otherwise the preview stream.
+    /// Frames for detection: the detect stream when it runs, otherwise the preview stream.
     var detectHub: FrameHub { detectSource != nil ? subHub : previewHub }
-    /// Called whenever `detectHub` switches between the preview and the sub-stream hub.
+    /// Called whenever `detectHub` switches between the preview and the detect-stream hub.
     @ObservationIgnored var onDetectHubChange: ((FrameHub) -> Void)?
 
     @ObservationIgnored private var credentials: RTSPCredentials?
@@ -73,16 +71,20 @@ final class CameraController {
     // MARK: - Lifecycle
 
     #if DEBUG
-    /// NOTIFYMOTION_DEBUG_RTSP_URL: this session uses the test stream, settings.json keeps the real camera.
+    /// NOTIFYMOTION_DEBUG_RTSP_URL (+ optional NOTIFYMOTION_DEBUG_DETECT_URL): this session uses the test
+    /// stream, settings.json keeps the real camera.
     @discardableResult
-    func useDebugStream(_ url: String) -> Bool {
-        guard let (clean, embedded) = try? RTSPURL.sanitize(url) else { return false }
+    func useDebugStream(_ url: String, detect: String? = nil) -> Bool {
+        guard let (clean, embedded) = try? RTSPURL.sanitizeSecuritySpy(url) else {
+            Log.capture.error("NOTIFYMOTION_DEBUG_RTSP_URL is not a SecuritySpy URL (cameraNum=): ignored")
+            return false
+        }
         credentials = embedded
-        lastUsername = embedded?.username ?? ""
         if savedCamera == nil {
             savedCamera = SavedCamera(url: settings.rtsp.url, detectStreamURL: settings.rtsp.detectStreamURL)
         }
-        updateSettings { $0.rtsp.url = clean; $0.rtsp.detectStreamURL = nil }
+        let cleanDetect = detect.flatMap { try? RTSPURL.sanitizeSecuritySpy($0).url }
+        updateSettings { $0.rtsp.url = clean; $0.rtsp.detectStreamURL = cleanDetect }
         return true
     }
     #endif
@@ -91,8 +93,9 @@ final class CameraController {
         startStatsLoop()
         #if DEBUG
         // Debug builds only (compiled out of Release): connect straight to a test stream, e.g.
-        // NOTIFYMOTION_DEBUG_RTSP_URL=rtsp://testuser:testpass@127.0.0.1:8554/Streaming/Channels/101
-        if let url = ProcessInfo.processInfo.environment["NOTIFYMOTION_DEBUG_RTSP_URL"], useDebugStream(url) {
+        // NOTIFYMOTION_DEBUG_RTSP_URL='rtsp://127.0.0.1:8554/stream?cameraNum=0&auth=TESTKEY123'
+        let env = ProcessInfo.processInfo.environment
+        if let url = env["NOTIFYMOTION_DEBUG_RTSP_URL"], useDebugStream(url, detect: env["NOTIFYMOTION_DEBUG_DETECT_URL"]) {
             startRTSP()
             return
         }
@@ -109,66 +112,50 @@ final class CameraController {
         }
     }
 
-    /// Reads the remembered camera login from the Keychain into memory. False = none (or it can't be read).
+    /// Reads the remembered API key from the Keychain into memory. False = none (or it can't be read).
+    /// An item from before SecuritySpy-only (a camera's own username + password) is deleted.
     func loadRememberedLogin() async -> Bool {
         guard settings.rtsp.rememberLogin else { return false }
         let logins = logins
         let item = await Task.detached(priority: .userInitiated) { logins.password(account: CameraLoginItem.account) }.value
-        guard let c = item.flatMap(CameraLoginItem.decode) else {
-            Log.capture.notice("no remembered camera login in the Keychain")
+        guard let c = item.flatMap(CameraLoginItem.decode), c.kind == .urlKey else {
+            if item != nil {
+                Log.capture.notice("remembered camera login is not a SecuritySpy API key: deleted")
+                updateSettings { $0.rtsp.rememberLogin = false }
+                saveRememberedLogin(nil)
+            } else {
+                Log.capture.notice("no remembered API key in the Keychain")
+            }
             return false
         }
         credentials = c
-        lastUsername = c.username
-        Log.capture.notice("camera login read from the Keychain")
+        Log.capture.notice("SecuritySpy API key read from the Keychain")
         return true
     }
 
-    /// Login sheet "Connect". `remember` = keep the login in the Keychain for the next launch.
-    func login(url: String, username: String, password: String, remember: Bool = false) {
+    /// Login sheet "Connect": SecuritySpy re-stream URL + API key (a key left in the pasted URL counts too).
+    /// `remember` = keep the key in the Keychain for the next launch.
+    func login(url: String, apiKey: String, remember: Bool = false) {
         do {
-            let (clean, embedded) = try RTSPURL.sanitize(url)
-            let user = username.trimmingCharacters(in: .whitespaces)
-            // A pasted SecuritySpy URL with `auth=<key>` and an empty password field uses the key, even when the
-            // username field still shows the previous camera's user.
-            let useEmbedded = user.isEmpty || (embedded?.kind == .urlKey && password.isEmpty)
-            connect(clean: clean, credentials: useEmbedded ? embedded : RTSPCredentials(username: user, password: password),
-                    remember: remember)
-        } catch {
-            loginError = error.localizedDescription
-        }
-    }
-
-    /// Login sheet in SecuritySpy mode: re-stream URL + API key (a key left in the URL counts too).
-    func loginSecuritySpy(url: String, apiKey: String, remember: Bool = false) {
-        do {
-            let (clean, embedded) = try RTSPURL.sanitize(url)
+            let (clean, embedded) = try RTSPURL.sanitizeSecuritySpy(url)
             let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-            let credentials = key.isEmpty ? embedded.flatMap { $0.kind == .urlKey ? $0 : nil }
-                                          : RTSPCredentials(username: "", password: key, kind: .urlKey)
-            guard let credentials else {
+            guard let newCredentials = key.isEmpty ? embedded : RTSPCredentials(username: "", password: key, kind: .urlKey) else {
                 loginError = "Enter the API key. In SecuritySpy's URL Generator choose Authentication type: API key."
                 return
             }
-            connect(clean: clean, credentials: credentials, remember: remember)
+            credentials = newCredentials
+            savedCamera = nil   // the user picked this camera: keep it
+            updateSettings { $0.rtsp.url = clean; $0.rtsp.rememberLogin = remember }
+            saveRememberedLogin(remember ? newCredentials : nil)
+            loginError = nil
+            showLogin = false
+            startRTSP()
         } catch {
             loginError = error.localizedDescription
         }
     }
 
-    private func connect(clean: String, credentials newCredentials: RTSPCredentials?, remember: Bool) {
-        credentials = newCredentials
-        if newCredentials?.kind != .urlKey { lastUsername = newCredentials?.username ?? "" }   // keep the camera user for the camera form
-        let keep = remember && credentials != nil
-        savedCamera = nil   // the user picked this camera: keep it
-        updateSettings { $0.rtsp.url = clean; $0.rtsp.rememberLogin = keep }
-        saveRememberedLogin(keep ? credentials : nil)
-        loginError = nil
-        showLogin = false
-        startRTSP()
-    }
-
-    /// Settings → Camera "Forget Saved Login": deletes the Keychain item; the current session keeps running.
+    /// Settings → Camera "Forget Saved Key": deletes the Keychain item; the current session keeps running.
     func forgetRememberedLogin() {
         updateSettings { $0.rtsp.rememberLogin = false }
         saveRememberedLogin(nil)
@@ -181,39 +168,13 @@ final class CameraController {
         Task.detached(priority: .utility) {
             if let value {
                 do { try logins.save(value, account: CameraLoginItem.account) } catch {
-                    Log.capture.error("saving the camera login in the Keychain failed: \(error.localizedDescription, privacy: .public)")
+                    Log.capture.error("saving the API key in the Keychain failed: \(error.localizedDescription, privacy: .public)")
                 }
             } else {
                 logins.delete(account: CameraLoginItem.account)
             }
         }
-        if c == nil { Log.capture.notice("camera login not remembered") } else { Log.capture.notice("camera login saved in the Keychain") }
-    }
-
-    /// "Connect to IP camera…": connects with this session's login, else asks for it.
-    func useIPCamera() {
-        if credentials != nil { startRTSP() } else { stopSources(); showLogin = true }
-    }
-
-    /// Which form the login sheet opens with: the camera's own login, or a SecuritySpy re-stream URL + API key.
-    enum LoginStyle: Equatable { case camera, securitySpy }
-
-    /// Set by "SecuritySpy…" buttons; the login sheet reads and clears it when it opens.
-    var requestedLoginStyle: LoginStyle?
-
-    /// The sheet's form when nothing was requested: SecuritySpy when this session's login is an API key or
-    /// the saved URL is a SecuritySpy re-stream.
-    var defaultLoginStyle: LoginStyle {
-        credentials?.kind == .urlKey || RTSPURL.looksLikeSecuritySpy(settings.rtsp.url) ? .securitySpy : .camera
-    }
-
-    /// "SecuritySpy…": watch a camera through SecuritySpy's re-stream (one connection to the camera).
-    /// Always asks, since it is a new URL + key.
-    func useSecuritySpy() {
-        stopSources()
-        loginError = nil
-        requestedLoginStyle = .securitySpy
-        showLogin = true
+        if c == nil { Log.capture.notice("API key not remembered") } else { Log.capture.notice("API key saved in the Keychain") }
     }
 
     func clearLoginError() { loginError = nil }
@@ -227,18 +188,14 @@ final class CameraController {
         credentials == nil ? showLoginSheet() : startRTSP()
     }
 
-    func setUseSubStream(_ on: Bool) {
-        updateSettings { $0.rtsp.useSubStreamForDetection = on }
-        if state.isLive { configureDetectStream() }
-    }
-
-    /// Settings → Camera: new main/detect URLs. Reconnects if the IP camera is active.
+    /// Settings → Camera: new main/detect URLs (both SecuritySpy re-streams; detect may be empty). Reconnects
+    /// when there is a key.
     func applyStreamURLs(main: String, detect: String) throws {
-        let (clean, embedded) = try RTSPURL.sanitize(main)
+        let (clean, embedded) = try RTSPURL.sanitizeSecuritySpy(main)
         let trimmedDetect = detect.trimmingCharacters(in: .whitespacesAndNewlines)
-        let cleanDetect = trimmedDetect.isEmpty ? nil : try RTSPURL.sanitize(trimmedDetect).url
-        // A pasted SecuritySpy `auth=<key>` replaces the session login (the key is for that server).
-        if let embedded, credentials == nil || embedded.kind == .urlKey { credentials = embedded }
+        let cleanDetect = trimmedDetect.isEmpty ? nil : try RTSPURL.sanitizeSecuritySpy(trimmedDetect).url
+        // A pasted `auth=<key>` replaces the session key (the key is for that server).
+        if let embedded { credentials = embedded }
         savedCamera = nil   // the user picked these URLs: keep them
         updateSettings { $0.rtsp.url = clean; $0.rtsp.detectStreamURL = cleanDetect }
         if credentials != nil { startRTSP() }
@@ -253,7 +210,7 @@ final class CameraController {
         let rtsp = RTSPSource(options: options, hub: previewHub)
         source = rtsp
         sourceName = rtsp.displayName
-        Log.capture.notice("source: IP camera \(RTSPURL.redacted(options.url, options.credentials), privacy: .public)")
+        Log.capture.notice("source: SecuritySpy \(RTSPURL.redacted(options.url, options.credentials), privacy: .public)")
         rtsp.start { [weak self] state in
             Task { @MainActor in self?.mainStateChanged(state, generation: gen) }
         }
@@ -278,7 +235,7 @@ final class CameraController {
         case .live:
             if !wasLive, detectSource == nil, probeTask == nil { configureDetectStream() }
         case .failed(.authenticationFailed):
-            loginError = "The camera rejected the username or password."
+            loginError = "SecuritySpy rejected the API key. Check it in SecuritySpy → Settings → Web → Accounts (the account needs Live permission)."
             stopDetectSource()
             showLogin = true
         case .reconnecting, .failed:
@@ -288,25 +245,22 @@ final class CameraController {
         }
     }
 
-    // MARK: - Detect stream (PRD §2.1 sub-stream auto-probe)
+    // MARK: - Detect stream (PRD §2.1, a second SecuritySpy URL)
 
+    /// The detect stream is a second SecuritySpy URL the user set (e.g. the same camera at a smaller
+    /// width); without one, detection runs on the main stream.
     private func configureDetectStream() {
         stopDetectSource()
         let gen = generation
-        if let manual = settings.rtsp.detectStreamURL {
-            detectStream = .probing
-            probeTask = Task { [weak self] in await self?.probeAndStart(url: manual, manual: true, generation: gen) }
-            return
-        }
-        guard let sub = RTSPURL.subStream(of: settings.rtsp.url) else {
+        guard let url = settings.rtsp.detectStreamURL else {
             detectStream = .sameAsPreview
             return
         }
         detectStream = .probing
-        probeTask = Task { [weak self] in await self?.probeAndStart(url: sub, manual: false, generation: gen) }
+        probeTask = Task { [weak self] in await self?.probeAndStart(url: url, generation: gen) }
     }
 
-    private func probeAndStart(url: String, manual: Bool, generation gen: Int) async {
+    private func probeAndStart(url: String, generation gen: Int) async {
         let credentials = self.credentials
         Log.capture.notice("probing detect stream \(RTSPURL.redacted(url), privacy: .public) (5 s timeout)")
         let result = await RTSPSource.probe(url: url, credentials: credentials, timeout: 5)
@@ -315,14 +269,10 @@ final class CameraController {
         switch result {
         case .success(let info):
             Log.capture.notice("detect stream found: \(info.width, privacy: .public)x\(info.height, privacy: .public)")
-            if manual || settings.rtsp.useSubStreamForDetection {
-                startDetectSource(url: url, width: info.width, height: info.height)
-            } else {
-                detectStream = .availableButOff(width: info.width, height: info.height)
-            }
+            startDetectSource(url: url, width: info.width, height: info.height)
         case .failure(let failure):
             Log.capture.notice("no detect stream, using main for detection: \(String(describing: failure), privacy: .public)")
-            detectStream = .notFound(manual ? "Detect stream URL did not answer" : "No sub-stream on this camera")
+            detectStream = .notFound("Detect stream URL did not answer")
         }
     }
 
@@ -337,9 +287,9 @@ final class CameraController {
             Task { @MainActor in
                 guard let self, self.generation == gen else { return }
                 if case .failed = state {
-                    // Detection falls back to the main stream if the sub-stream gives up.
+                    // Detection falls back to the main stream if the detect stream gives up.
                     self.stopDetectSource()
-                    self.detectStream = .notFound("Sub-stream stopped")
+                    self.detectStream = .notFound("Detect stream stopped")
                 }
             }
         }

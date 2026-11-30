@@ -47,16 +47,10 @@ struct GettingStartedSection: View {
         VStack(alignment: .leading, spacing: 16) {
             Label("Getting started", systemImage: "sparkles").font(.headline)
             step(.camera, steps, title: "Choose your camera",
-                 detail: "An IP camera on your network (RTSP), or a camera SecuritySpy already has.") {
-                HStack {
-                    Button("IP Camera…") {
-                        camera.useIPCamera()
-                        if camera.showLogin { openWindow(id: WindowID.main) }   // the login sheet is on the main window
-                    }
-                    Button("SecuritySpy…") {
-                        camera.useSecuritySpy()
-                        openWindow(id: WindowID.main)
-                    }
+                 detail: "A camera SecuritySpy already has: paste its URL Generator link and API key.") {
+                Button("SecuritySpy…") {
+                    camera.showLoginSheet()
+                    openWindow(id: WindowID.main)   // the login sheet is on the main window
                 }
             }
             step(.zones, steps, title: "Draw a zone",

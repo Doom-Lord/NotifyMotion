@@ -101,10 +101,9 @@ private struct StateOverlay: View {
             ContentUnavailableView {
                 Label("No camera", systemImage: "video.slash")
             } description: {
-                Text("Connect to your IP camera, directly or through SecuritySpy.")
+                Text("Watch a camera SecuritySpy already has, through its re-stream.")
             } actions: {
-                Button("Connect to IP camera…") { camera.useIPCamera() }
-                Button("Use SecuritySpy…") { camera.useSecuritySpy() }
+                Button("Connect to SecuritySpy…") { camera.retry() }
             }
             .foregroundStyle(.secondary)
         case .connecting:
@@ -146,7 +145,7 @@ private struct FailureView: View {
                 Button("Open Local Network Settings") { camera.openSystemSettings(CameraController.localNetworkSettingsURL) }
                 Button("Try Again") { camera.retry() }
             case .authenticationFailed:
-                Button("Log In…") { camera.showLoginSheet() }
+                Button("Enter API Key…") { camera.showLoginSheet() }
             default:
                 Button("Try Again") { camera.retry() }
             }
@@ -156,7 +155,7 @@ private struct FailureView: View {
 
     private var title: String {
         switch failure {
-        case .authenticationFailed: "Login rejected"
+        case .authenticationFailed: "API key rejected"
         case .localNetworkDenied: "Local Network access is off"
         case .unreachable, .other: "Can't show the camera"
         }
@@ -173,7 +172,7 @@ private struct FailureView: View {
     private var message: String {
         switch failure {
         case .authenticationFailed:
-            "The camera rejected the username or password."
+            "SecuritySpy rejected the API key."
         case .localNetworkDenied(let host):
             "macOS is blocking NotifyMotion from reaching \(host) on your network. Turn NotifyMotion on in System Settings → Privacy & Security → Local Network, then click Try Again."
         case .unreachable(let text), .other(let text):

@@ -90,7 +90,6 @@ final class SettingsSession {
             if new.mainURL != old.mainURL || new.detectURL != old.detectURL {
                 do { try cam.applyStreamURLs(main: new.mainURL, detect: new.detectURL) } catch { return error.localizedDescription }
             }
-            if new.useSubStream != old.useSubStream { cam.setUseSubStream(new.useSubStream) }
             return nil
         }
         zones = SliceEditor(read: { ZonesPage(cam.settings) }, reconcile: { $0.reconciled(with: $1) }) { new, _ in

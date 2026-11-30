@@ -6,6 +6,9 @@ Tiny RTSP server for testing NotifyMotion's RTSPSource on localhost (Python stdl
 Serves Annex-B clips (made by make_stream.swift) in a loop on Hikvision-style paths:
   rtsp://127.0.0.1:8554/Streaming/Channels/101   main stream (--main)
   rtsp://127.0.0.1:8554/Streaming/Channels/102   sub-stream  (--sub; omit to test "no sub-stream")
+and on SecuritySpy-style re-stream paths (what the app connects to; other query parameters ignored):
+  rtsp://127.0.0.1:8554/stream?cameraNum=0       the main clip
+  rtsp://127.0.0.1:8554/stream?cameraNum=1       the sub clip (if --sub)
 
 Digest authentication with throwaway TEST credentials (default testuser / testpass — not a real
 camera login). With --url-key KEY a SecuritySpy-style `?auth=KEY` in the URL is accepted instead
@@ -289,6 +292,9 @@ def handle_client(conn, addr, clips, args, control):
 
             path = "/" + url.split("://", 1)[-1].split("/", 1)[-1]
             channel = path.split("?")[0].rstrip("/").split("/trackID")[0]
+            if channel.lower() in ("/stream", "/++stream"):
+                num = re.search(r"[?&]cameraNum=(\d+)", path, re.IGNORECASE)
+                channel = {"0": "/streaming/channels/101", "1": "/streaming/channels/102"}.get(num.group(1) if num else "", "")
             clip = clips.get(channel.lower())
 
             if method == "DESCRIBE":

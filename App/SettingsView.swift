@@ -138,8 +138,8 @@ private struct GeneralSettingsView: View {
                         HStack(spacing: 6) {
                             Toggle("Start NotifyMotion at login", isOn: $e.draft.value)
                             InfoButton(model.camera.settings.rtsp.rememberLogin
-                                       ? "At login NotifyMotion opens its window and reconnects to the camera with the login saved in the Keychain."
-                                       : "At login NotifyMotion opens its window and asks for the camera login, unless you ticked “Remember the login” in the login sheet.")
+                                       ? "At login NotifyMotion opens its window and reconnects to SecuritySpy with the API key saved in the Keychain."
+                                       : "At login NotifyMotion opens its window and asks for the SecuritySpy API key, unless you ticked “Remember the API key” in the login sheet.")
                         }
                         if login.needsApproval {
                             Text("Turn NotifyMotion on in System Settings → General → Login Items.")

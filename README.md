@@ -1,6 +1,6 @@
 # NotifyMotion
 
-A small, private macOS app that watches **one camera** (an RTSP IP camera),
+A small, private macOS app that watches **one camera** through **SecuritySpy**,
 runs a bundled **YOLOv9** person detector fully on your Mac, and plays a sound you choose, on the
 speaker you choose, when a **person** (not a pigeon) walks into one of two zones you draw. It keeps
 still JPEG snapshots of the events that played a sound.
@@ -20,8 +20,9 @@ No video recording. No cloud. No account. No telemetry. It works with the intern
 
 ## Requirements
 - A Mac with Apple silicon (M1 or later), macOS 15 Sequoia or later.
-- An IP camera that streams RTSP over TCP (H.264 or H.265), e.g. Hikvision-style
-  `rtsp://<camera>:554/Streaming/Channels/101`.
+- [SecuritySpy](https://www.bensoftware.com/securityspy/) with the camera already added, on this Mac or
+  another one on your network. NotifyMotion watches SecuritySpy's re-stream (H.264 RTSP over TCP), so
+  the camera keeps one connection: SecuritySpy's. It doesn't connect to cameras directly.
 
 ## Install
 1. Download `NotifyMotion-1.0.0.dmg` from the [latest release](https://github.com/Doom-Lord/NotifyMotion/releases/latest),
@@ -47,13 +48,14 @@ you through three steps. Each step ticks itself off when it's done; you can skip
 later in **Settings → General**.
 
 1. **Choose your camera.**
-   - **IP camera**: enter the stream URL, username and password. By default NotifyMotion asks for the
-     login at every launch and keeps it in memory only. Tick **Remember the login in the Keychain** to
-     have it reconnect by itself after a restart or power cut (Settings → Camera → Forget Saved Login
-     removes it). macOS asks once for
+   - In SecuritySpy choose **Window → URL Generator**: Video "H.264 RTSP", Audio "None", a web account
+     with Live permission, Authentication type "API key". Paste the Result into NotifyMotion's sheet:
+     the key moves into the API key field and is never saved in the settings file. By default
+     NotifyMotion asks for the key at every launch and keeps it in memory only. Tick **Remember the API
+     key in the Keychain** to have it reconnect by itself after a restart or power cut (Settings →
+     Camera → Forget Saved Key removes it). If SecuritySpy is on another Mac, macOS asks once for
      **Local Network** access: click **Allow** (if you clicked "Don't Allow", turn NotifyMotion on in
-     System Settings → Privacy & Security → Local Network). If the camera has a sub-stream (`…/102`),
-     NotifyMotion finds it and uses it for detection, which saves CPU.
+     System Settings → Privacy & Security → Local Network).
 2. **Draw a zone** from **Settings → Zones**: **Add Zone…** (or **Edit Shape**) brings the main
    window forward and you draw on its big picture; its title bar shows the hint and Cancel / Done,
    and finishing goes back to Settings. Click points on the ground where people walk and click the first point again
@@ -81,7 +83,7 @@ Me → Tapo Lab → **Third-Party Compatibility**. The older H100 hub isn't supp
 - While armed, the Mac doesn't go to sleep on its own (the display still can).
 - **Closing the window keeps NotifyMotion running.** Quit from the menu-bar shield or ⌘Q.
   **Start at login**: Settings → General (macOS shows a notice in Login Items). To reconnect without you after a
-  restart or power cut, tick **Remember the login in the Keychain** on the login sheet.
+  restart or power cut, tick **Remember the API key in the Keychain** on the login sheet.
 - **Snapshot Library** (⌘L): every event that played a sound, grouped by day, filter by zone and
   date. Select one and press **⇧⌘N** ("Not a person") to stop a still object from triggering again.
   Export… copies the pictures to a folder you pick.
@@ -95,11 +97,11 @@ Me → Tapo Lab → **Third-Party Compatibility**. The older H100 hub isn't supp
 ## Privacy
 NotifyMotion is built to know as little as possible and to keep all of it on your Mac.
 - **Nothing leaves your Mac.** No telemetry, analytics, crash uploads or update checks. The only
-  network connections are to the camera address you enter (RTSP over TCP on your local network) and,
+  network connections are to the SecuritySpy address you enter (RTSP over TCP, on this Mac or your local network) and,
   if you set one up, to your Tapo hub's address (HTTPS on your local network).
-- **The camera password is not stored unless you ask**: memory only, gone when you quit; with
-  "Remember the login" it is in your Keychain (anyone using your Mac account can see it in Keychain
-  Access). Never in a file or a log (logs show `user:***@`).
+- **The SecuritySpy API key is not stored unless you ask**: memory only, gone when you quit; with
+  "Remember the API key" it is in your Keychain (anyone using your Mac account can see it in Keychain
+  Access). Never in a file or a log (logs show `auth=***`).
 - **The Tapo hub password** (only if you set up a hub) is saved in your **Keychain** while
   "Remember the password in the Keychain" is on, so the siren works after a restart; turn it off to
   keep it in memory only. **Forget Hub** removes it. It is never in a file or a log.
@@ -107,11 +109,11 @@ NotifyMotion is built to know as little as possible and to keep all of it on you
   other metadata. They stay in the app's own folder until retention deletes them, you delete them,
   or you export them.
 - **Least permissions.** App Sandbox and Hardened Runtime with three entitlements (sandbox, network client,
-  files you pick in a panel). The only permission prompt is **Local Network** (IP camera). The camera
+  files you pick in a panel). The only permission prompt is **Local Network** (SecuritySpy on another Mac). The camera
   and microphone permissions are never used.
   Details: [docs/PERMISSIONS_AND_PRIVACY.md](docs/PERMISSIONS_AND_PRIVACY.md).
 - **Help → Export Diagnostics…** writes a text file with your settings and this run's log, for a bug
-  report. It contains your camera's address and zones, never the password. It is only written
+  report. It contains your SecuritySpy address and zones, never the API key. It is only written
   where you save it.
 
 ## Where your data lives

@@ -29,7 +29,7 @@ struct SettingsMigrationTests {
 
     @Test func phase1IgnoresTheWebcamAndTheDroppedTransport() throws {
         let s = try load(1)
-        #expect(s.rtsp.url == "rtsp://192.168.1.20:554/Streaming/Channels/101" && !s.rtsp.useSubStreamForDetection)
+        #expect(s.rtsp.url == RTSPURL.defaultMain) // a direct camera URL: SecuritySpy only since 2026-11-30
         #expect(s.detection == AppSettings.DetectionSettings())
         #expect(s.zones.isEmpty && s.filters == FilterSettings().sanitized() && s.sound == SoundSettings().sanitized())
         #expect(s.library == LibrarySettings())
@@ -40,7 +40,7 @@ struct SettingsMigrationTests {
     @Test func phase2KeepsDetection() throws {
         let s = try load(2)
         #expect(s.detection.fps == 7 && s.detection.showDebugOverlay)
-        #expect(s.rtsp.detectStreamURL == "rtsp://192.168.1.20:554/Streaming/Channels/102")
+        #expect(s.rtsp.detectStreamURL == nil) // a Hikvision sub-stream URL can't be used any more
     }
 
     @Test func phase3KeepsZonesMasksFiltersAndGetsDefaultSounds() throws {
@@ -90,8 +90,8 @@ struct SettingsMigrationTests {
     func expectCommonValues(_ s: AppSettings, learnedBoxes: Int = 1) throws {
         #expect(s.schemaVersion == AppSettings.currentSchemaVersion)
         #expect(s.onboardingCompleted)
-        #expect(s.rtsp.url == "rtsp://192.168.1.20:554/Streaming/Channels/101" && s.rtsp.rememberLogin)
-        #expect(s.rtsp.detectStreamURL == "rtsp://192.168.1.20:554/Streaming/Channels/102")
+        #expect(s.rtsp.url == RTSPURL.defaultMain && s.rtsp.rememberLogin) // direct camera URLs → SecuritySpy default
+        #expect(s.rtsp.detectStreamURL == nil)
         #expect(s.detection.fps == 7)
         #expect(s.filters.cooldownSeconds == 45)
         #expect(s.sound.armed && s.sound.loopMaxSeconds == 300 && s.library.keepDays == 14)
@@ -216,10 +216,10 @@ struct SettingsMigrationTests {
     }
 
     @Test func credentialsInAnOldFileAreStrippedOnLoad() throws {
-        let json = #"{"schemaVersion":1,"rtsp":{"url":"rtsp://admin:secret@192.168.1.20:554/Streaming/Channels/101","detectStreamURL":"rtsp://admin:secret@192.168.1.20/Streaming/Channels/102"}}"#
+        let json = #"{"schemaVersion":1,"rtsp":{"url":"rtsp://admin:secret@192.168.1.20:8000/stream?cameraNum=0&auth=API_secret","detectStreamURL":"rtsp://admin:secret@192.168.1.20:8000/stream?cameraNum=0&width=640"}}"#
         let s = try SettingsStore.decode(Data(json.utf8))
-        #expect(s.rtsp.url == "rtsp://192.168.1.20:554/Streaming/Channels/101")
-        #expect(s.rtsp.detectStreamURL?.contains("secret") == false)
+        #expect(s.rtsp.url == "rtsp://192.168.1.20:8000/stream?cameraNum=0")
+        #expect(s.rtsp.detectStreamURL == "rtsp://192.168.1.20:8000/stream?cameraNum=0&width=640")
         let out = try #require(String(data: SettingsStore.encode(s), encoding: .utf8))
         #expect(!out.contains("secret") && !out.contains("admin"))
     }
@@ -242,7 +242,7 @@ struct SettingsMigrationTests {
                 == "open rtsp://admin:***@10.0.0.2:554/x and rtsp://u:***@h/y")
         var s = AppSettings()
         // a username no other test logs in with (the URL's login is stripped from settings entirely)
-        s.rtsp.url = "rtsp://diaguser:s3cret@10.0.0.2:554/Streaming/Channels/101"
+        s.rtsp.url = "rtsp://diaguser:s3cret@10.0.0.2:8000/stream?cameraNum=0&auth=API_s3cret"
         let report = Diagnostics.report(settings: s, since: 60)
         #expect(report.contains("10.0.0.2") && !report.contains("s3cret") && !report.contains("diaguser"))
         #expect(report.contains("== Log"))

@@ -5,7 +5,7 @@ The app is **App Sandboxed** with **Hardened Runtime**. Only these entitlements:
 | Entitlement | Why | When the user sees a prompt |
 |---|---|---|
 | `com.apple.security.app-sandbox` | Sandbox | never |
-| `com.apple.security.network.client` | Outbound RTSP to the camera; HTTPS to the Tapo hub if one is set up | never (but see Local Network below) |
+| `com.apple.security.network.client` | Outbound RTSP to SecuritySpy's re-stream; HTTPS to the Tapo hub if one is set up | never (but see Local Network below) |
 | `com.apple.security.files.user-selected.read-write` | Import a sound file via the open panel (read) and **Export…** snapshots into a folder the user picks in a panel (write). Replaced `read-only` in Phase 5 (owner agreed 2026-11-29); read-write includes read. | never (the panel is the consent) |
 
 Info.plist usage strings:
@@ -25,7 +25,7 @@ Info.plist usage strings:
 | When | Prompt | Required? |
 |---|---|---|
 | First launch of the downloaded DMG build | Gatekeeper: "Apple could not verify…" → System Settings → Privacy & Security → **Open Anyway** | yes (ad-hoc, not notarised; not a TCC permission) |
-| First connection to an IP camera on the LAN | **Local Network** ("NotifyMotion would like to find and connect to devices on your local network") | yes for RTSP |
+| First connection to SecuritySpy on another Mac on the LAN | **Local Network** ("NotifyMotion would like to find and connect to devices on your local network") | only when SecuritySpy is not on this Mac (localhost needs no prompt) |
 | First launch after an app update, with a remembered Tapo password or camera login | possibly a **Keychain** "NotifyMotion wants to use your confidential information…" (ad-hoc builds: the item's access list names the old signature); **Always Allow** | only with the Tapo hub + Remember |
 | "Start at login" switched on | system notice "Login Items added" (no question) | only if turned on |
 | Export…, Import…, Export Diagnostics… | the open/save panel itself (no extra prompt) | only when used |
@@ -33,11 +33,12 @@ Nothing else: no Camera, Microphone, Notifications, Accessibility, Screen Record
 
 ## Privacy
 - Credentials: memory only by default (cleared on quit), redacted in logs, never in settings.json, diagnostics or crash reports; the two opt-in Keychain exceptions below are the only place they are ever saved.
-  **Camera login exception** (owner-approved 2026-11-29): the login sheet's "Remember the login in the
-  Keychain" (**off** by default) saves username + password as one login-keychain item (service
-  `com.doomlord.NotifyMotion.camera`, account `login`); the next launch reads it and connects without the
-  sheet. settings.json only holds `rtsp.rememberLogin`. Settings → Camera → Forget Saved Login deletes it;
-  logging in without Remember deletes it too. Anyone using the Mac account can read it in Keychain Access.
+  **Camera key exception** (owner-approved 2026-11-29): the login sheet's "Remember the API key in the
+  Keychain" (**off** by default) saves the SecuritySpy API key as one login-keychain item (service
+  `com.doomlord.NotifyMotion.camera`, account `login`, JSON `{"kind":"urlKey",…}`); the next launch reads it
+  and connects without the sheet. settings.json only holds `rtsp.rememberLogin`. Settings → Camera → Forget
+  Saved Key deletes it; connecting without Remember deletes it too. A camera username + password item
+  remembered before SecuritySpy-only (2026-11-30) is deleted at the next launch. Anyone using the Mac account can read it in Keychain Access.
   **Tapo exception** (owner-approved 2026-11-29): the **Tapo account password** for the hub siren is saved
   in the login **Keychain** (generic password, service `com.doomlord.NotifyMotion.tapo`, account = the
   email) when "Remember the password in the Keychain" is on (default), so the siren works after a

@@ -44,17 +44,17 @@ struct AppSettings: Codable, Equatable, Sendable {
     private struct LegacySourceTag: Decodable { var source: String? }
 
     struct RTSPSettings: Codable, Equatable, Sendable {
-        /// Main stream (preview, snapshots).
+        /// Main stream (preview, snapshots): a SecuritySpy re-stream URL (`cameraNum=`), without its key.
         var url = RTSPURL.defaultMain
         // No transport setting: RTP over the RTSP TCP connection only. UDP would need the
         // app to bind receive ports, which the sandbox allows only with network.server
         // (not used, docs/PERMISSIONS_AND_PRIVACY.md). TCP is also more reliable over Wi-Fi.
-        /// When the sub-stream probe finds 102, run detection on it (PRD §2.1, default ON).
-        var useSubStreamForDetection = true
-        /// Manual detect-stream URL; overrides the automatic `…/102` guess. Nil = automatic.
+        // (`useSubStreamForDetection`, the Hikvision `…/102` guess, was dropped with direct camera
+        // connections on 2026-11-30; old files' key is ignored.)
+        /// Optional second SecuritySpy URL for detection (e.g. the same camera at a smaller width). Nil = main.
         var detectStreamURL: String?
-        /// The camera username + password are in the Keychain (login sheet "Remember", off by default;
-        /// owner-approved 2026-11-29). The login itself is never in this file.
+        /// The SecuritySpy API key is in the Keychain (login sheet "Remember", off by default;
+        /// owner-approved 2026-11-29). The key itself is never in this file.
         var rememberLogin = false
     }
 
@@ -113,10 +113,10 @@ struct AppSettings: Codable, Equatable, Sendable {
         var s = self
         s.schemaVersion = Self.currentSchemaVersion
         s.cameraName = Self.sanitized(cameraName: s.cameraName)
-        s.rtsp.url = (try? RTSPURL.sanitize(s.rtsp.url).url) ?? RTSPURL.defaultMain
-        if let detect = s.rtsp.detectStreamURL {
-            s.rtsp.detectStreamURL = (try? RTSPURL.sanitize(detect).url)
-        }
+        // SecuritySpy re-streams only (2026-11-30): a direct camera URL from an older file can't be used any
+        // more, so it goes back to the default (SecuritySpy on this Mac) and the login sheet asks.
+        s.rtsp.url = (try? RTSPURL.sanitizeSecuritySpy(s.rtsp.url).url) ?? RTSPURL.defaultMain
+        s.rtsp.detectStreamURL = s.rtsp.detectStreamURL.flatMap { try? RTSPURL.sanitizeSecuritySpy($0).url }
         s.detection.fps = min(max(s.detection.fps, DetectionSettings.fpsRange.lowerBound), DetectionSettings.fpsRange.upperBound)
         s.filters = s.filters.sanitized()
         s.zones = Self.sanitized(zones: s.zones)
@@ -166,7 +166,6 @@ extension AppSettings.RTSPSettings {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = Self()
         url = c.value(.url, d.url)
-        useSubStreamForDetection = c.value(.useSubStreamForDetection, d.useSubStreamForDetection)
         detectStreamURL = c.optional(.detectStreamURL)
         rememberLogin = c.value(.rememberLogin, d.rememberLogin)
     }

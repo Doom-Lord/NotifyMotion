@@ -3,7 +3,7 @@ import SwiftUI
 
 // Settings → Camera and Settings → Detection (SecuritySpy-style pages with a Save button).
 
-/// Settings → Camera: name, streams and login.
+/// Settings → Camera: name, SecuritySpy streams and API key.
 struct CameraSettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
@@ -19,10 +19,10 @@ struct CameraSettingsView: View {
                         TextField("", text: $e.draft.value.cameraName,
                                   prompt: Text(camera.sourceName == "none" ? "e.g. Front Gate" : camera.sourceName))
                             .frame(width: 300)
-                        InfoButton("Shown in the window title and the menu bar. Leave it empty to show the camera's address.")
+                        InfoButton("Shown in the window title and the menu bar. Leave it empty to show the server's address.")
                     }
                 }
-                IPCameraRows(editor: editor)
+                SecuritySpyRows(editor: editor)
             }
         }
         .onChange(of: camera.showLogin) { _, show in
@@ -31,34 +31,32 @@ struct CameraSettingsView: View {
     }
 
     static let help = """
-        The IP camera NotifyMotion watches (RTSP over TCP), directly or through SecuritySpy. \
-        Changes take effect when you press Save.
+        The camera NotifyMotion watches, through SecuritySpy's re-stream (RTSP over TCP), so the camera \
+        keeps one connection: SecuritySpy's. Changes take effect when you press Save.
         """
 }
 
-private struct IPCameraRows: View {
+private struct SecuritySpyRows: View {
     @Environment(CameraController.self) private var camera
     @Environment(\.openWindow) private var openWindow
     @Bindable var editor: SliceEditor<CameraPage>
 
     var body: some View {
-        SettingsSectionHeader("IP camera (RTSP over TCP)")
-        SettingsRow("Camera") { Text(RTSPURL.host(of: camera.settings.rtsp.url) ?? "—") }
+        SettingsSectionHeader("SecuritySpy re-stream (RTSP over TCP)")
+        SettingsRow("Server") { Text(server) }
         if camera.previewStats.width > 0 {
             SettingsRow("Main stream") { Text("\(camera.previewStats.width)×\(camera.previewStats.height)") }
         }
         SettingsRow("Detect stream") { Text(detectText).foregroundStyle(.secondary) }
-        SettingsRow("Login") {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Button("Log In Again…") {
-                        camera.showLoginSheet()
-                        openWindow(id: WindowID.main)   // the login sheet is on the main window
-                    }
-                    if camera.settings.rtsp.rememberLogin {
-                        Button("Forget Saved Login", role: .destructive) { camera.forgetRememberedLogin() }
-                        InfoButton("The camera login is saved in the Keychain. Forgetting it keeps this session connected; the login sheet asks again at the next launch.")
-                    }
+        SettingsRow("API key") {
+            HStack {
+                Button("Enter Key Again…") {
+                    camera.showLoginSheet()
+                    openWindow(id: WindowID.main)   // the login sheet is on the main window
+                }
+                if camera.settings.rtsp.rememberLogin {
+                    Button("Forget Saved Key", role: .destructive) { camera.forgetRememberedLogin() }
+                    InfoButton("The API key is saved in the Keychain. Forgetting it keeps this session connected; the login sheet asks again at the next launch.")
                 }
             }
         }
@@ -68,24 +66,33 @@ private struct IPCameraRows: View {
                 .frame(width: 360)
         }
         SettingsRow("Detect stream URL") {
-            TextField("", text: $editor.draft.value.detectURL, prompt: Text("automatic (…/102 if the camera has it)"))
-                .autocorrectionDisabled()
-                .frame(width: 360)
-        }
-        SettingsRow("Detection") {
             HStack(spacing: 6) {
-                Toggle("Use the sub-stream for detection", isOn: $editor.draft.value.useSubStream)
-                InfoButton("Don't put the username or password in these URLs: NotifyMotion asks for them in the login sheet and keeps them in memory (and in the Keychain if you tick Remember there). If you paste a URL with a login, the login is removed before the URL is saved.")
+                TextField("", text: $editor.draft.value.detectURL, prompt: Text("none: detect on the main stream"))
+                    .autocorrectionDisabled()
+                    .frame(width: 360)
+                InfoButton("""
+                    Usually leave this empty. Optional: a second SecuritySpy URL for the same camera at a smaller size \
+                    (e.g. width=640). It only sets the detection rhythm (the detector still looks at the main stream \
+                    around your zones), and SecuritySpy has to re-encode it, which costs CPU on the SecuritySpy Mac. \
+                    Both URLs come from SecuritySpy's URL Generator; a pasted auth=<key> is taken out before saving.
+                    """)
             }
         }
+    }
+
+    private var server: String {
+        let url = camera.settings.rtsp.url
+        guard let host = RTSPURL.host(of: url) else { return "—" }
+        let port = URLComponents(string: url)?.port.map { ":\($0)" } ?? ""
+        let number = URLComponents(string: url)?.queryItems?.first { $0.name.lowercased() == "cameranum" }?.value
+        return "\(host)\(port)" + (number.map { ", camera \($0)" } ?? "")
     }
 
     private var detectText: String {
         switch camera.detectStream {
         case .sameAsPreview: "main stream"
-        case .probing: "looking for sub-stream…"
-        case .separate(_, let w, let h): "sub-stream \(w)×\(h)"
-        case .availableButOff(let w, let h): "main (sub-stream \(w)×\(h) available)"
+        case .probing: "connecting…"
+        case .separate(_, let w, let h): "detect stream \(w)×\(h)"
         case .notFound(let why): "main stream (\(why.lowercased()))"
         }
     }

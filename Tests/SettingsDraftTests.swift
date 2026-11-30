@@ -140,7 +140,7 @@ struct SettingsPagesTests {
         #expect(DetectionPage(s).sensitivity == nil) // Custom
     }
 
-    @Test func cameraPageShowsEmptyDetectURLWhenAutomatic() {
+    @Test func cameraPageShowsEmptyDetectURLWhenNone() {
         var s = AppSettings()
         s.rtsp.detectStreamURL = nil
         #expect(CameraPage(s).detectURL == "")

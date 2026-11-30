@@ -88,8 +88,11 @@ struct RateMeterTests {
 
 @Suite("RTSP URLs and credentials")
 struct RTSPURLTests {
+    /// A plain RTSP URL (capture layer; the app itself connects only to SecuritySpy re-streams).
+    let plain = "rtsp://192.168.31.65:554/Streaming/Channels/101"
+
     @Test func injectsPercentEncodedCredentials() {
-        let url = RTSPURL.withCredentials(RTSPURL.defaultMain, RTSPCredentials(username: "admin", password: "p@ss:w/rd%1"))
+        let url = RTSPURL.withCredentials(plain, RTSPCredentials(username: "admin", password: "p@ss:w/rd%1"))
         #expect(url == "rtsp://admin:p%40ss%3Aw%2Frd%251@192.168.31.65:554/Streaming/Channels/101")
     }
 
@@ -99,11 +102,11 @@ struct RTSPURLTests {
     }
 
     @Test func noCredentialsLeavesURLUnchanged() {
-        #expect(RTSPURL.withCredentials(RTSPURL.defaultMain, nil) == RTSPURL.defaultMain)
+        #expect(RTSPURL.withCredentials(plain, nil) == plain)
     }
 
     @Test func redactsPasswordButKeepsUser() {
-        let url = RTSPURL.withCredentials(RTSPURL.defaultMain, RTSPCredentials(username: "admin", password: "hunter2!"))
+        let url = RTSPURL.withCredentials(plain, RTSPCredentials(username: "admin", password: "hunter2!"))
         let red = RTSPURL.redacted(url)
         #expect(red == "rtsp://admin:***@192.168.31.65:554/Streaming/Channels/101")
         #expect(!red.contains("hunter2"))
@@ -112,7 +115,7 @@ struct RTSPURLTests {
     /// The redacted log form straight from URL + login matches redacting the full URL.
     @Test func redactsWithoutBuildingThePasswordURL() {
         let c = RTSPCredentials(username: "ad min", password: "p@ss:w/rd%1")
-        for url in [RTSPURL.defaultMain, "rtsp://old:secret@cam.local/live"] {
+        for url in [plain, "rtsp://old:secret@cam.local/live"] {
             #expect(RTSPURL.redacted(url, c) == RTSPURL.redacted(RTSPURL.withCredentials(url, c)))
         }
         #expect(RTSPURL.redacted("rtsp://old:secret@cam.local/live", nil) == "rtsp://old:***@cam.local/live")
@@ -135,7 +138,7 @@ struct RTSPURLTests {
 
     @Test func sanitizeStripsCredentials() throws {
         let (url, embedded) = try RTSPURL.sanitize("  rtsp://admin:pw@192.168.31.65:554/Streaming/Channels/101 ")
-        #expect(url == RTSPURL.defaultMain)
+        #expect(url == plain)
         #expect(embedded == RTSPCredentials(username: "admin", password: "pw"))
     }
 
@@ -181,12 +184,15 @@ struct RTSPURLTests {
         #expect(throws: RTSPURLError.missingHost) { try RTSPURL.sanitize("rtsp:///path") }
     }
 
-    @Test func subStreamGuess() {
-        #expect(RTSPURL.subStream(of: RTSPURL.defaultMain) == "rtsp://192.168.31.65:554/Streaming/Channels/102")
-        #expect(RTSPURL.subStream(of: "rtsp://h/Streaming/Channels/201?transportmode=unicast") == "rtsp://h/Streaming/Channels/202?transportmode=unicast")
-        #expect(RTSPURL.subStream(of: "rtsp://h/streaming/channels/101/") == "rtsp://h/streaming/channels/102/")
-        #expect(RTSPURL.subStream(of: "rtsp://h/live/main") == nil)
-        #expect(RTSPURL.subStream(of: "rtsp://h/Streaming/Channels/102") == nil)
+    /// The app's own check: SecuritySpy re-streams only, the secret is the `auth=` key, a `user:pass@` is dropped.
+    @Test func securitySpyOnly() throws {
+        #expect(throws: RTSPURLError.notSecuritySpy) { try RTSPURL.sanitizeSecuritySpy(plain) }
+        #expect(throws: RTSPURLError.notRTSP) { try RTSPURL.sanitizeSecuritySpy("http://h:8000/stream?cameraNum=0") }
+        let (url, key) = try RTSPURL.sanitizeSecuritySpy(" rtsp://u:p@h:8000/stream?cameraNum=1&auth=API_k1 ")
+        #expect(url == "rtsp://h:8000/stream?cameraNum=1")
+        #expect(key == RTSPCredentials(username: "", password: "API_k1", kind: .urlKey))
+        #expect(try RTSPURL.sanitizeSecuritySpy("rtsp://u:p@h:8000/stream?cameraNum=1").key == nil)
+        #expect(try RTSPURL.sanitizeSecuritySpy(RTSPURL.defaultMain) == (RTSPURL.defaultMain, nil))
     }
 
     @Test func localNetworkHosts() {
@@ -259,28 +265,27 @@ struct AnnexBTests {
 struct SettingsTests {
     @Test func defaults() {
         let s = AppSettings()
-        #expect(s.rtsp.url == "rtsp://192.168.31.65:554/Streaming/Channels/101")
-        #expect(s.rtsp.useSubStreamForDetection)
+        #expect(s.rtsp.url == "rtsp://localhost:8000/stream?cameraNum=0&vcodec=h264&acodec=none")
+        #expect(s.rtsp.detectStreamURL == nil && !s.rtsp.rememberLogin)
     }
 
     @Test func roundTripsAndNeverStoresCredentials() throws {
         var s = AppSettings()
-        s.rtsp.url = "rtsp://admin:hunter2@192.168.31.65:554/Streaming/Channels/101"
-        s.rtsp.detectStreamURL = "rtsp://admin:hunter2@192.168.31.65/Streaming/Channels/102"
+        s.rtsp.url = "rtsp://admin:hunter2@192.168.31.65:8000/stream?cameraNum=2&auth=API_SeCrEt"
+        s.rtsp.detectStreamURL = "rtsp://admin:hunter2@192.168.31.65:8000/stream?cameraNum=2&width=640&auth=API_SeCrEt"
         let data = try SettingsStore.encode(s)
         let text = String(decoding: data, as: UTF8.self)
-        #expect(!text.contains("hunter2"))
-        #expect(!text.contains("admin"))
+        #expect(!text.contains("hunter2") && !text.contains("admin") && !text.contains("SeCrEt") && !text.contains("auth"))
         let back = try SettingsStore.decode(data)
-        #expect(back.rtsp.url == RTSPURL.defaultMain)
-        #expect(back.rtsp.detectStreamURL == "rtsp://192.168.31.65/Streaming/Channels/102")
+        #expect(back.rtsp.url == "rtsp://192.168.31.65:8000/stream?cameraNum=2")
+        #expect(back.rtsp.detectStreamURL == "rtsp://192.168.31.65:8000/stream?cameraNum=2&width=640")
     }
 
     @Test func missingAndUnknownKeysUseDefaults() throws {
         let json = #"{"schemaVersion":1,"source":"webcam","rtsp":{"transport":"udp","useSubStreamForDetection":false},"futureThing":42,"webcam":{"powerLineFrequency":"bogus"}}"#
         let s = try SettingsStore.decode(Data(json.utf8))
-        #expect(!s.rtsp.useSubStreamForDetection)
-        #expect(s.rtsp.url == RTSPURL.defaultMain)
+        #expect(s.rtsp == AppSettings.RTSPSettings())
+        #expect(!String(decoding: try SettingsStore.encode(s), as: UTF8.self).contains("useSubStreamForDetection"))
     }
 
     @Test func storeSavesAtomicallyAndLoads() throws {
@@ -289,9 +294,9 @@ struct SettingsTests {
         let store = SettingsStore(fileURL: dir.appending(path: "settings.json"))
         #expect(store.load() == AppSettings()) // missing file → defaults
         var s = AppSettings()
-        s.rtsp.useSubStreamForDetection = false
+        s.rtsp.rememberLogin = true
         try store.save(s)
-        #expect(store.load().rtsp.useSubStreamForDetection == false)
+        #expect(store.load().rtsp.rememberLogin)
     }
 
     @Test func detectionSettingsDefaultClampAndTolerateOldFiles() throws {
