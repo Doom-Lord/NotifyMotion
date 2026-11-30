@@ -39,14 +39,3 @@ enum SourceState: Equatable, Sendable {
 
     var isLive: Bool { self == .live }
 }
-
-/// A camera. Implementations decode on their own thread/queue and publish every frame to
-/// the `FrameHub` they were created with. `onState` is called on an arbitrary thread.
-protocol VideoSource: AnyObject, Sendable {
-    /// For logs and the status bar. Never contains credentials.
-    var displayName: String { get }
-    var hub: FrameHub { get }
-    func start(onState: @escaping @Sendable (SourceState) -> Void)
-    /// Idempotent. After `stop()` no more frames or states are delivered.
-    func stop()
-}

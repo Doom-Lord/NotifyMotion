@@ -142,7 +142,7 @@ private struct FailureView: View {
         } actions: {
             switch failure {
             case .localNetworkDenied:
-                Button("Open Local Network Settings") { camera.openSystemSettings(CameraController.localNetworkSettingsURL) }
+                Button("Open Local Network Settings") { NSWorkspace.shared.open(CameraController.localNetworkSettingsURL) }
                 Button("Try Again") { camera.retry() }
             case .authenticationFailed:
                 Button("Enter API Key…") { camera.showLoginSheet() }

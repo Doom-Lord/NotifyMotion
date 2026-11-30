@@ -6,8 +6,9 @@ import Network
 import Synchronization
 
 /// A SecuritySpy re-stream over RTSP: FFmpeg demuxes (TCP only), VideoToolbox decodes.
-/// Runs on its own thread; reconnects with back-off (PRD §2.1).
-final class RTSPSource: VideoSource, @unchecked Sendable {
+/// Runs on its own thread, publishes every frame to the `FrameHub` it was created with and reports
+/// `SourceState` through `onState` on that thread; reconnects with back-off (PRD §2.1).
+final class RTSPSource: @unchecked Sendable {
     struct Options: Sendable {
         /// URL **without** credentials (as stored in settings).
         var url: String
@@ -23,6 +24,7 @@ final class RTSPSource: VideoSource, @unchecked Sendable {
 
     let hub: FrameHub
     let options: Options
+    /// For logs and the status bar. Never contains credentials.
     var displayName: String { RTSPURL.host(of: options.url) ?? "SecuritySpy" }
 
     private let interrupt: InterruptContext
@@ -43,6 +45,7 @@ final class RTSPSource: VideoSource, @unchecked Sendable {
         thread.start()
     }
 
+    /// Idempotent. After `stop()` no more frames or states are delivered.
     func stop() {
         interrupt.stopped.store(true, ordering: .sequentiallyConsistent)
     }

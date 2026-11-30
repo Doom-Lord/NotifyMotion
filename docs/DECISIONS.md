@@ -21,7 +21,7 @@ One line each; history is in git.
 ## Capture
 - **FFmpeg statically linked**: ad-hoc builds have no Team ID, so hardened-runtime library validation rejects embedded dylibs; static keeps validation on. LGPL relinking covered by public source + `build.sh`.
 - **RTSP over TCP only**: RTP over UDP needs bound ports → `network.server`.
-- **`VideoSource` publishes into a `FrameHub`** (sink-based) so preview and detection share one decode. Frames are NV12 (420v).
+- **`RTSPSource` publishes into a `FrameHub`** (sink-based) so preview and detection share one decode. Frames are NV12 (420v).
 - **Snapshot frame = main-stream frame nearest in time from a 0.4 s ring** (≤ 12 frames, ~3 MB each at 1080p, main hub only).
 
 ## Detection

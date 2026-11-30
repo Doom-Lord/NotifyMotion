@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import AppKit
 import Foundation
 import Observation
 
@@ -345,8 +344,4 @@ final class CameraController {
     // MARK: - System Settings links
 
     static let localNetworkSettingsURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork")!
-
-    func openSystemSettings(_ url: URL) {
-        NSWorkspace.shared.open(url)
-    }
 }

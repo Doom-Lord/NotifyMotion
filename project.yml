@@ -97,7 +97,7 @@ targets:
       - path: Sources/Zones
       - path: Sources/Settings
       - path: Sources/Support/Log.swift
-      - path: Sources/Capture/VideoSource.swift
+      - path: Sources/Capture/Frame.swift
       - path: Sources/Capture/FrameHub.swift
       - path: Sources/Capture/RTSPURL.swift
     dependencies:

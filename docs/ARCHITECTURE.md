@@ -15,7 +15,7 @@
 ```
 
 ## Capture (`Sources/Capture`)
-- `VideoSource { hub; start(onState:); stop() }`: sources publish decoded frames into the `FrameHub` they were created with; state (connecting / live / reconnecting / failed(reason)) via callback.
+- `RTSPSource` (`start(onState:)`, `stop()`) publishes decoded frames into the `FrameHub` it was created with; state (connecting / live / reconnecting / failed(reason)) via callback.
 - `Frame { pixelBuffer (NV12 420v, IOSurface), receivedAt }` — all timing uses `receivedAt`.
 - `FrameHub`: latest-frame slot + fps meter; `observe {}` (synchronous, preview) and `frames()` (1-frame-buffer `AsyncStream`, detection); optional `FrameRing` (~0.4 s) on the main hub for snapshots.
 - **RTSPSource**: generic RTSP client. FFmpeg `libavformat` (TCP interleaved, video track only) → Annex-B access units → AVCC → `VideoDecoder` (VideoToolbox, format description from SDP or in-band SPS/PPS/VPS, rebuilt on change). Own thread; interrupt callback enforces 5 s open / 5 s silence; back-off 1/2/5/10/30 s; auth failure on a never-working key → login sheet at once; Local Network denial via `NWPath.unsatisfiedReason`. FFmpeg log lines go through a redacting callback.
