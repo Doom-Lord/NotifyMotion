@@ -7,7 +7,7 @@
 ## Status
 - Working app on `main`, in daily use on the owner's Mac (SecuritySpy, 1 zone + 1 line, 5 detect fps, armed).
 - **Simplification done** (2026-11-30, Batches 0–6; plan: `git show 790ade7:docs/SIMPLIFY.md`, old code: tag `pre-simplify`): personal use, one stream, 1 zone + 1 line, short chain, Mac tone, 2 entitlements. Tapo hub siren removed afterwards (same day). Numbers below.
-- Mode: **polish and refactor**, personal use. v1.1.0 (build 10) released on GitHub 2026-11-30 at the owner's request (v1.0.0 build 9 earlier the same day); releases only when the owner asks, otherwise build Release and copy to /Applications.
+- Mode: **polish and refactor**, personal use. v1.1.0 (build 11) released on GitHub 2026-11-30 at the owner's request (v1.0.0 build 9 earlier the same day); releases only when the owner asks, otherwise build Release and copy to /Applications.
 - Tests: 209 in 45 suites (the RTSP integration suite skips without its test server). CI: `.github/workflows/ci.yml` (macos-latest, no Neural Engine → CPU limits in `SteadyStateTests`).
 
 ## Simplification: baseline vs final (owner's Debug build from Xcode, live camera, armed, 5 fps, debug overlay on)
@@ -74,7 +74,7 @@ Engineering:
 
 ## Recent changes (last 10, newest first)
 - 2026-11-30 Sound queue at Default QoS (was User-initiated): `AVAudioPlayerNode.stop()` waits on AVAudioEngine's Default-QoS timer queue, which Xcode flagged as a priority inversion (Hang Risk).
-- 2026-11-30 v1.1.0 (build 10) released on GitHub with a DMG (owner asked); README has a Download section.
+- 2026-11-30 v1.1.0 (build 11, with the sound-queue QoS fix; first upload was build 10) released on GitHub with a DMG (owner asked); README has a Download section.
 - 2026-11-30 New built-in tone "Modern buzzer" (the owner's WAV, converted to 48 kHz mono CAF, 2.7 s): 8 tones; no import, no entitlement.
 - 2026-11-30 Crossing line back (the removal was reverted the same hour: replay showed it is what catches people at the gate); detection now always runs on the whole frame (no ROI crop or "detect region" box): a zone-only crop had hidden everyone at the gate and on the street.
 - 2026-11-30 Zone "Counts when" rule (Settings → Detection → Zone): Feet inside (default, as before) / Legs inside (bottom 40 % of the box overlaps) / Any overlap.
