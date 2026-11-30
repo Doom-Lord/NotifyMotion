@@ -21,7 +21,7 @@ struct EngineConfig: Sendable, Equatable {
     }
 }
 
-/// A zone fired (Phase 4 plays its sound, Phase 5 saves the snapshot).
+/// A zone fired: its sound plays, and a snapshot is saved if the sound does play.
 struct TriggerEvent: Sendable, Identifiable, Equatable {
     var id = UUID()
     var zoneID: UUID

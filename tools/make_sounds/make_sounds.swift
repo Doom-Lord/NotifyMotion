@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Generates NotifyMotion's built-in alert tones (PRD §5.1) as 48 kHz mono 16-bit CAF files.
+// Generates NotifyMotion's built-in alert tones (PRD §5) as 48 kHz mono 16-bit CAF files.
 // Pure math, no randomness: the same script always gives the same samples. Output is own work, CC0.
 // Spoken alerts are NOT made here: Apple's system-voice licence forbids redistributing their output,
-// so the app renders them on the user's Mac at first use (see PROGRESS.md Decisions).
+// so the app renders them on the user's Mac at first use (see docs/DECISIONS.md).
 // Usage: swift tools/make_sounds/make_sounds.swift Resources/Sounds
 import AVFoundation
 import Foundation

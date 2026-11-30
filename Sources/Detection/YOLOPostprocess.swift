@@ -122,7 +122,7 @@ final class YOLOPostprocessor {
 
     /// Highest score first, stable for equal scores (like the stable sort it replaces). vDSP sorts
     /// an index array; the generic `sort` heap-allocated per comparison in -Onone builds (thousands
-    /// of allocations per frame, Phase 6 steady-state test).
+    /// of allocations per frame, `SteadyStateTests`).
     static func sortedByScore(_ c: [Candidate]) -> [Candidate] {
         let n = c.count
         guard n > 1 else { return c }

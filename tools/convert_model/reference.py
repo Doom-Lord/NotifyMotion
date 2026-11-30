@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Python reference for YOLOv9 detection, used to produce Swift test fixtures (Phase 2).
+"""Python reference for YOLOv9 detection, used to produce Swift test fixtures.
 
 For each image it:
   1. letterboxes to 640x640 (algorithm documented in the JSON, YOLO's letterbox with auto=False),

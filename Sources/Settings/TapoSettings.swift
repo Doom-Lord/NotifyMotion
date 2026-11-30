@@ -2,7 +2,7 @@
 import Foundation
 
 /// The Tapo hub siren (H200): rung on the LAN when a zone triggers. The password is never a field here:
-/// it is in memory, and in the macOS Keychain only when `rememberPassword` is on (owner-approved, PROGRESS.md).
+/// it is in memory, and in the macOS Keychain only when `rememberPassword` is on (owner-approved, docs/DECISIONS.md).
 struct TapoSettings: Codable, Equatable, Sendable {
     static let durationRange = 5...300
     /// The hub's own volume steps.

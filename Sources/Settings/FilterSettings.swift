@@ -70,7 +70,7 @@ struct FilterSettings: Codable, Equatable, Sendable {
     }
 
     /// One-click presets (Settings → Detection). They set only the knobs below; zones, masks, cooldown,
-    /// bird veto, ROI and learned boxes are left alone. Measured on the owner's clips (PROGRESS.md):
+    /// bird veto, ROI and learned boxes are left alone. Measured on the owner's clips (docs/DECISIONS.md):
     /// YOLOv9 never scored a pigeon above 0.47, so the score gate alone stops them.
     enum Sensitivity: String, Codable, Sendable, CaseIterable, Identifiable {
         /// Catches far / partly hidden people (e.g. behind the gate bars): lower scores, smaller boxes.

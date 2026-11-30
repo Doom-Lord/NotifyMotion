@@ -34,7 +34,7 @@ func usage() -> Never {
       --whole-frame        one zone covering the whole picture (worst case for pigeons)
       --fps <n>            detect rate (default 5)
       --repeat <n>         frames per still image (default 5 = 1 s at 5 fps)
-      --detect-size <WxH|full>  emulate the camera sub-stream for detection (default 640x360;
+      --detect-size <WxH|full>  emulate a detect stream for detection (default 640x360;
                            the original frame is used for ROI and second-look crops, like the app)
       --set key=value      override a filter, e.g. --set minHeight=0.08 (FilterSettings field names)
       --dump <dir>         write annotated JPEGs of trigger / second-look frames

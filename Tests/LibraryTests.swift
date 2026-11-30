@@ -85,7 +85,7 @@ struct RetentionTests {
 
     @Test func librarySettingsDefaultsClampAndDecoding() throws {
         let d = LibrarySettings()
-        #expect(d.policy == RetentionPolicy(maxAgeDays: 30, maxCount: 2000)) // QUESTIONS.md Q8
+        #expect(d.policy == RetentionPolicy(maxAgeDays: 30, maxCount: 2000)) // PRD §6
         var s = LibrarySettings()
         s.keepDays = 0; s.maxCount = 5
         s.keepDaysEnabled = false; s.maxCountEnabled = false

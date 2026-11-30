@@ -3,14 +3,14 @@ import AppKit
 import Foundation
 import Observation
 
-/// Owns the active camera source(s), the persisted camera settings and the in-memory SecuritySpy API key.
+/// Owns the main and detect streams, the persisted camera settings and the in-memory SecuritySpy API key.
 /// The app connects only through SecuritySpy's re-stream (owner request 2026-11-30): one connection to
 /// each camera, SecuritySpy's own.
 /// Main-actor UI state only; capture and decode run on the sources' own threads.
 @MainActor
 @Observable
 final class CameraController {
-    /// What the detect pipeline (Phase 2) reads from.
+    /// What detection reads from.
     enum DetectStream: Equatable {
         /// Detection uses the preview stream (no detect stream URL set).
         case sameAsPreview

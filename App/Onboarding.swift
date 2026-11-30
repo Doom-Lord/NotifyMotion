@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import SwiftUI
 
-/// First-run guide (Phase 6): 1. camera source → 2. draw a zone → 3. pick sounds and arm.
+/// First-run guide: 1. camera live → 2. draw a zone → 3. pick sounds and arm.
 /// Not modal: it is the first Settings page while setup is unfinished (opened at launch) and drives
 /// the real controls, ticking each step off as it becomes true. Skip or Done hides it for good;
 /// Settings → General brings it back.

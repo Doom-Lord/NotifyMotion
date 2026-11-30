@@ -12,7 +12,7 @@ final class RTSPSource: VideoSource, @unchecked Sendable {
         /// URL **without** credentials (as stored in settings).
         var url: String
         var credentials: RTSPCredentials?
-        /// false = one attempt only (used by the sub-stream probe).
+        /// false = one attempt only (used by the detect-stream probe).
         var reconnect = true
         var openTimeout: Double = 5
         /// Max silence while streaming before we call the stream dead.
@@ -80,9 +80,8 @@ final class RTSPSource: VideoSource, @unchecked Sendable {
 
             if code == AVErr.httpUnauthorized || code == AVErr.httpForbidden {
                 authFailures += 1
-                // A password that never worked is simply wrong: ask again at once instead of
-                // retrying (cameras lock accounts after a few bad logins). A session that was
-                // working gets 3 tries (PRD §2.1), e.g. while the camera reboots.
+                // A key that never worked is simply wrong: ask again at once instead of retrying.
+                // A session that was working gets 3 tries (PRD §2.1), e.g. while SecuritySpy restarts.
                 if !everLive || authFailures >= 3 {
                     emit(.failed(.authenticationFailed))
                     return
@@ -259,7 +258,7 @@ final class RTSPSource: VideoSource, @unchecked Sendable {
         }
     }
 
-    // MARK: - One-shot probe (sub-stream)
+    // MARK: - One-shot probe (detect stream)
 
     struct ProbeResult: Sendable, Equatable {
         var width: Int

@@ -7,7 +7,7 @@ struct SoundSettings: Codable, Equatable, Sendable {
 
     /// Arm/Disarm (⌘⇧A). Disarmed = detection and the overlay keep running, no sound.
     var armed = false
-    /// Output for every zone without its own; nil = system default (QUESTIONS.md Q6).
+    /// Output for every zone without its own; nil = system default (PRD §5).
     var outputDeviceUID: String?
     /// Last name seen for `outputDeviceUID`, to show "HomePod (not connected)".
     var outputDeviceName: String?

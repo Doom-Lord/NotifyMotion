@@ -6,7 +6,7 @@ Output: an FP16 .mlpackage with
   output "output" : Float16/32 multi-array [1, 84, 8400]
                     rows 0..3  = cx, cy, w, h in input pixels (640 space)
                     rows 4..83 = 80 COCO class scores (sigmoid applied, no objectness)
-No NMS inside the model. Decoding + NMS happen in Swift (YOLOPostprocess, Phase 2).
+No NMS inside the model. Decoding + NMS happen in Swift (YOLOPostprocess).
 
 Why not the repo's export.py --include coreml? It writes the legacy NeuralNetwork
 .mlmodel and quantizes with the old API. We want an ML Program (.mlpackage) with FP16

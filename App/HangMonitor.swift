@@ -4,7 +4,7 @@ import Foundation
 
 /// Debug builds only, with NOTIFYMOTION_DEBUG_HANGS=1: pings the main thread every 50 ms from a background thread and logs when
 /// it answers late (> 100 ms), plus a per-minute worst case. Used to check the UI stays smooth
-/// (Phase 5: 100 snapshots in the library) without Instruments.
+/// (e.g. with 100 snapshots in the library) without Instruments.
 final class HangMonitor: @unchecked Sendable {
     static let shared = HangMonitor()
     private let queue = DispatchQueue(label: "nm.hangmonitor", qos: .utility)

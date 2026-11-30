@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import Foundation
 
-/// Snapshot library retention (PRD §6, QUESTIONS.md Q8: 30 days or 2,000 snapshots, whichever
+/// Snapshot library retention (PRD §6: 30 days or 2,000 snapshots, whichever
 /// comes first). Either limit can be turned off; not both.
 struct LibrarySettings: Codable, Equatable, Sendable {
     static let daysRange = 1...365

@@ -16,7 +16,7 @@ tools/replay/run.sh --settings … --verbose --dump /tmp/dump samples/people   #
 - Zones/masks/filters come from an `AppSettings` JSON (`--settings`), e.g. a copy of the app's
   `~/Library/Containers/com.doomlord.NotifyMotion/Data/Library/Application Support/NotifyMotion/settings.json`,
   or a hand-written file with just `zones` (normalised points). `--set key=value` overrides any `FilterSettings` field.
-- Like the app with a camera sub-stream, detection runs on a 640×360 copy and the original frame is used for
+- Like the app with a detect stream, detection runs on a 640×360 copy and the original frame is used for
   ROI and second-look crops (`--detect-size full` to detect on the original).
 - `samples/` is git-ignored: never commit the owner's pictures or settings made from them.
 - Not sandboxed and not shipped; built by its own scheme (`replay`, Release).

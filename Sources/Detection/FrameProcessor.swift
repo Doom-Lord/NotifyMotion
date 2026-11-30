@@ -39,7 +39,7 @@ final class FrameProcessor {
         }
     }
 
-    /// `fullRes`: the newest main-stream frame when detection runs on a sub-stream (nil otherwise).
+    /// `fullRes`: the newest main-stream frame when detection runs on the detect stream (nil otherwise).
     func process(_ frame: Frame, fullRes: Frame?, date: Date = Date(),
                  isolation: isolated (any Actor)? = #isolation) async throws -> Output {
         let now = frame.receivedAt

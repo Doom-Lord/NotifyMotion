@@ -1,5 +1,5 @@
 # make_sounds
-Synthesises the 7 built-in alert tones (PRD §5.1) into `Resources/Sounds/` as 48 kHz mono 16-bit CAF.
+Synthesises the 7 built-in alert tones (PRD §5) into `Resources/Sounds/` as 48 kHz mono 16-bit CAF.
 Deterministic (byte-identical between runs). Output is own work, CC0.
 
     swift tools/make_sounds/make_sounds.swift Resources/Sounds

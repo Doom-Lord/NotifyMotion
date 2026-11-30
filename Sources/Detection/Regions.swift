@@ -69,7 +69,7 @@ enum RegionOfInterest {
     }
 }
 
-/// Night / IR detection: Hikvision IR pictures are grayscale, so their chroma sits at neutral.
+/// Night / IR detection: IR camera pictures are grayscale, so their chroma sits at neutral.
 /// `rms` = root-mean-square distance of Cb/Cr from neutral (0–128 scale); colour daylight
 /// pictures of the owner's scene measure 3.9–6.5, the dawn low-light colour sample 3.1, IR ≈ 0–1.
 enum ChromaMeter {

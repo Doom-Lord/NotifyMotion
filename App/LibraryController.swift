@@ -279,7 +279,7 @@ final class LibraryController {
     }
 
     #if DEBUG
-    // MARK: - Debug: simulated events (Phase 5 acceptance: 100 events → library stays smooth)
+    // MARK: - Debug: simulated events (100 events → the library must stay smooth)
 
     /// Saves `count` snapshots from the current preview frame (or a test pattern) with random
     /// boxes, spread over the last `days` days, then runs retention. Debug builds only.

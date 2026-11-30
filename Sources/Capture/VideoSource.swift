@@ -21,11 +21,11 @@ struct Frame: @unchecked Sendable {
 
 /// Why a source stopped for good (until the user does something).
 enum SourceFailure: Error, Equatable, Sendable {
-    /// Camera rejected the username/password → show the login sheet again.
+    /// SecuritySpy rejected the API key → show the login sheet again.
     case authenticationFailed
     /// macOS Local Network privacy blocks us from reaching a LAN host.
     case localNetworkDenied(host: String)
-    /// The sub-stream probe or a one-shot open failed.
+    /// The detect-stream probe (a one-shot open) failed.
     case unreachable(String)
 }
 

@@ -19,7 +19,7 @@ enum DetectionClass {
 }
 
 /// One detected object in **normalised frame coordinates** (0–1, origin top-left, y down).
-/// Normalised so a box found on the sub-stream maps onto the main-stream preview (PRD §2.1).
+/// Normalised so a box found on the detect stream maps onto the main-stream preview (PRD §2.1).
 struct Detection: Sendable, Equatable {
     var classID: Int
     var score: Float
@@ -29,7 +29,7 @@ struct Detection: Sendable, Equatable {
     var label: String { DetectionClass.label(classID) }
     var isPerson: Bool { classID == DetectionClass.person }
     var isBird: Bool { classID == DetectionClass.bird }
-    /// Bottom-centre ("feet point"), used by zones in Phase 3.
+    /// Bottom-centre ("feet point"), used by zones.
     var feetPoint: CGPoint { CGPoint(x: rect.midX, y: rect.maxY) }
 }
 
@@ -41,7 +41,7 @@ struct DetectTimings: Sendable, Equatable {
     var totalMS: Double { preprocessMS + inferenceMS + postprocessMS }
 }
 
-/// Output of one inference over one frame. Everything Phase 3 (tracker, filters, zones) needs.
+/// Output of one inference over one frame. Everything the tracker, filters and zones need.
 struct DetectionResult: Sendable {
     /// Person + bird detections with score ≥ the postprocess confidence (0.25), after NMS.
     var detections: [Detection]

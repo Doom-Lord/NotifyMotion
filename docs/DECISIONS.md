@@ -16,7 +16,7 @@ One line each; history is in git.
 ## Credentials
 - **Camera API key in the Keychain, opt-in, off by default**: an alarm stuck at the login sheet after a power cut is a real gap; off by default because the key opens the live video.
 - **Tapo password in the Keychain, on by default**: a siren needing a retyped password after a restart fails silently. Login-keychain generic password, no entitlement (data-protection keychain needs a Team ID); ad-hoc updates may ask once to allow access.
-- No `.textContentType(.username/.password)` on login fields (no AutoFill save offer).
+- No `.textContentType(.username/.password)` on the SecuritySpy login sheet (no AutoFill save offer for the API key); the Tapo account fields keep them.
 
 ## Capture
 - **FFmpeg statically linked**: ad-hoc builds have no Team ID, so hardened-runtime library validation rejects embedded dylibs; static keeps validation on. LGPL relinking covered by public source + `build.sh`.

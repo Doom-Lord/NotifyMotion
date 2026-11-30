@@ -3,7 +3,7 @@ import Foundation
 import Security
 
 /// Where a password is remembered between launches when the user ticks "Remember" (owner-approved
-/// exception to CLAUDE.md rule 2, PROGRESS.md 2026-11-29): the Tapo account password and the camera login.
+/// exception to CLAUDE.md rule 2, docs/DECISIONS.md): the Tapo account password and the SecuritySpy API key.
 protocol PasswordStore: Sendable {
     func password(account: String) -> String?
     func save(_ password: String, account: String) throws
@@ -11,7 +11,7 @@ protocol PasswordStore: Sendable {
 }
 
 /// A generic-password item in the login keychain: service `com.doomlord.NotifyMotion.tapo` (account = the
-/// Tapo email) or `com.doomlord.NotifyMotion.camera` (account `login`, data = username + password).
+/// Tapo email) or `com.doomlord.NotifyMotion.camera` (account `login`, data = the API key, `CameraLoginItem`).
 /// Visible in Keychain Access. The calls can block, so callers run them off the main actor.
 struct KeychainPasswordStore: PasswordStore {
     var service = "com.doomlord.NotifyMotion.tapo"

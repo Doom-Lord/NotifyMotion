@@ -2,7 +2,7 @@
 @preconcurrency import AVFoundation
 import Foundation
 
-/// Every sound a zone can use (PRD §5, §5.1): the bundled tones (`tools/make_sounds`, CC0), the
+/// Every sound a zone can use (PRD §5): the bundled tones (`tools/make_sounds`, CC0), the
 /// spoken alerts (rendered on this Mac with the system voice at first use, cached in the container,
 /// never shipped: Apple's voice licence doesn't allow redistributing them) and the user's imports
 /// (copied into the container, so no ongoing file access).

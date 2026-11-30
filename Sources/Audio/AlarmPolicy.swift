@@ -45,7 +45,7 @@ struct PlaybackSchedule: Equatable, Sendable {
     var hardStopAfter: Double? { mode == .loop ? maxDuration : nil }
 }
 
-/// Mute / snooze (PRD §5.1: 15 min, 1 h, until re-armed).
+/// Mute / snooze (PRD §5: 15 min, 1 h, until re-armed).
 enum Snooze: Equatable, Sendable {
     case off
     case until(Date)

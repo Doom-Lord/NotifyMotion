@@ -67,7 +67,7 @@ actor DetectionPipeline {
         var skipped: UInt64 = 0
         var errors: UInt64 = 0
         var lastError: String?
-        // Phase 3
+        // engine
         var secondLooks: UInt64 = 0
         var events: UInt64 = 0
         var isNight = false
@@ -83,7 +83,7 @@ actor DetectionPipeline {
     private let processor: FrameProcessor
     private let onResult: ResultHandler
     private var hub: FrameHub?
-    /// Main-stream hub for ROI / second-look crops when detection runs on the sub-stream.
+    /// Main-stream hub for ROI / second-look crops when detection runs on the detect stream.
     private var fullResHub: FrameHub?
     private var task: Task<Void, Never>?
     private var throttle: DetectThrottle

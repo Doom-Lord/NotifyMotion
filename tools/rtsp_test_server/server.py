@@ -12,7 +12,7 @@ and on SecuritySpy-style re-stream paths (what the app connects to; other query 
 
 Digest authentication with throwaway TEST credentials (default testuser / testpass — not a real
 camera login). With --url-key KEY a SecuritySpy-style `?auth=KEY` in the URL is accepted instead
-(TEST key only). RTP over RTSP-interleaved TCP or over UDP. H.264 (RFC 6184) and H.265 (RFC 7798).
+(TEST key only). RTP over the RTSP TCP connection only (UDP is refused, like the app). H.264 (RFC 6184) and H.265 (RFC 7798).
 
 Control port (plain TCP, default 8555), one command per connection:
   echo "stall 8" | nc 127.0.0.1 8555   # keep sockets open but send nothing for 8 s (cable pulled)

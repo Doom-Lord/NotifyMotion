@@ -444,7 +444,7 @@ struct RegionTests {
         #expect(crop.maxY <= 1080 && crop.minX >= 0)
         // whole-frame zones: no crop
         #expect(RegionOfInterest.cropPixels(CGRect(x: 0, y: 0, width: 1, height: 1), frameWidth: 1920, frameHeight: 1080, minPixels: 640) == nil)
-        // a 640×360 sub-stream can't be cropped below 640 px wide
+        // a 640×360 detect stream can't be cropped below 640 px wide
         let sub = RegionOfInterest.cropPixels(roi, frameWidth: 640, frameHeight: 360, minPixels: 640)
         #expect(sub == nil)
     }
