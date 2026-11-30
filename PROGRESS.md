@@ -8,7 +8,7 @@
 - Working app on `main`, in daily use on the owner's Mac (SecuritySpy, 1 zone + 1 line, 5 detect fps, armed).
 - **Simplification done** (2026-11-30, Batches 0–6; plan: `git show 790ade7:docs/SIMPLIFY.md`, old code: tag `pre-simplify`): personal use, one stream, 1 zone + 1 line, short chain, Mac tone, 2 entitlements. Tapo hub siren removed afterwards (same day). Numbers below.
 - Mode: **polish and refactor**, personal use. v1.1.0 (build 11) released on GitHub 2026-11-30 at the owner's request (v1.0.0 build 9 earlier the same day); releases only when the owner asks, otherwise build Release and copy to /Applications.
-- Tests: 209 in 45 suites (the RTSP integration suite skips without its test server). CI: `.github/workflows/ci.yml` (macos-latest, no Neural Engine → CPU limits in `SteadyStateTests`).
+- Tests: 219 in 48 suites (the RTSP integration suite skips without its test server). CI: `.github/workflows/ci.yml` (macos-latest, no Neural Engine → CPU limits in `SteadyStateTests`).
 
 ## Simplification: baseline vs final (owner's Debug build from Xcode, live camera, armed, 5 fps, debug overlay on)
 | | Batch 0 (87b9be8) | Batch 6 (790ade7 + docs) |
@@ -61,7 +61,7 @@ Product:
 - Opt-in macOS notification with a snapshot thumbnail (asks for permission only when enabled).
 - Zone dwell / loitering and direction-of-travel triggers.
 - Stats view: triggers per day, per-reason reject counts.
-- Optional webhook / MQTT to Home Assistant (no new permission).
+- Optional webhook / MQTT to Home Assistant (no new permission; the SecuritySpy trigger in `SecuritySpyTrigger` is the pattern).
 - Library: search by time of day; large view as its own window; 2–3 frame sequence per event.
 - Replay more owner clips (moments SecuritySpy fired and NotifyMotion didn't).
 - Smooth box tracking between detections; bird trails in debug.
@@ -73,6 +73,7 @@ Engineering:
 - 24 h soak on the current build.
 
 ## Recent changes (last 10, newest first)
+- 2026-11-30 Opt-in "Also trigger SecuritySpy recording" (Settings → Alarm → General, off by default): a trigger that plays its sound also sends SecuritySpy `++triggermd` with the stream URL's camera and token, so SecuritySpy records. Needs the token's account to have the trigger-motion permission (401 otherwise). No new entitlement or stored login.
 - 2026-11-30 Sound queue at Default QoS (was User-initiated): `AVAudioPlayerNode.stop()` waits on AVAudioEngine's Default-QoS timer queue, which Xcode flagged as a priority inversion (Hang Risk).
 - 2026-11-30 v1.1.0 (build 11, with the sound-queue QoS fix; first upload was build 10) released on GitHub with a DMG (owner asked); README has a Download section.
 - 2026-11-30 New built-in tone "Modern buzzer" (the owner's WAV, converted to 48 kHz mono CAF, 2.7 s): 8 tones; no import, no entitlement.
@@ -82,4 +83,3 @@ Engineering:
 - 2026-11-30 Preview: zone and line names removed (they hid the camera clock); after a trigger the title bar shows "Zone N s" / "Line N s" cooldown badges until each can fire again; the debug overlay's boxes no longer say "cooldown"; box tags and new snapshots read "Human 87%".
 - 2026-11-30 Debug builds: drop a video clip on the main window to play it through the whole chain instead of the camera (`ClipSource`, loops with a 2 s gap; right-click → Back to Camera). No new entitlement.
 - 2026-11-30 Line not firing on the gate clips: the line sat on the gate threshold, where feet are never seen on the far side (gate leaf / bars hide them); replay shows a line ~1 m inside fires on entry and exit. Replay `--verbose` prints feet point + side; placement note in DETECTION_AND_PIGEONS.md.
-- 2026-11-30 Keychain dropped: the SecuritySpy URL is saved whole in settings.json (`auth=<resource token>`, never logged); launch connects without the sheet; one URL field in the login sheet and Settings → Camera; a remembered key is moved out of the Keychain once.

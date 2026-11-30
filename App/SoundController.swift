@@ -287,6 +287,11 @@ final class SoundController {
 
     func setOneAlarmAtATime(_ on: Bool) { camera.updateSettings { $0.sound.oneAlarmAtATime = on } }
 
+    func setTriggerSecuritySpy(_ on: Bool) {
+        camera.updateSettings { $0.sound.triggerSecuritySpy = on }
+        Log.audio.notice("SecuritySpy recording trigger \(on ? "on" : "off", privacy: .public)")
+    }
+
     func setLoopMax(_ seconds: Double) { camera.updateSettings { $0.sound.loopMaxSeconds = seconds; $0.sound = $0.sound.sanitized() } }
 
     /// Decodes the zone's and the line's sounds ahead of the first trigger.

@@ -15,6 +15,9 @@ struct SoundSettings: Codable, Equatable, Sendable {
     var oneAlarmAtATime = false
     /// "Loop until Stop" safety auto-stop (default 2 min, Q4).
     var loopMaxSeconds: Double = 120
+    /// Opt-in: a trigger whose sound plays also sends SecuritySpy `++triggermd` for the same camera, so
+    /// SecuritySpy records (`SecuritySpyTrigger`, PRD §5). Off by default; old files read as off.
+    var triggerSecuritySpy = false
     init() {}
 
     init(from decoder: any Decoder) throws {
@@ -25,6 +28,7 @@ struct SoundSettings: Codable, Equatable, Sendable {
         outputDeviceName = c.optional(.outputDeviceName)
         oneAlarmAtATime = c.value(.oneAlarmAtATime, d.oneAlarmAtATime)
         loopMaxSeconds = c.value(.loopMaxSeconds, d.loopMaxSeconds)
+        triggerSecuritySpy = c.value(.triggerSecuritySpy, d.triggerSecuritySpy)
     }
 
     func sanitized() -> SoundSettings {

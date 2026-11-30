@@ -100,6 +100,7 @@ final class SettingsSession {
             if new.outputDeviceUID != old.outputDeviceUID { snd.setGlobalDevice(new.outputDeviceUID) }
             if new.loopMaxSeconds != old.loopMaxSeconds { snd.setLoopMax(new.loopMaxSeconds) }
             if new.oneAlarmAtATime != old.oneAlarmAtATime { snd.setOneAlarmAtATime(new.oneAlarmAtATime) }
+            if new.triggerSecuritySpy != old.triggerSecuritySpy { snd.setTriggerSecuritySpy(new.triggerSecuritySpy) }
             // through the sound controller: it preloads a new sound and moves a playing alarm
             for t in [new.zone, new.line].compactMap({ $0 })
             where [old.zone, old.line].contains(where: { $0?.id == t.id && $0?.sound != t.sound }) {

@@ -45,6 +45,7 @@ draw.
 - Stop: Stop button, menu-bar bell, ⌘. ; Disarm and Mute also stop. Changing a zone's, the line's or the global output moves a playing alarm.
 - **Arm / Disarm** (⌘⇧A, title badge, menu bar, Settings → Alarm → General). Disarmed: detection, overlay and zone flashes continue, no sound, no snapshot. **Mute** 15 min / 1 h / until re-armed (not saved across launches).
 
+- **Also trigger SecuritySpy recording** (Alarm → General, off by default): when a trigger plays its sound (same moment as the snapshot), NotifyMotion sends SecuritySpy one `++triggermd?cameraNum=<n>&auth=<token>` (HTTP GET, same host, port, camera and token as the stream; 3 s timeout, never retried, no redirects followed). SecuritySpy treats it as motion and records if that camera's Motion Capture is armed. The token's SecuritySpy account needs permission to trigger motion detection (else HTTP 401, logged). Failures are logged with `auth=***`; the sound plays either way. Not sent while a Debug clip plays.
 - Alerts are Mac audio outputs only (built-in, USB, Bluetooth, AirPlay…). Settings from the Tapo-hub era load fine: the `tapo` block is dropped and the app no longer touches the Keychain.
 
 ## 6. Snapshot library (no video)
@@ -55,7 +56,7 @@ draw.
 ## 7. App behaviour
 - **Settings window**: sidebar (General, Camera, Detection, Alarm, Snapshots), card pages with "Label:" columns and ⓘ popovers. **Detection** has tabs **Zone | Line | Detector**, **Alarm** has **Zone | Line | General** (a segmented control at the top; a dot on a tab with unsaved edits; the last tab is remembered; Draw Zone… / Draw Line… and returning from the main-window editor show the matching Detection tab). Each page edits one draft for all its tabs: **Save (⌘S) / Revert**, a dot on pages with unsaved changes, Save / Don't Save / Cancel when leaving a page or closing the window. Actions (the shape and the line, Delete Zone / Line, Arm, Stop, Connect, Forget) apply at once.
 - **Detection page**: Zone and Line tabs (§4; the sound is a link to the Alarm page), Detector tab: min confidence (default 50 %), second look (default 60 %), detect rate (2–15 fps, default 5), debug overlay, live counts, model facts.
-- **Alarm page**: Zone and Line tabs (§5), General tab: Arm / Mute / Stop, default output, loop safety stop, one alarm at a time.
+- **Alarm page**: Zone and Line tabs (§5), General tab: Arm / Mute / Stop, default output, loop safety stop, one alarm at a time, also trigger SecuritySpy recording.
 - **First run**: the login sheet asks for the SecuritySpy URL (with its `auth=` token) at once (no Getting Started guide since 2026-11-30); the zone and the line are drawn from Settings → Detection.
 - **Menu-bar shield** always present (armed / disarmed / muted / bell while playing): status, camera line, Stop, Arm/Disarm, Mute, Open, Library, Settings, Quit. Closing the window keeps the app running.
 - Mac doesn't idle-sleep while armed (power assertion; display may sleep). **Start at login** (Settings → General, off by default).

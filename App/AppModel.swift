@@ -44,7 +44,11 @@ final class AppModel {
         let library = LibraryController(camera: camera, detection: detection) { [weak sound] id in
             sound?.library.name(of: id) ?? id
         }
-        detection.onTrigger = { [weak sound] e in sound?.trigger(e) ?? .noSound }
+        detection.onTrigger = { [weak sound, weak camera] e in
+            let decision = sound?.trigger(e) ?? .noSound // sound first
+            if decision.plays { camera?.triggerSecuritySpyRecording(e) }
+            return decision
+        }
         detection.onSnapshot = { [weak library] e, frame in library?.capture(e, frame: frame) }
         self.detection = detection
         self.sound = sound
