@@ -2,7 +2,7 @@
 import CoreGraphics
 import Foundation
 
-/// One person followed across detect frames (DETECTION_AND_PIGEONS.md Layers 3, 4, 7).
+/// One person followed across detect frames (DETECTION_AND_PIGEONS.md Layers 3, 4).
 struct Track: Sendable, Equatable, Identifiable {
     enum SecondLookState: Sendable, Equatable {
         case unchecked
@@ -18,9 +18,6 @@ struct Track: Sendable, Equatable, Identifiable {
     let firstSeen: ContinuousClock.Instant
     var lastSeen: ContinuousClock.Instant
     var hits = 1
-    /// Box centre where the track last "settled"; it re-anchors when it moves more than `stationaryDistance`.
-    var anchor: CGPoint
-    var stationarySince: ContinuousClock.Instant
     var secondLook: SecondLookState = .unchecked
 
     var rect: CGRect { detection.rect }
@@ -28,7 +25,6 @@ struct Track: Sendable, Equatable, Identifiable {
     var medianScore: Float { median(scores) }
 
     func age(at now: ContinuousClock.Instant) -> Double { (now - firstSeen).seconds }
-    func stationaryFor(at now: ContinuousClock.Instant) -> Double { (now - stationarySince).seconds }
 }
 
 /// Greedy IoU tracker: each frame, pairs with the highest IoU (≥ threshold) are matched first;
@@ -38,7 +34,6 @@ struct Tracker: Sendable {
         var iouThreshold = 0.3
         var maxAgeSeconds = 1.5
         var scoreWindow = 5
-        var stationaryDistance = 0.02
     }
 
     private(set) var tracks: [Track] = []
@@ -64,7 +59,6 @@ struct Tracker: Sendable {
 
         var ids = [Int](repeating: 0, count: detections.count)
         for (di, d) in detections.enumerated() {
-            let center = CGPoint(x: d.rect.midX, y: d.rect.midY)
             if let ti = detTrack[di] {
                 var t = tracks[ti]
                 t.detection = d
@@ -72,15 +66,10 @@ struct Tracker: Sendable {
                 if t.scores.count > p.scoreWindow { t.scores.removeFirst(t.scores.count - p.scoreWindow) }
                 t.lastSeen = now
                 t.hits += 1
-                if Geometry.distance(center, t.anchor) > p.stationaryDistance {
-                    t.anchor = center
-                    t.stationarySince = now
-                }
                 tracks[ti] = t
                 ids[di] = t.id
             } else {
-                let t = Track(id: nextID, detection: d, scores: [d.score], firstSeen: now, lastSeen: now,
-                              anchor: center, stationarySince: now)
+                let t = Track(id: nextID, detection: d, scores: [d.score], firstSeen: now, lastSeen: now)
                 nextID += 1
                 tracks.append(t)
                 ids[di] = t.id

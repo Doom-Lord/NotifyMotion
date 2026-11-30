@@ -33,11 +33,6 @@ struct FilterSettings: Codable, Equatable, Sendable {
     var secondLookScore = 0.6
     var secondLookPadding = 0.3
     var secondLookMinPixels = 160
-    // Layer 7 — learned false positives + stationary suppression
-    var falsePositiveIoU = 0.6
-    var stationaryDistance = 0.02
-    var falsePositiveStationarySeconds = 10.0
-    var stationaryRetriggerSeconds = 300.0
     // Layer 8 — cooldown
     var cooldownSeconds = 30.0
     var rearmAfterSeconds = 5.0
@@ -70,7 +65,7 @@ struct FilterSettings: Codable, Equatable, Sendable {
     }
 
     /// One-click presets (Settings → Detection). They set only the knobs below; zones, masks, cooldown,
-    /// bird veto, ROI and learned boxes are left alone. Measured on the owner's clips (docs/DECISIONS.md):
+    /// bird veto and ROI are left alone. Measured on the owner's clips (docs/DECISIONS.md):
     /// YOLOv9 never scored a pigeon above 0.47, so the score gate alone stops them.
     enum Sensitivity: String, Codable, Sendable, CaseIterable, Identifiable {
         /// Catches far / partly hidden people (e.g. behind the gate bars): lower scores, smaller boxes.
@@ -147,10 +142,6 @@ struct FilterSettings: Codable, Equatable, Sendable {
         s.secondLookScore = c(s.secondLookScore, 0.25, 0.99)
         s.secondLookPadding = c(s.secondLookPadding, 0, 2)
         s.secondLookMinPixels = c(s.secondLookMinPixels, 32, 2000)
-        s.falsePositiveIoU = c(s.falsePositiveIoU, 0.1, 1)
-        s.stationaryDistance = c(s.stationaryDistance, 0.001, 0.5)
-        s.falsePositiveStationarySeconds = c(s.falsePositiveStationarySeconds, 0, 600)
-        s.stationaryRetriggerSeconds = c(s.stationaryRetriggerSeconds, 10, 86_400)
         s.cooldownSeconds = c(s.cooldownSeconds, 0, 3600)
         s.rearmAfterSeconds = c(s.rearmAfterSeconds, 0, 3600)
         s.roiMargin = c(s.roiMargin, 0, 1)
@@ -184,10 +175,6 @@ extension FilterSettings {
         secondLookScore = c.value(.secondLookScore, d.secondLookScore)
         secondLookPadding = c.value(.secondLookPadding, d.secondLookPadding)
         secondLookMinPixels = c.value(.secondLookMinPixels, d.secondLookMinPixels)
-        falsePositiveIoU = c.value(.falsePositiveIoU, d.falsePositiveIoU)
-        stationaryDistance = c.value(.stationaryDistance, d.stationaryDistance)
-        falsePositiveStationarySeconds = c.value(.falsePositiveStationarySeconds, d.falsePositiveStationarySeconds)
-        stationaryRetriggerSeconds = c.value(.stationaryRetriggerSeconds, d.stationaryRetriggerSeconds)
         cooldownSeconds = c.value(.cooldownSeconds, d.cooldownSeconds)
         rearmAfterSeconds = c.value(.rearmAfterSeconds, d.rearmAfterSeconds)
         roiCrop = c.value(.roiCrop, d.roiCrop)

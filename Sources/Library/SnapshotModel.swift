@@ -29,7 +29,7 @@ final class SnapshotRecord {
     var height: Int
     /// Bytes of both JPEGs.
     var bytes: Int
-    /// "Not a person" pressed (the box is in `AppSettings.falsePositives`).
+    /// Unused since "Not a person" was removed (2026-11-30); kept (always false) so the store needs no migration.
     var notPerson: Bool
 
     init(_ s: SnapshotInfo) {
@@ -50,14 +50,14 @@ final class SnapshotRecord {
         width = s.width
         height = s.height
         bytes = s.bytes
-        notPerson = s.notPerson
+        notPerson = false
     }
 
     var info: SnapshotInfo {
         SnapshotInfo(id: id, date: date, day: day, zoneID: zoneID, zoneName: zoneName,
                      zoneColor: ZoneColor(rawValue: zoneColor) ?? .orange, score: score, secondLookScore: secondLookScore,
                      box: CGRect(x: boxX, y: boxY, width: boxW, height: boxH), soundName: soundName, isNight: isNight,
-                     width: width, height: height, bytes: bytes, notPerson: notPerson)
+                     width: width, height: height, bytes: bytes)
     }
 }
 
@@ -78,7 +78,6 @@ struct SnapshotInfo: Sendable, Identifiable, Hashable {
     var width: Int
     var height: Int
     var bytes: Int
-    var notPerson: Bool
 
     var imagePath: String { "\(day)/\(id.uuidString).jpg" }
     var cropPath: String { "\(day)/\(id.uuidString)_crop.jpg" }

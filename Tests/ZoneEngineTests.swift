@@ -189,20 +189,9 @@ struct TrackerTests {
         #expect(tr.track(1)?.medianScore == 0.9)
     }
 
-    @Test func stationaryClockResetsWhenMoving() {
-        var tr = Tracker()
-        var p = self.p
-        p.maxAgeSeconds = 100
-        let t0 = ContinuousClock.now
-        _ = tr.update([standing(0.1)], at: t0, p)
-        _ = tr.update([standing(0.11)], at: t0 + .seconds(5), p)   // moved 1 %: still
-        #expect(tr.track(1)!.stationaryFor(at: t0 + .seconds(5)) == 5)
-        _ = tr.update([standing(0.135)], at: t0 + .seconds(6), p)  // 3.5 % from the anchor: moving
-        #expect(tr.track(1)!.stationaryFor(at: t0 + .seconds(6)) == 0)
-    }
 }
 
-// MARK: - Zones (Layers 4, 7, 8, second look, night)
+// MARK: - Zones (Layers 4, 8, second look, night)
 
 @Suite("Zone engine")
 struct ZoneEngineTests {
@@ -339,13 +328,6 @@ struct ZoneEngineTests {
         #expect(r.events.count == 2)
     }
 
-    @Test func stationaryPersonStopsRetriggering() {
-        var r = Runner(config { $0.cooldownSeconds = 30; $0.stationaryRetriggerSeconds = 60 })
-        r.frames(400, [standing(0.1)], dt: .milliseconds(1000)) // 400 s, not moving (track max age > dt)
-        #expect(r.events.count == 2) // t≈3 s and t≈33 s; from 60 s on it is "stationary"
-        #expect(r.outputs.last?.persons.first?.rejection == .stationary)
-    }
-
     @Test func secondLookFailureBlocksAndRetries() {
         var r = Runner(config())
         r.secondLook = { _ in SecondLook.Verdict(passed: false, personScore: 0.4, birdScore: 0.7) }
@@ -365,20 +347,6 @@ struct ZoneEngineTests {
         var r = Runner(config { $0.secondLook = false })
         r.frames(3, [standing(0.1)])
         #expect(r.events.count == 1 && r.secondLookCalls == 0 && r.events[0].secondLookScore == nil)
-    }
-
-    @Test func layer7LearnedFalsePositiveSuppressesOnlyStillBoxes() {
-        let perch = standing(0.1)
-        var c = config()
-        c.falsePositives = [perch.rect]
-        var r = Runner(c)
-        r.frames(20, [perch])
-        #expect(r.events.isEmpty)
-        #expect(r.outputs.last?.persons.first?.rejection == .learnedFalsePositive)
-        // a person walking through the same spot still counts
-        var r2 = Runner(c)
-        for i in 0..<6 { r2.frame([standing(0.06 + 0.025 * Double(i))]) }
-        #expect(r2.events.count == 1)
     }
 
     @Test func birdOverlapIsVetoedEveryFrame() {
@@ -531,9 +499,8 @@ struct ZoneSettingsTests {
         s.masks = [IgnoreMask(name: "Ledge", points: rightZone.points)]
         s.filters.minHeight = 0.1
         s.filters.night.mode = .alwaysNight
-        s.falsePositives = [LearnedFalsePositive(rect: CGRect(x: 0.1, y: 0.1, width: 0.1, height: 0.2), added: Date(timeIntervalSince1970: 0))]
         let back = try SettingsStore.decode(SettingsStore.encode(s))
-        #expect(back.zones == s.zones && back.masks == s.masks && back.filters == s.filters && back.falsePositives == s.falsePositives)
+        #expect(back.zones == s.zones && back.masks == s.masks && back.filters == s.filters)
     }
 
     @Test func oldFilesGetDefaultsAndBadValuesAreClamped() throws {
@@ -560,9 +527,4 @@ struct ZoneSettingsTests {
         #expect(c.zones == [rightZone])
     }
 
-    @Test func stationaryNoteShowsSecondsUnderAMinute() {
-        #expect(ZoneEngine.duration(45) == "45 s")
-        #expect(ZoneEngine.duration(60) == "1 min")
-        #expect(ZoneEngine.duration(330) == "5 min")
-    }
 }

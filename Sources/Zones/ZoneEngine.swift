@@ -12,7 +12,6 @@ struct ResolvedZone: Sendable, Equatable {
     var minHeight: Double
     var cooldownSeconds: Double
     var rearmAfterSeconds: Double
-    var stationaryRetriggerSeconds: Double
 
     var id: UUID { zone.id }
 
@@ -24,7 +23,6 @@ struct ResolvedZone: Sendable, Equatable {
         minHeight = zone.minHeight ?? (night ? f.night.minHeight : f.minHeight)
         cooldownSeconds = zone.cooldownSeconds ?? f.cooldownSeconds
         rearmAfterSeconds = f.rearmAfterSeconds
-        stationaryRetriggerSeconds = f.stationaryRetriggerSeconds
     }
 
     /// Feet-point rule (default) or any overlap (PRD §4).
@@ -43,7 +41,6 @@ struct ZoneEngine: Sendable {
         var trackID: Int
         var detection: Detection
         var medianScore: Float
-        var stationaryFor: Double
     }
 
     struct Occupant: Sendable, Equatable {
@@ -95,9 +92,6 @@ struct ZoneEngine: Sendable {
                 } else if (now - o.enteredAt).seconds < z.minDwellSeconds {
                     result[i].rejection = .dwell
                     result[i].note = String(format: "%.1f/%.0f s", (now - o.enteredAt).seconds, z.minDwellSeconds)
-                } else if p.stationaryFor >= z.stationaryRetriggerSeconds {
-                    result[i].rejection = .stationary
-                    result[i].note = "still for \(Self.duration(p.stationaryFor))"
                 }
             }
             // Missing a frame (or stepping out) restarts the count: persistence = consecutive frames.
@@ -117,11 +111,6 @@ struct ZoneEngine: Sendable {
     }
 
     func isArmed(_ id: UUID) -> Bool { states[id]?.armed ?? true }
-
-    /// "45 s" under a minute (the retrigger can be as short as 10 s), else whole minutes.
-    static func duration(_ seconds: Double) -> String {
-        seconds < 60 ? "\(Int(seconds)) s" : "\(Int(seconds / 60)) min"
-    }
 
     /// The zone played its sound: cooldown starts (Layer 8).
     mutating func fire(_ z: ResolvedZone, at now: ContinuousClock.Instant) {

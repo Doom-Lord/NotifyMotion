@@ -77,17 +77,6 @@ struct IgnoreMask: Codable, Equatable, Sendable, Identifiable {
     var isValid: Bool { Geometry.isValidPolygon(points) }
 }
 
-/// Layer 7: a box the user marked "Not a person" on a snapshot (normalised, top-left origin).
-struct LearnedFalsePositive: Codable, Equatable, Sendable, Identifiable {
-    var id = UUID()
-    var rect: CGRect
-    var added: Date
-    /// The snapshot it came from (it may have been deleted since) and its zone, for Settings → Library.
-    var snapshotID: UUID?
-    var zoneName: String?
-    var snapshotDate: Date?
-}
-
 extension Zone {
     /// Tolerant decoding: a bad field takes its default instead of dropping the zone.
     init(from decoder: any Decoder) throws {
@@ -104,18 +93,6 @@ extension Zone {
         minDwellSeconds = c.optional(.minDwellSeconds)
         cooldownSeconds = c.optional(.cooldownSeconds)
         sound = c.value(.sound, ZoneSound())
-    }
-}
-
-extension LearnedFalsePositive {
-    init(from decoder: any Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        id = c.value(.id, UUID())
-        rect = try c.decode(CGRect.self, forKey: .rect)
-        added = c.value(.added, Date(timeIntervalSince1970: 0))
-        snapshotID = c.optional(.snapshotID)
-        zoneName = c.optional(.zoneName)
-        snapshotDate = c.optional(.snapshotDate)
     }
 }
 

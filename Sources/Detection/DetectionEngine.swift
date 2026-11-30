@@ -7,17 +7,15 @@ struct EngineConfig: Sendable, Equatable {
     var filters = FilterSettings()
     var zones: [Zone] = []
     var masks: [IgnoreMask] = []
-    var falsePositives: [CGRect] = []
 
-    init(filters: FilterSettings = FilterSettings(), zones: [Zone] = [], masks: [IgnoreMask] = [], falsePositives: [CGRect] = []) {
+    init(filters: FilterSettings = FilterSettings(), zones: [Zone] = [], masks: [IgnoreMask] = []) {
         self.filters = filters
         self.zones = zones.filter { $0.enabled && $0.isValid }
         self.masks = masks.filter { $0.enabled && $0.isValid }
-        self.falsePositives = falsePositives
     }
 
     init(_ s: AppSettings) {
-        self.init(filters: s.filters, zones: s.zones, masks: s.masks, falsePositives: s.falsePositives.map(\.rect))
+        self.init(filters: s.filters, zones: s.zones, masks: s.masks)
     }
 }
 
@@ -64,7 +62,7 @@ struct VerificationRequest: Sendable, Equatable {
     var rect: CGRect
 }
 
-/// Layers 0–8 glued together: per-frame filters → tracker → learned FPs → zones →
+/// Layers 0–8 glued together: per-frame filters → tracker → zones →
 /// second look → cooldown. Pure value type; time comes from the frames, so it replays deterministically.
 struct DetectionEngine: Sendable {
     static let secondLookRetry: Duration = .seconds(3)
@@ -114,22 +112,14 @@ struct DetectionEngine: Sendable {
 
         let ids = tracker.update(accepted, at: now, Tracker.Parameters(
             iouThreshold: f.trackIoU, maxAgeSeconds: f.trackMaxAgeSeconds,
-            scoreWindow: f.scoreWindow, stationaryDistance: f.stationaryDistance))
+            scoreWindow: f.scoreWindow))
 
         var zonePersons: [ZoneEngine.Person] = []
         var annotations: [PersonAnnotation] = []
         for (d, id) in zip(accepted, ids) {
             guard let t = tracker.track(id) else { continue }
-            var a = PersonAnnotation(detection: d, trackID: id, rejection: nil)
-            // Layer 7: a learned "Not a person" box that hasn't moved.
-            let still = t.stationaryFor(at: now) >= min(t.age(at: now), f.falsePositiveStationarySeconds)
-            if still, config.falsePositives.contains(where: { Geometry.iou($0, d.rect) >= f.falsePositiveIoU }) {
-                a.rejection = .learnedFalsePositive
-            } else {
-                zonePersons.append(ZoneEngine.Person(trackID: id, detection: d, medianScore: t.medianScore,
-                                                     stationaryFor: t.stationaryFor(at: now)))
-            }
-            annotations.append(a)
+            zonePersons.append(ZoneEngine.Person(trackID: id, detection: d, medianScore: t.medianScore))
+            annotations.append(PersonAnnotation(detection: d, trackID: id, rejection: nil))
         }
 
         let resolved = resolvedZones(night: night)

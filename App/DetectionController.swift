@@ -144,22 +144,6 @@ final class DetectionController {
         pushConfig()
     }
 
-    func clearFalsePositives() {
-        camera.updateSettings { $0.falsePositives = [] }
-        pushConfig()
-    }
-
-    /// "Not a person" on a snapshot (Layer 7).
-    func addFalsePositive(_ fp: LearnedFalsePositive) {
-        camera.updateSettings { $0.falsePositives.append(fp) }
-        pushConfig()
-    }
-
-    func removeFalsePositives(where match: (LearnedFalsePositive) -> Bool) {
-        camera.updateSettings { $0.falsePositives.removeAll(where: match) }
-        pushConfig()
-    }
-
     /// Next unused name and colour for a new zone.
     func newZone(points: [CGPoint]) -> Zone {
         let used = Set(zones.map(\.color))
@@ -185,7 +169,7 @@ final class DetectionController {
         pushedConfig = config
         let pipeline = self.pipeline
         Task { await pipeline?.setConfig(config) }
-        Log.zone.notice("config: \(config.zones.count, privacy: .public) zones, \(config.masks.count, privacy: .public) masks, \(config.falsePositives.count, privacy: .public) learned FPs")
+        Log.zone.notice("config: \(config.zones.count, privacy: .public) zones, \(config.masks.count, privacy: .public) masks")
     }
 
     // MARK: - Calibrate size (DETECTION_AND_PIGEONS.md Layer 2)

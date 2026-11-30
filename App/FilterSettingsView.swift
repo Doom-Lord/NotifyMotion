@@ -96,19 +96,6 @@ struct FilterSettingsView: View {
 
     @ViewBuilder
     private func stillRows(_ f: Binding<FilterSettings>) -> some View {
-        SettingsSectionHeader("Learned false positives & stationary (Layer 7)")
-        row("Match a “Not a person” box (IoU)", f.falsePositiveIoU, 0.1...1, 0.05, dec2)
-        row("“Hasn’t moved” means less than", f.stationaryDistance, 0.005...0.2, 0.005, pct1)
-        row("…for", f.falsePositiveStationarySeconds, 0...120, 1) { "\(Int($0)) s" }
-        row("Stop re-triggering a still person after", f.stationaryRetriggerSeconds, 60...3600, 60) { "\(Int($0 / 60)) min" }
-        SettingsRow("Learned boxes") {
-            HStack(spacing: 6) {
-                Text("\(model.camera.settings.falsePositives.count)").monospacedDigit()
-                Button("Clear") { model.library.clearFalsePositives() }
-                    .disabled(model.camera.settings.falsePositives.isEmpty)
-                InfoButton("“Not a person” on a snapshot adds a box here; Settings → Snapshots lists them. Clear removes them at once.")
-            }
-        }
         SettingsSectionHeader("Cooldown (Layer 8)")
         row("Cooldown after a trigger", f.cooldownSeconds, 0...600, 5) { "\(Int($0)) s" }
         row("Re-arm once the zone is empty for", f.rearmAfterSeconds, 0...120, 1) { "\(Int($0)) s" }

@@ -20,8 +20,6 @@ struct AppSettings: Codable, Equatable, Sendable {
     var masks: [IgnoreMask] = []
     /// Pigeon-defence filters (DETECTION_AND_PIGEONS.md), shown in Settings → Advanced.
     var filters = FilterSettings()
-    /// Layer 7 "Not a person" boxes.
-    var falsePositives: [LearnedFalsePositive] = []
     /// Arm state, output device, imported sounds (PRD §5, §7). Per-zone sound is on `Zone`.
     var sound = SoundSettings()
     /// Snapshot retention (PRD §6).
@@ -35,13 +33,10 @@ struct AppSettings: Codable, Equatable, Sendable {
     // removed 2026-11-30): ignored, except that the webcam's shapes and boxes are dropped (see init).
     enum CodingKeys: String, CodingKey {
         case schemaVersion, cameraName, rtsp, detection, zones, masks
-        case filters, falsePositives, sound, library, tapo, onboardingCompleted
+        case filters, sound, library, tapo, onboardingCompleted
     }
 
     private enum LegacyKeys: String, CodingKey { case source }
-
-    /// The `source` tag of an older file's learned box.
-    private struct LegacySourceTag: Decodable { var source: String? }
 
     struct RTSPSettings: Codable, Equatable, Sendable {
         /// Main stream (preview, snapshots): a SecuritySpy re-stream URL (`cameraNum=`), without its key.
@@ -81,7 +76,6 @@ struct AppSettings: Codable, Equatable, Sendable {
         zones = c.value(.zones, d.zones)
         masks = c.value(.masks, d.masks)
         filters = c.value(.filters, d.filters)
-        falsePositives = c.value(.falsePositives, d.falsePositives)
         sound = c.value(.sound, d.sound)
         library = c.value(.library, d.library)
         tapo = c.value(.tapo, d.tapo)
@@ -100,11 +94,7 @@ struct AppSettings: Codable, Equatable, Sendable {
             if legacy.flatMap({ $0.optional(.source) as String? }) == "webcam" {
                 zones = []
                 masks = []
-                falsePositives = []
             }
-        } else if let c = try? decoder.container(keyedBy: CodingKeys.self),
-                  let tags: [LegacySourceTag] = c.optional(.falsePositives), tags.count == falsePositives.count {
-            falsePositives = zip(falsePositives, tags).filter { $0.1.source != "webcam" }.map(\.0)
         }
     }
 
@@ -121,7 +111,6 @@ struct AppSettings: Codable, Equatable, Sendable {
         s.filters = s.filters.sanitized()
         s.zones = Self.sanitized(zones: s.zones)
         s.masks = Self.sanitized(masks: s.masks)
-        s.falsePositives = Array(s.falsePositives.suffix(200))
         s.sound = s.sound.sanitized()
         s.library = s.library.sanitized()
         s.tapo = s.tapo.sanitized()

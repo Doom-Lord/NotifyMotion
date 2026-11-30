@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Library window (PRD §6): thumbnails newest first, grouped by day, filter by zone and date,
 /// click = select (⌘/⇧ to extend), double-click / Return / Space = large view, Delete = delete
-/// (asks first), Export… / Show in Finder, and "Not a person" in the inspector.
+/// (asks first), Export… / Show in Finder.
 struct LibraryView: View {
     @Environment(AppModel.self) private var model
     @State private var selection: Set<UUID> = []
@@ -186,7 +186,6 @@ struct LibraryView: View {
     @ViewBuilder private func contextMenu(_ s: SnapshotInfo) -> some View {
         let targets = selection.contains(s.id) ? selection.compactMap(library.snapshot) : [s]
         Button("Open") { large = s.id }
-        Button(s.notPerson ? "Mark as a Person" : "Not a Person") { library.setNotPerson(s, !s.notPerson) }
         Divider()
         Button("Export…") { library.export(targets) }
         Button("Show in Finder") { library.revealInFinder(targets) }
@@ -319,10 +318,6 @@ private struct SnapshotCell: View {
                         }
                     }
                     .clipped()
-                if s.notPerson {
-                    Text("Not a person").font(.caption2.bold()).padding(.horizontal, 5).padding(.vertical, 2)
-                        .background(.red, in: Capsule()).foregroundStyle(.white).padding(5)
-                }
             }
             .clipShape(RoundedRectangle(cornerRadius: 6))
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 3))
@@ -364,7 +359,6 @@ private struct SnapshotInspector: View {
                     FileImage(url: lib.cropURL(s)).frame(maxHeight: 260)
                         .onTapGesture(count: 2) { open(s) }
                     SnapshotDetails(snapshot: s)
-                    NotAPersonButton(snapshot: s)
                     HStack {
                         Button("Open") { open(s) }
                         Button("Export…") { lib.export([s]) }
@@ -417,30 +411,6 @@ struct SnapshotDetails: View {
     }
 }
 
-struct NotAPersonButton: View {
-    @Environment(AppModel.self) private var model
-    let snapshot: SnapshotInfo
-    /// ⇧⌘N toggles it (large view only: one shortcut per window).
-    var shortcut = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            if snapshot.notPerson {
-                Button { model.library.setNotPerson(snapshot, false) } label: { Label("Marked “Not a person”: Undo", systemImage: "arrow.uturn.backward") }
-                    .keyboardShortcut(shortcut ? KeyboardShortcut("n", modifiers: [.command, .shift]) : nil)
-                Text("A still box at this spot is ignored from now on (Settings → Snapshots lists these).")
-                    .font(.caption).foregroundStyle(.secondary)
-            } else {
-                Button { model.library.setNotPerson(snapshot, true) } label: { Label("Not a Person", systemImage: "person.slash") }
-                    .keyboardShortcut(shortcut ? KeyboardShortcut("n", modifiers: [.command, .shift]) : nil)
-                    .help("Teach NotifyMotion that a still box here (a statue, plant, perch) isn't a person (Layer 7)")
-                Text("Only boxes at the same spot that don't move are ignored; people walking through still count.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-        }
-    }
-}
-
 /// Snapshot opened large: full annotated frame, details, ←/→ for the neighbours, Esc closes.
 private struct LargeSnapshotView: View {
     @Environment(AppModel.self) private var model
@@ -461,7 +431,6 @@ private struct LargeSnapshotView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         FileImage(url: lib.cropURL(s)).frame(width: 220, height: 220)
                         SnapshotDetails(snapshot: s)
-                        NotAPersonButton(snapshot: s, shortcut: true)
                         Spacer()
                     }
                     .frame(width: 260)

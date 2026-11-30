@@ -52,7 +52,6 @@ struct SettingsMigrationTests {
         #expect(s.masks.first?.name == "Tree")
         #expect(s.filters.cooldownSeconds == 45 && s.filters.minScore == 0.55 && s.filters.persistenceFrames == 4)
         #expect(s.filters.minHeight == FilterSettings().minHeight) // missing filter fields keep their defaults
-        #expect(s.falsePositives.count == 1 && s.falsePositives[0].snapshotID == nil)
         #expect(s.sound.armed == false)
     }
 
@@ -67,11 +66,9 @@ struct SettingsMigrationTests {
         #expect(s.library == LibrarySettings())
     }
 
-    @Test func phase5KeepsLibraryAndLearnedBoxes() throws {
+    @Test func phase5KeepsLibrary() throws {
         let s = try load(5)
         #expect(s.library.keepDays == 14 && s.library.keepDaysEnabled && !s.library.maxCountEnabled && s.library.maxCount == 500)
-        let fp = try #require(s.falsePositives.first)
-        #expect(fp.zoneName == "Gate" && fp.snapshotID != nil && fp.snapshotDate != nil)
         #expect(s.zones.first?.sound.mode == .loop)
         #expect(s.filters == FilterSettings().sanitized()) // "filters": {} → all defaults
     }
@@ -87,7 +84,7 @@ struct SettingsMigrationTests {
         return try SettingsStore.decode(Data(contentsOf: url))
     }
 
-    func expectCommonValues(_ s: AppSettings, learnedBoxes: Int = 1) throws {
+    func expectCommonValues(_ s: AppSettings) throws {
         #expect(s.schemaVersion == AppSettings.currentSchemaVersion)
         #expect(s.onboardingCompleted)
         #expect(s.rtsp.url == RTSPURL.defaultMain && s.rtsp.rememberLogin) // direct camera URLs → SecuritySpy default
@@ -96,7 +93,6 @@ struct SettingsMigrationTests {
         #expect(s.filters.cooldownSeconds == 45)
         #expect(s.sound.armed && s.sound.loopMaxSeconds == 300 && s.library.keepDays == 14)
         #expect(s.tapo.host == "192.168.1.30" && s.tapo.email == "someone@example.com" && s.tapo.enabled)
-        #expect(s.falsePositives.count == learnedBoxes && s.falsePositives.allSatisfy { $0.zoneName == "Gate" })
         #expect(try SettingsStore.decode(SettingsStore.encode(s)) == s) // stable after one save
     }
 
@@ -120,7 +116,7 @@ struct SettingsMigrationTests {
 
     @Test func realV3FileMigrates() throws {
         let s = try fixture("settings_v3")
-        try expectCommonValues(s, learnedBoxes: 0)
+        try expectCommonValues(s)
         #expect(s.cameraName == "Shop")
         #expect(s.filters.sensitivity == .balanced)
         // saved with the webcam live → its shapes and learned boxes were the webcam's: dropped

@@ -7,7 +7,7 @@ import Observation
 
 /// Main-actor face of the snapshot library (PRD §6): saves a snapshot each time a zone plays a
 /// sound, keeps the newest-first list for the Library window, deletes / exports, runs retention
-/// (launch, hourly, after saves) and turns "Not a person" into a Layer 7 learned box.
+/// (launch, hourly, after saves).
 /// Rendering, file I/O and SwiftData run off the main actor.
 @MainActor
 @Observable
@@ -218,49 +218,9 @@ final class LibraryController {
         return url
     }
 
-    // MARK: - "Not a person" (DETECTION_AND_PIGEONS.md Layer 7)
-
-    func setNotPerson(_ s: SnapshotInfo, _ on: Bool) {
-        if on {
-            guard !camera.settings.falsePositives.contains(where: { $0.snapshotID == s.id }) else { return }
-            detection.addFalsePositive(LearnedFalsePositive(rect: s.box, added: Date(), snapshotID: s.id,
-                                                            zoneName: s.zoneName, snapshotDate: s.date))
-            Log.library.notice("not a person: \(s.zoneName, privacy: .public) box \(String(format: "%.3f,%.3f %.3fx%.3f", s.box.minX, s.box.minY, s.box.width, s.box.height), privacy: .public) → learned false positives \(self.camera.settings.falsePositives.count, privacy: .public)")
-        } else {
-            detection.removeFalsePositives { $0.snapshotID == s.id }
-        }
-        mark([s.id], on)
-    }
-
-    /// Settings → Library: forget one learned box (and unmark its snapshot).
-    func removeFalsePositive(_ fp: LearnedFalsePositive) {
-        detection.removeFalsePositives { $0.id == fp.id }
-        if let id = fp.snapshotID { mark([id], false) }
-    }
-
-    func clearFalsePositives() {
-        let ids = camera.settings.falsePositives.compactMap(\.snapshotID)
-        detection.clearFalsePositives()
-        mark(ids, false)
-    }
-
     func snapshot(_ id: UUID?) -> SnapshotInfo? {
         guard let id else { return nil }
         return snapshots.first { $0.id == id }
-    }
-
-    private func mark(_ ids: [UUID], _ on: Bool) {
-        for id in ids {
-            if let i = snapshots.firstIndex(where: { $0.id == id }) { snapshots[i].notPerson = on }
-        }
-        guard let store else { return }
-        Task {
-            do {
-                for id in ids { try await store.setNotPerson(id, on) }
-            } catch {
-                fail("mark", error)
-            }
-        }
     }
 
     // MARK: - Helpers

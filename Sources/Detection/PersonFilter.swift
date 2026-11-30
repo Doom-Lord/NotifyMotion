@@ -8,7 +8,7 @@ enum Rejection: String, Sendable, Hashable, CaseIterable, Comparable {
     // per frame, before tracking
     case lowScore, masked, tooSmall, tooLarge, tooShort, wrongShape, birdOverlap
     // per track / zone
-    case learnedFalsePositive, outsideZones, notConfirmed, notPersistent, dwell, stationary, secondLookFailed
+    case outsideZones, notConfirmed, notPersistent, dwell, secondLookFailed
 
     var label: String {
         switch self {
@@ -19,12 +19,10 @@ enum Rejection: String, Sendable, Hashable, CaseIterable, Comparable {
         case .tooShort: "too short"
         case .wrongShape: "wrong shape"
         case .birdOverlap: "bird overlap"
-        case .learnedFalsePositive: "not a person (learned)"
         case .outsideZones: "outside zones"
         case .notConfirmed: "not confirmed"
         case .notPersistent: "too short-lived"
         case .dwell: "dwell"
-        case .stationary: "stationary"
         case .secondLookFailed: "second look failed"
         }
     }
@@ -37,7 +35,6 @@ enum Rejection: String, Sendable, Hashable, CaseIterable, Comparable {
         case .notPersistent, .dwell: "L4"
         case .birdOverlap: "L5"
         case .secondLookFailed: "L6"
-        case .learnedFalsePositive, .stationary: "L7"
         }
     }
 

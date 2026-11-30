@@ -44,7 +44,7 @@ actor SnapshotStore: ModelActor {
                                 zoneName: r.event.zoneName, zoneColor: r.zoneColor, score: score,
                                 secondLookScore: r.event.secondLookScore.map(Double.init), box: r.event.rect,
                                 soundName: r.soundName, isNight: r.event.isNight, width: out.width, height: out.height,
-                                bytes: out.annotated.count + out.crop.count, notPerson: false)
+                                bytes: out.annotated.count + out.crop.count)
         return Prepared(info: info, annotated: out.annotated, crop: out.crop)
     }
 
@@ -87,13 +87,6 @@ actor SnapshotStore: ModelActor {
         try modelContext.save()
         for day in days { removeIfEmpty(day) }
         return deleted
-    }
-
-    func setNotPerson(_ id: UUID, _ on: Bool) throws {
-        let d = FetchDescriptor<SnapshotRecord>(predicate: #Predicate { $0.id == id })
-        guard let r = try modelContext.fetch(d).first else { return }
-        r.notPerson = on
-        try modelContext.save()
     }
 
     /// Retention job: deletes what `policy` says is too old or too many. Returns the deleted ids.

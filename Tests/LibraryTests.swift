@@ -91,17 +91,13 @@ struct RetentionTests {
         s.keepDaysEnabled = false; s.maxCountEnabled = false
         let c = s.sanitized()
         #expect(c.keepDays == 1 && c.maxCount == 10 && c.maxCountEnabled) // never unlimited
-        // a Phase 4 settings file (no "library", old false positives) loads with defaults
-        let old = #"{"schemaVersion":1,"falsePositives":[{"id":"6F2C2B57-1B52-4B8E-9C55-1D7E0C5A0B11","rect":[[0.1,0.1],[0.1,0.2]],"added":0}]}"#
-        let loaded = try SettingsStore.decode(Data(old.utf8))
+        // a settings file without "library" loads with defaults
+        let loaded = try SettingsStore.decode(Data(#"{"schemaVersion":1}"#.utf8))
         #expect(loaded.library == LibrarySettings())
-        #expect(loaded.falsePositives.count == 1 && loaded.falsePositives[0].snapshotID == nil)
         var withLib = AppSettings()
         withLib.library.keepDays = 7
-        withLib.falsePositives = [LearnedFalsePositive(rect: CGRect(x: 0.1, y: 0.2, width: 0.1, height: 0.2), added: Date(timeIntervalSince1970: 5),
-                                                       snapshotID: UUID(), zoneName: "Gate", snapshotDate: Date(timeIntervalSince1970: 1))]
         let back = try SettingsStore.decode(try SettingsStore.encode(withLib))
-        #expect(back.library.keepDays == 7 && back.falsePositives == withLib.falsePositives)
+        #expect(back.library.keepDays == 7)
     }
 }
 
@@ -194,12 +190,11 @@ struct SnapshotStoreTests {
         try await store.delete([old.id])
         #expect(!FileManager.default.fileExists(atPath: store.url(old.imagePath).path))
         #expect(!FileManager.default.fileExists(atPath: root.appending(path: old.day).path))
-        try await store.setNotPerson(first.id, true)
 
         // a new store on the same folder sees the index (the app restarted)
         let again = try SnapshotStore(root: root)
         let reloaded = try await again.all()
-        #expect(reloaded.count == 2 && reloaded.first?.notPerson == true && reloaded.last?.notPerson == false)
+        #expect(reloaded.map(\.id) == all.dropLast().map(\.id))
     }
 
     @Test func retentionPrunesFilesAndIndex() async throws {
@@ -337,74 +332,4 @@ struct LibraryWiringTests {
         #expect(s.library.totalBytes > 0)
     }
 
-    /// Phase 5 acceptance: "Not a person" suppresses a repeated stationary false positive.
-    /// The fixture photo (people standing still) plays the part of a statue that keeps firing.
-    @Test func notAPersonSuppressesARepeatedStationaryFalsePositive() async throws {
-        let zone = rectZone("Square", 0, 0.45, 0.55, 0.55)
-        let s = try setup(zones: [zone])
-        let runner = ModelRunner()
-        try await runner.load(from: .main, computeUnits: .cpuAndNeuralEngine)
-        let pb = try toNV12(try loadBGRA("people_pigeons.jpg"))
-        var filters = FilterSettings.strict
-        filters.cooldownSeconds = 5 // the statue re-fires every 5 s instead of 30 (shorter test)
-        filters.rearmAfterSeconds = 1
-        s.camera.updateSettings { $0.filters = filters }
-
-        /// 20 s of a still scene at 5 fps through the real chain; returns the events.
-        func run() async throws -> [TriggerEvent] {
-            let p = FrameProcessor(runner: runner, config: EngineConfig(s.camera.settings))
-            let t0 = ContinuousClock.now
-            var events: [TriggerEvent] = []
-            for i in 0..<100 {
-                let frame = Frame(pixelBuffer: pb, receivedAt: t0 + .milliseconds(200 * i))
-                let out = try await p.process(frame, fullRes: nil)
-                for e in out.engine.events {
-                    events.append(e)
-                    s.detection.onTrigger = { _ in .play }
-                    s.detection.handle(e, snapshot: frame)
-                }
-            }
-            return events
-        }
-
-        let before = try await run()
-        #expect(before.count >= 3) // fires again and again: the "repeated" false positive
-        try await waitForSaves(s.library, count: before.count)
-        #expect(s.library.snapshots.count == before.count)
-
-        // the owner presses "Not a person" on each distinct box in the library (one per still "person" that fired)
-        var marked = 0
-        for snap in s.library.snapshots where !s.camera.settings.falsePositives.contains(where: { Geometry.iou($0.rect, snap.box) >= 0.6 }) {
-            s.library.setNotPerson(snap, true)
-            marked += 1
-        }
-        #expect(marked >= 1 && s.camera.settings.falsePositives.count == marked)
-        #expect(s.camera.settings.falsePositives.allSatisfy { $0.snapshotID != nil && $0.zoneName == "Square" })
-        #expect(EngineConfig(s.camera.settings).falsePositives.count == marked) // reaches the engine
-        #expect(s.library.snapshots.filter(\.notPerson).count == marked)
-
-        var after = try await run()
-        // a still box elsewhere in the zone may fire once it is the best candidate left: mark it too, like the owner would
-        var rounds = 0
-        while !after.isEmpty && rounds < 10 {
-            try await waitForSaves(s.library, count: s.library.snapshots.count)
-            for e in after where !s.camera.settings.falsePositives.contains(where: { Geometry.iou($0.rect, e.rect) >= 0.6 }) {
-                if let snap = s.library.snapshots.first(where: { $0.box == e.rect }) { s.library.setNotPerson(snap, true) }
-            }
-            after = try await run()
-            rounds += 1
-        }
-        print("not a person: \(before.count) triggers before, \(s.camera.settings.falsePositives.count) boxes marked, \(after.count) after (\(rounds) extra rounds)")
-        #expect(after.isEmpty)
-        // none of the marked boxes ever fired again after being marked
-        for fp in s.camera.settings.falsePositives { #expect(!after.contains { Geometry.iou($0.rect, fp.rect) >= 0.6 }) }
-
-        // undo on one snapshot takes its box out of the list again
-        let marked1 = s.library.snapshots.first { $0.notPerson }
-        let one = try #require(marked1)
-        s.library.setNotPerson(one, false)
-        #expect(!s.camera.settings.falsePositives.contains { $0.snapshotID == one.id })
-        s.library.clearFalsePositives()
-        #expect(s.camera.settings.falsePositives.isEmpty && s.library.snapshots.allSatisfy { !$0.notPerson })
-    }
 }
