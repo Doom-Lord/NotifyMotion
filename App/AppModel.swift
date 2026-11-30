@@ -21,7 +21,9 @@ final class AppModel {
     let sound: SoundController
     let library: LibraryController
     let zoneEditor = ZoneEditorModel()
-    let loginItem = LoginItemController()
+    let loginItem: LoginItemController
+    /// Settings pages with unsaved edits (Save button) and the window's close question.
+    let settingsSession: SettingsSession
     private let runner: ModelRunner
     private var started = false
 
@@ -40,6 +42,9 @@ final class AppModel {
         self.detection = detection
         self.sound = sound
         self.library = library
+        let loginItem = LoginItemController()
+        self.loginItem = loginItem
+        settingsSession = SettingsSession(loginItem: loginItem)
     }
 
     func start() async {

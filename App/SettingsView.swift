@@ -43,18 +43,22 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        NavigationSplitView {
-            List(panes, selection: Binding(get: { model.settingsPane }, set: { if let p = $0 { model.settingsPane = p } })) { pane in
-                Label(pane.title, systemImage: pane.icon).tag(pane)
+        let session = model.settingsSession
+        HStack(spacing: 0) {
+            SettingsSidebar(panes: panes, selection: model.settingsPane,
+                            unsaved: { session.hasUnsavedChanges($0) }) { pane in
+                guard pane != model.settingsPane else { return }
+                session.confirmLeaving(model.settingsPane) { model.settingsPane = pane }
             }
-            .navigationSplitViewColumnWidth(min: 170, ideal: 180, max: 220)
-            .toolbar(removing: .sidebarToggle)
-        } detail: {
+            Divider()
             page(model.settingsPane)
-                .navigationTitle(model.settingsPane.title)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .background(SettingsColors.content)
         }
-        .frame(minWidth: 760, idealWidth: 840, minHeight: 600, idealHeight: 720)
+        .navigationTitle("Settings")
+        .frame(width: 960, height: 800)
+        .background(SettingsWindowHook(session: session))
+        .onChange(of: session.unsavedPanes) { session.updateEditedMark() }
         .onChange(of: model.camera.settings.onboardingCompleted) { _, done in
             if done, model.settingsPane == .gettingStarted { model.settingsPane = .general }
         }
@@ -179,57 +183,119 @@ private struct CameraSettingsView: View {
     }
 }
 
+/// Settings → General: start at login (Save), the guide, how the app runs in the background.
+@MainActor
+@Observable
+final class GeneralSettingsEditor: SettingsPageEditor {
+    var draft: SettingsDraft<Bool>
+    private(set) var saveError: String?
+    private let login: LoginItemController
+
+    init(login: LoginItemController) {
+        self.login = login
+        draft = SettingsDraft(login.enabled)
+    }
+
+    var hasUnsavedChanges: Bool { draft.hasUnsavedChanges }
+
+    /// The login item can change in System Settings while the page is open.
+    func refresh() {
+        login.refresh()
+        draft.rebase(login.enabled)
+    }
+
+    func save() {
+        login.set(draft.value)
+        saveError = login.error
+        draft.markSaved(login.enabled)
+    }
+
+    func revert() {
+        draft.revert()
+        saveError = nil
+    }
+}
+
 private struct GeneralSettingsView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         let login = model.loginItem
-        Form {
-            Section {
-                Toggle("Start NotifyMotion at login", isOn: Binding(get: { login.enabled }, set: { login.set($0) }))
-                if login.needsApproval {
-                    HStack {
-                        Text("Turn NotifyMotion on in System Settings → General → Login Items.")
-                            .font(.callout).foregroundStyle(.orange)
-                        Spacer()
-                        Button("Open Login Items") {
-                            SMAppService.openSystemSettingsLoginItems()
+        let editor = model.settingsSession.general
+        @Bindable var e = editor
+        SettingsPage(editor: editor, help: Self.help) {
+            SettingsForm {
+                LabeledContent("Startup:") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 6) {
+                            Toggle("Start NotifyMotion at login", isOn: $e.draft.value)
+                            InfoButton(model.camera.settings.rtsp.rememberLogin
+                                       ? "At login NotifyMotion opens its window and reconnects to the camera with the login saved in the Keychain."
+                                       : "At login NotifyMotion opens its window and asks for the camera login, unless you ticked “Remember the login” in the login sheet.")
+                        }
+                        if login.needsApproval {
+                            Text("Turn NotifyMotion on in System Settings → General → Login Items.")
+                                .font(.callout).foregroundStyle(.orange)
+                            Button("Open Login Items…") { SMAppService.openSystemSettingsLoginItems() }
                         }
                     }
                 }
-                if let e = login.error {
-                    Text(e).font(.callout).foregroundStyle(.red)
+                LabeledContent("Guide:") {
+                    Button("Show the Getting Started Guide Again") {
+                        model.camera.updateSettings { $0.onboardingCompleted = false }
+                        model.settingsPane = .gettingStarted
+                    }
+                    .disabled(!model.camera.settings.onboardingCompleted)
                 }
-            } header: {
-                Text("Startup")
-            } footer: {
-                Text(model.camera.settings.rtsp.rememberLogin
-                     ? "At login NotifyMotion opens its window and reconnects to the camera with the login saved in the Keychain."
-                     : "At login NotifyMotion opens its window and asks for the camera login, unless you ticked “Remember the login” in the login sheet.")
-                    .foregroundStyle(.secondary)
-            }
-            Section {
-                Button("Show the Getting Started Guide Again") {
-                    model.camera.updateSettings { $0.onboardingCompleted = false }
-                    model.settingsPane = .gettingStarted
+                SettingsSectionHeader("Running in the background")
+                LabeledContent("Closing the window:") { Text("keeps NotifyMotion running") }
+                LabeledContent("While armed:") { Text("the Mac doesn't idle-sleep (the display may)") }
+                LabeledContent("Quit:") {
+                    HStack(spacing: 6) {
+                        Text("menu-bar icon → Quit, or ⌘Q")
+                        InfoButton("The shield in the menu bar shows whether NotifyMotion is armed and lets you arm, disarm, stop a sound or open the window.")
+                    }
                 }
-                .disabled(!model.camera.settings.onboardingCompleted)
-            } footer: {
-                Text("Settings → Getting Started: camera, zones, sounds.")
-                    .foregroundStyle(.secondary)
             }
-            Section {
-                LabeledContent("Closing the window", value: "keeps NotifyMotion running")
-                LabeledContent("While armed", value: "the Mac doesn't idle-sleep (the display may)")
-                LabeledContent("Quit", value: "menu-bar icon → Quit, or ⌘Q")
-            } header: {
-                Text("Running in the background")
-            } footer: {
-                Text("The shield in the menu bar shows whether NotifyMotion is armed and lets you arm, disarm, stop a sound or open the window.")
-                    .foregroundStyle(.secondary)
+            .toggleStyle(.checkbox)
+        }
+        .onAppear { editor.refresh() }
+    }
+
+    static let help = """
+        Start at login takes effect when you press Save. macOS may ask you to allow NotifyMotion in \
+        System Settings → General → Login Items.
+
+        Closing the window keeps NotifyMotion running in the menu bar, so detection and alarms carry on. \
+        Quit from the menu-bar icon or with ⌘Q.
+        """
+}
+
+/// Gives the Settings session the window (sheets, close button dot) and lets it stop the window
+/// closing while there are unsaved changes.
+private struct SettingsWindowHook: NSViewRepresentable {
+    let session: SettingsSession
+
+    func makeNSView(context: Context) -> WindowReporter {
+        let view = WindowReporter()
+        view.onWindow = { [weak session] window in
+            guard let session else { return }
+            session.window = window
+            if let window {
+                SettingsWindowCloseGuard.install(on: window) { [weak session] w in session?.windowShouldClose(w) ?? true }
             }
         }
-        .formStyle(.grouped)
-        .onAppear { login.refresh() }
+        return view
+    }
+
+    func updateNSView(_ view: WindowReporter, context: Context) {}
+}
+
+final class WindowReporter: NSView {
+    var onWindow: ((NSWindow?) -> Void)?
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        onWindow?(window)
     }
 }
