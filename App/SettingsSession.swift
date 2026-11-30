@@ -101,6 +101,13 @@ final class SettingsSession {
                     snd.updateSound(z.id) { $0 = z.sound }
                 }
             }
+            if new.line != old.line {
+                let before = det.line
+                det.updateLine { $0 = new.mergedLine(into: $0, keepSound: true) }
+                if let l = new.line, let live = before, live.id == l.id, live.sound != l.sound {
+                    snd.updateSound(l.id) { $0 = l.sound }
+                }
+            }
             return nil
         }
         sounds = SliceEditor(read: { SoundPage(cam.settings) }) { new, old in

@@ -97,10 +97,10 @@ struct DevicePicker: View {
 
 // MARK: - Per zone
 
-/// A zone's sound controls as Settings rows, editing the Zones page's draft of the zone.
-struct ZoneSoundRows: View {
+/// The zone's or the line's sound controls as Settings rows, editing the Detection page's draft of it.
+struct ZoneSoundRows<Source: AlarmSource>: View {
     @Environment(SoundController.self) private var sound
-    @Binding var zone: Zone
+    @Binding var zone: Source
     @State private var importing = false
 
     var body: some View {
@@ -131,7 +131,7 @@ struct ZoneSoundRows: View {
                     }
                 } else {
                     Button { sound.test(zone) } label: { Image(systemName: "speaker.wave.2.fill") }
-                        .help("Plays this zone's sound now, as set here, the way a trigger would (also when disarmed).")
+                        .help("Plays this \(Source.kindName)'s sound now, as set here, the way a trigger would (also when disarmed).")
                         .accessibilityLabel("Test Sound")
                 }
             }
@@ -181,7 +181,7 @@ struct ZoneSoundRows: View {
         if sound.tapo.settings.enabled {
             SettingsRow("Tapo hub") {
                 Toggle("Also ring the hub's siren", isOn: $zone.sound.ringsHub)
-                    .help("Also ring the Tapo hub's siren when this zone triggers (Settings → Tapo Hub).")
+                    .help("Also ring the Tapo hub's siren when this \(Source.kindName) triggers (Settings → Tapo Hub).")
             }
         }
         EmptyView()
@@ -192,7 +192,7 @@ struct ZoneSoundRows: View {
             }
     }
 
-    private static let importTag = "\u{0}import"
+    private static var importTag: String { "\u{0}import" }
 }
 
 extension SoundLibrary.Kind: CaseIterable {

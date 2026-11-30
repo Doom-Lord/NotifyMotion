@@ -56,7 +56,7 @@ private struct PreviewContextMenu: View {
         Button(model.sound.armed ? "Disarm" : "Arm") { model.sound.toggleArmed() }
         if model.sound.isPlaying { Button("Stop Sound") { model.sound.stopAll() } }
         Divider()
-        Button("Zone…") { open(.detection) }
+        Button("Zone and Line…") { open(.detection) }
         Button("Camera…") { open(.camera) }
         Button("Settings…") { openSettings() }
         Divider()
@@ -180,7 +180,7 @@ private struct FailureView: View {
     }
 }
 
-/// The zone over the main picture, with the shape editor (draws and takes clicks while editing).
+/// The zone and the line over the main picture, with the shape editor (draws and takes clicks while editing).
 private struct ZonesLayer: View {
     @Environment(CameraController.self) private var camera
     @Environment(DetectionController.self) private var detection
@@ -189,6 +189,7 @@ private struct ZonesLayer: View {
     var body: some View {
         let size = CGSize(width: camera.previewStats.width, height: camera.previewStats.height)
         ZonesOverlay(zone: detection.zone, flashing: detection.zone.map { detection.flashing.contains($0.id) } ?? false,
+                     line: detection.line, lineFlashing: detection.line.map { detection.flashing.contains($0.id) } ?? false,
                      contentSize: camera.state.isLive ? size : .zero, editorModel: editor, detection: detection)
     }
 }

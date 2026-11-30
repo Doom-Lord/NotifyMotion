@@ -21,17 +21,23 @@ struct DetectionSettingsView: View {
                         SettingsNote("Draw the zone on the ground where people walk. A person counts when their feet are inside.")
                     }
                 }
+                SettingsSectionHeader("Line")
+                if let live = detection.line, let line = Binding($e.draft.value.line), line.wrappedValue.id == live.id {
+                    LineDetail(line: line, live: live, filters: e.draft.value.filters)
+                } else {
+                    NewLineRow()
+                }
                 SettingsSectionHeader("Detection")
                 SettingsRow("Min confidence") {
                     HStack(spacing: 6) {
                         StepperValue($e.draft.value.filters.minScore, in: FilterSettings.scoreRange, step: 0.05) { Self.percent($0) }
-                        InfoButton("Score a person box needs to count (the zone can set its own).")
+                        InfoButton("Score a person box needs to count (the zone and the line can set their own).")
                     }
                 }
                 SettingsRow("Second look") {
                     HStack(spacing: 6) {
                         StepperValue($e.draft.value.filters.secondLookScore, in: FilterSettings.scoreRange, step: 0.05) { Self.percent($0) }
-                        InfoButton("Before the zone fires, the person is checked again on a sharper crop of the full picture. It must score at least this and beat every other kind of object there (a pigeon, a dog). A failed check is retried after 3 s while someone is still inside.")
+                        InfoButton("Before the zone or the line fires, the person is checked again on a sharper crop of the full picture. It must score at least this and beat every other kind of object there (a pigeon, a dog). A failed check in the zone is retried after 3 s while someone is still inside; a failed crossing doesn't fire.")
                     }
                 }
                 SettingsRow("Detect rate") {
@@ -54,8 +60,11 @@ struct DetectionSettingsView: View {
     static func percent(_ v: Double) -> String { "\(Int((v * 100).rounded())) %" }
 
     static let help = """
-        Draw Zone… and Edit Shape draw on the main window's picture; a shape is kept as soon as you finish \
-        it, and Delete Zone removes the zone at once.
+        Draw Zone…, Draw Line…, Edit Shape and Edit Line draw on the main window's picture; a shape is kept \
+        as soon as you finish it, and Delete Zone / Delete Line remove it at once.
+
+        The line fires when a person's feet cross it. Its two sides are labelled A and B on the picture; \
+        Direction chooses which crossings count.
 
         Everything else on this page takes effect when you press Save. The speaker button plays the sound \
         as set here, before you save.
@@ -67,7 +76,7 @@ struct DetectionSettingsView: View {
         guard case .loaded = model.modelStatus else { return "model not loaded" }
         let persons = detection.personCount, birds = detection.birdCount
         var text = "\(persons) \(persons == 1 ? "person" : "people")"
-        if detection.zone != nil { text += ", \(detection.countingCount) in the zone" }
+        if detection.zone != nil || detection.line != nil { text += ", \(detection.countingCount) counting" }
         if detection.settings.showDebugOverlay { text += " · \(birds) \(birds == 1 ? "bird" : "birds")" }
         return text
     }
@@ -158,26 +167,11 @@ private struct ZoneDetail: View {
                 .help("Deletes the zone at once")
             }
         }
-        SettingsSectionHeader("Sound")
+        SettingsSectionHeader("Zone sound")
         ZoneSoundRows(zone: $zone)
-        SettingsSectionHeader("Rules")
-        SettingsRow("Min confidence") {
-            HStack(spacing: 6) {
-                StepperValue(Binding(get: { zone.minScore ?? filters.minScore },
-                                     set: { zone.minScore = FilterSettings.clampScore($0) }),
-                             in: FilterSettings.scoreRange, step: 0.05) { DetectionSettingsView.percent($0) }
-                if zone.minScore != nil {
-                    Text("custom")
-                        .font(.caption2.weight(.medium))
-                        .padding(.horizontal, 5).padding(.vertical, 1)
-                        .background(Capsule().fill(Color.accentColor.opacity(0.15)))
-                        .foregroundStyle(Color.accentColor)
-                    Button("Use Default") { zone.minScore = nil }
-                        .controlSize(.small)
-                }
-                InfoButton("Score a person in this zone needs. By default the Min confidence under Detection below.")
-            }
-        }
+        SettingsSectionHeader("Zone rules")
+        MinScoreRow(minScore: $zone.minScore, global: filters.minScore,
+                    info: "Score a person in this zone needs. By default the Min confidence under Detection below.")
         SettingsRow("Cooldown") {
             HStack(spacing: 6) {
                 StepperValue($zone.cooldownSeconds, in: Zone.cooldownRange, step: 5) { "\(Int($0)) s" }
@@ -186,13 +180,129 @@ private struct ZoneDetail: View {
         }
     }
 
-    private var activityText: String {
-        if detection.flashing.contains(zone.id) { return "Triggered!" }
-        guard let a = detection.activity[zone.id], let last = a.lastEvent else {
-            return live.enabled ? "No triggers yet" : "Off"
+    private var activityText: String { activity(of: zone.id, enabled: live.enabled, detection: detection, sound: sound) }
+}
+
+/// "Last trigger 14:03:22 · 3 this session" for the zone or the line.
+@MainActor
+private func activity(of id: UUID, enabled: Bool, detection: DetectionController, sound: SoundController) -> String {
+    if detection.flashing.contains(id) { return "Triggered!" }
+    guard let a = detection.activity[id], let last = a.lastEvent else {
+        return enabled ? "No triggers yet" : "Off"
+    }
+    let outcome = sound.lastDecision[id].map { $0 == .play ? "" : " (\($0.label))" } ?? ""
+    return "Last trigger \(last.formatted(date: .omitted, time: .standard))\(outcome) · \(a.count) this session"
+}
+
+/// The zone's or the line's own confidence, or the global one.
+private struct MinScoreRow: View {
+    @Binding var minScore: Double?
+    let global: Double
+    let info: String
+
+    var body: some View {
+        SettingsRow("Min confidence") {
+            HStack(spacing: 6) {
+                StepperValue(Binding(get: { minScore ?? global },
+                                     set: { minScore = FilterSettings.clampScore($0) }),
+                             in: FilterSettings.scoreRange, step: 0.05) { DetectionSettingsView.percent($0) }
+                if minScore != nil {
+                    Text("custom")
+                        .font(.caption2.weight(.medium))
+                        .padding(.horizontal, 5).padding(.vertical, 1)
+                        .background(Capsule().fill(Color.accentColor.opacity(0.15)))
+                        .foregroundStyle(Color.accentColor)
+                    Button("Use Default") { minScore = nil }
+                        .controlSize(.small)
+                }
+                InfoButton(info)
+            }
         }
-        let outcome = sound.lastDecision[zone.id].map { $0 == .play ? "" : " (\($0.label))" } ?? ""
-        return "Last trigger \(last.formatted(date: .omitted, time: .standard))\(outcome) · \(a.count) this session"
+    }
+}
+
+/// No line yet: what it is, and Draw Line….
+private struct NewLineRow: View {
+    @Environment(CameraController.self) private var camera
+    @Environment(ZoneEditorModel.self) private var editor
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        SettingsRow("Line") {
+            VStack(alignment: .leading, spacing: 6) {
+                SettingsNote("Draw a line people cross, such as a gate or a path. It fires when a person's feet cross it, in the direction you choose.")
+                Button("Draw Line…") {
+                    editor.begin(line: nil)
+                    openWindow(id: WindowID.main)
+                }
+                .disabled(editor.isEditing || !camera.state.isLive)
+                .help(camera.state.isLive ? "Draw the line on the main window's picture" : "Connect to the camera first")
+            }
+        }
+    }
+}
+
+/// The line's settings (the page's draft of it; `live` is the line as saved, for its endpoints).
+private struct LineDetail: View {
+    @Environment(DetectionController.self) private var detection
+    @Environment(SoundController.self) private var sound
+    @Environment(ZoneEditorModel.self) private var editor
+    @Environment(CameraController.self) private var camera
+    @Environment(\.openWindow) private var openWindow
+    @Binding var line: CrossingLine
+    let live: CrossingLine
+    let filters: FilterSettings
+
+    var body: some View {
+        SettingsRow("Line") {
+            HStack(spacing: 8) {
+                Image(systemName: "line.diagonal").foregroundStyle(Color(CrossingLine.color))
+                TextField("", text: $line.name, prompt: Text("Name"))
+                    .frame(width: 220)
+                Toggle("On", isOn: $line.enabled)
+            }
+        }
+        SettingsRow("Direction") {
+            HStack(spacing: 6) {
+                Picker("", selection: $line.direction) {
+                    ForEach(CrossingLine.Direction.allCases) { Text($0.label).tag($0) }
+                }
+                .labelsHidden()
+                .fixedSize()
+                InfoButton("Which crossings fire. The picture shows the line's two sides as A and B, with an arrow for the direction that counts. Each person fires at most once per direction.")
+            }
+        }
+        SettingsRow("Activity") {
+            Text(activity(of: line.id, enabled: live.enabled, detection: detection, sound: sound))
+                .foregroundStyle(detection.flashing.contains(line.id) ? .red : .secondary)
+        }
+        SettingsRow("Shape") {
+            HStack {
+                Button("Edit Line") {
+                    editor.begin(line: live)
+                    openWindow(id: WindowID.main)
+                }
+                .disabled(editor.isEditing || !camera.state.isLive)
+                .help("Move the line's ends on the main window's picture")
+                Button("Delete Line", role: .destructive) {
+                    sound.stop(line.id)
+                    detection.updateLine { $0 = nil }
+                }
+                .disabled(editor.isEditing)
+                .help("Deletes the line at once")
+            }
+        }
+        SettingsSectionHeader("Line sound")
+        ZoneSoundRows(zone: $line)
+        SettingsSectionHeader("Line rules")
+        MinScoreRow(minScore: $line.minScore, global: filters.minScore,
+                    info: "Score a person crossing the line needs. By default the Min confidence under Detection below.")
+        SettingsRow("Cooldown") {
+            HStack(spacing: 6) {
+                StepperValue($line.cooldownSeconds, in: CrossingLine.cooldownRange, step: 5) { "\(Int($0)) s" }
+                InfoButton("Quiet time after the line fires: nobody else's crossing fires it until then.")
+            }
+        }
     }
 }
 

@@ -38,8 +38,9 @@ actor SnapshotStore: ModelActor {
     nonisolated static func prepare(_ r: SnapshotRequest, id: UUID = UUID(), date: Date? = nil) throws -> Prepared {
         let date = date ?? r.event.date
         let score = Double(r.event.score)
-        let out = try SnapshotRenderer.render(r.frame, box: r.event.rect, zonePoints: r.zonePoints, color: r.zoneColor,
-                                              label: SnapshotRenderer.label(score: score, zoneName: r.event.zoneName, date: date))
+        let name = r.event.zoneName + (r.event.crossing.map { " \($0.label)" } ?? "")
+        let out = try SnapshotRenderer.render(r.frame, box: r.event.rect, zonePoints: r.zonePoints, line: r.line, color: r.zoneColor,
+                                              label: SnapshotRenderer.label(score: score, zoneName: name, date: date))
         let info = SnapshotInfo(id: id, date: date, day: SnapshotInfo.dayFolder(for: date), zoneID: r.event.zoneID,
                                 zoneName: r.event.zoneName, zoneColor: r.zoneColor, score: score,
                                 secondLookScore: Double(r.event.secondLookScore), box: r.event.rect,

@@ -93,6 +93,8 @@ struct SnapshotRequest: Sendable {
     var event: TriggerEvent
     var zoneColor: ZoneColor
     var zonePoints: [CGPoint]
+    /// Set for a line event: drawn instead of the zone.
+    var line: CrossingLine? = nil
     var soundName: String
     var frame: Frame
 }

@@ -87,8 +87,8 @@ struct LibraryView: View {
                 ContentUnavailableView(library.snapshots.isEmpty ? "No snapshots yet" : "No snapshots match",
                                        systemImage: "photo.on.rectangle.angled",
                                        description: Text(library.snapshots.isEmpty
-                                                         ? "A snapshot is saved each time a zone plays its sound (arm the alarm first)."
-                                                         : "Change the zone or date filter."))
+                                                         ? "A snapshot is saved each time the zone or the line plays its sound (arm the alarm first)."
+                                                         : "Change the trigger or date filter."))
             } else {
                 grid(items)
             }
@@ -197,11 +197,11 @@ struct LibraryView: View {
 
     @ToolbarContentBuilder private func toolbar(_ items: [SnapshotInfo]) -> some ToolbarContent {
         ToolbarItemGroup(placement: .navigation) {
-            Picker("Zone", selection: $zoneFilter) {
-                Text("All zones").tag(UUID?.none)
+            Picker("Trigger", selection: $zoneFilter) {
+                Text("All triggers").tag(UUID?.none)
                 ForEach(zones, id: \.id) { z in Text(z.name).tag(UUID?.some(z.id)) }
             }
-            .help("Show one zone only")
+            .help("Show the zone or the line only")
             Picker("Date", selection: $dateFilter) {
                 ForEach(DateFilter.allCases) { Text($0.label).tag($0) }
             }
@@ -390,7 +390,7 @@ struct SnapshotDetails: View {
         Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 4) {
             row("Time", s.date.formatted(date: .abbreviated, time: .standard))
             GridRow {
-                Text("Zone").foregroundStyle(.secondary)
+                Text("Trigger").foregroundStyle(.secondary)
                 HStack(spacing: 5) { Circle().fill(s.zoneColor.color).frame(width: 8, height: 8); Text(s.zoneName) }
             }
             row("Confidence", "\(Int((s.score * 100).rounded())) %")

@@ -37,13 +37,13 @@ final class DetectionController {
     @ObservationIgnored var overlaySink: ((OverlayFrame?) -> Void)?
     /// Pipeline numbers for the status bar and debug HUD (1 Hz).
     private(set) var stats = DetectionPipeline.Stats()
-    /// Persons that count in the zone / all persons ≥ minScore / birds in the latest result; assigned only when they change.
+    /// Persons that count (in the zone or crossing the line) / all persons ≥ minScore / birds in the latest result; assigned only when they change.
     private(set) var personCount = 0
     private(set) var countingCount = 0
     private(set) var birdCount = 0
-    /// Per zone: last trigger and count this session.
+    /// Per zone / line: last trigger and count this session.
     private(set) var activity: [UUID: ZoneActivity] = [:]
-    /// Zones flashing right now (fired in the last 3 s).
+    /// The zone and / or line flashing right now (fired in the last 3 s).
     private(set) var flashing: Set<UUID> = []
     private(set) var recentEvents: [TriggerEvent] = []
 
@@ -70,6 +70,7 @@ final class DetectionController {
     var settings: AppSettings.DetectionSettings { camera.settings.detection }
     var filters: FilterSettings { camera.settings.filters }
     var zone: Zone? { camera.settings.zone }
+    var line: CrossingLine? { camera.settings.line }
 
     /// Call once the model is loaded.
     func start() {
@@ -112,6 +113,21 @@ final class DetectionController {
         pushConfig()
     }
 
+    func updateLine(_ change: (inout CrossingLine?) -> Void) {
+        camera.updateSettings { s in
+            change(&s.line)
+            s.line = s.line.map { $0.sanitized() }
+        }
+        pushConfig()
+    }
+
+    /// A new line, both ways, with the default name and the doorbell sound.
+    func newLine(start: CGPoint, end: CGPoint) -> CrossingLine {
+        var line = CrossingLine(name: "Line", start: start, end: end)
+        line.sound = ZoneSound(soundID: "builtin:doorbell")
+        return line
+    }
+
     /// A new zone with the default name and the doorbell sound.
     func newZone(points: [CGPoint]) -> Zone {
         var zone = Zone(name: "Zone", points: points)
@@ -125,7 +141,7 @@ final class DetectionController {
         pushedConfig = config
         let pipeline = self.pipeline
         Task { await pipeline?.setConfig(config) }
-        Log.zone.notice("config: zone \(config.zone == nil ? "none" : "on", privacy: .public)")
+        Log.zone.notice("config: zone \(config.zone == nil ? "none" : "on", privacy: .public), line \(config.line.map { $0.direction.label } ?? "none", privacy: .public)")
     }
 
     // MARK: - Private

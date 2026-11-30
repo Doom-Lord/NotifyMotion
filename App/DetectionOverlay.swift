@@ -3,8 +3,8 @@ import AppKit
 import QuartzCore
 import SwiftUI
 
-/// Boxes over the live preview (PRD §3): `person 87%` in green when it is inside a zone and counts,
-/// grey when it is detected but ignored (outside the zones or filtered). The debug overlay adds the
+/// Boxes over the live preview (PRD §3): `person 87%` in green when it counts (feet in the zone, or
+/// crossing the line this frame), grey when it is detected but ignored. The debug overlay adds the
 /// reason next to each grey box, birds, low-score persons, the detect region (ROI crop) and a HUD.
 ///
 /// The boxes are Core Animation layers in a plain NSView that the `DetectionController` feeds
@@ -38,7 +38,7 @@ struct DetectionOverlay: View {
         var note: String?
     }
 
-    /// Green = counts in the zone; grey = ignored. Low-score boxes and reasons only in the debug overlay.
+    /// Green = counts (zone or line crossing); grey = ignored. Low-score boxes and reasons only in the debug overlay.
     static func style(for a: PersonAnnotation, debug: Bool) -> Style? {
         guard let why = a.rejection else { return Style(color: .systemGreen, note: debug ? a.note : nil) }
         if why == .lowScore { return debug ? Style(color: .systemGray, dashed: true, note: why.label) : nil }

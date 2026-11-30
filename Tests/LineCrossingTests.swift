@@ -240,3 +240,78 @@ struct LineEngineTests {
         #expect(try SettingsStore.decode(SettingsStore.encode(s)).line == nil)
     }
 }
+
+@Suite("Line editor")
+struct LineEditorTests {
+    let scale = CGSize(width: 1000, height: 500)
+
+    @Test func twoClicksDrawTheLine() {
+        var e = LineEditor()
+        e.mouseDown(CGPoint(x: 0.2, y: 0.5), scale: scale)
+        e.mouseUp(CGPoint(x: 0.2, y: 0.5), scale: scale)
+        #expect(e.phase == .drawing && !e.canFinish)
+        e.mouseDragged(CGPoint(x: 0.5, y: 0.5))
+        #expect(e.hover == CGPoint(x: 0.5, y: 0.5))
+        e.mouseDown(CGPoint(x: 0.8, y: 0.6), scale: scale)
+        e.mouseUp(CGPoint(x: 0.8, y: 0.6), scale: scale)
+        #expect(e.phase == .editing && e.canFinish)
+        #expect(e.start == CGPoint(x: 0.2, y: 0.5) && e.end == CGPoint(x: 0.8, y: 0.6) && e.hover == nil)
+    }
+
+    @Test func pressAndDragDrawsInOneGo() {
+        var e = LineEditor()
+        e.mouseDown(CGPoint(x: 0.1, y: 0.1), scale: scale)
+        e.mouseDragged(CGPoint(x: 0.4, y: 0.3))
+        e.mouseUp(CGPoint(x: 0.4, y: 0.3), scale: scale)
+        #expect(e.phase == .editing && e.end == CGPoint(x: 0.4, y: 0.3))
+        // a tiny drag is a click: only P1
+        var c = LineEditor()
+        c.mouseDown(CGPoint(x: 0.1, y: 0.1), scale: scale)
+        c.mouseUp(CGPoint(x: 0.105, y: 0.1), scale: scale)
+        #expect(c.phase == .drawing && c.end == nil)
+    }
+
+    @Test func dragAnEndpointAndUndo() {
+        var e = LineEditor(start: CGPoint(x: 0.2, y: 0.5), end: CGPoint(x: 0.8, y: 0.5))
+        e.mouseDown(CGPoint(x: 0.803, y: 0.505), scale: scale) // within 8 pt of P2
+        e.mouseDragged(CGPoint(x: 0.9, y: 0.7))
+        e.mouseUp(CGPoint(x: 0.9, y: 0.7), scale: scale)
+        #expect(e.end == CGPoint(x: 0.9, y: 0.7) && e.start == CGPoint(x: 0.2, y: 0.5))
+        // a click away from both ends changes nothing
+        e.mouseDown(CGPoint(x: 0.5, y: 0.1), scale: scale)
+        e.mouseUp(CGPoint(x: 0.5, y: 0.1), scale: scale)
+        #expect(e.end == CGPoint(x: 0.9, y: 0.7))
+        e.undo()
+        #expect(e.phase == .drawing && e.start != nil)
+        e.undo()
+        #expect(e.start == nil)
+    }
+
+    @Test func tooShortCantFinish() {
+        let e = LineEditor(start: CGPoint(x: 0.5, y: 0.5), end: CGPoint(x: 0.505, y: 0.5))
+        #expect(!e.canFinish)
+    }
+}
+
+@Suite("Line on the Detection page")
+struct LinePageTests {
+    @Test func pageHoldsTheLineWithoutItsEndsAndMerges() {
+        var s = AppSettings()
+        let live = midLine()
+        s.line = live
+        var page = DetectionPage(s)
+        #expect(page.line?.start == .zero && page.line?.name == "Gate")
+        page.line?.direction = .aToB
+        page.line?.cooldownSeconds = 20
+        var moved = live
+        moved.end = CGPoint(x: 0.9, y: 0.6) // dragged on the main window before Save
+        let saved = page.mergedLine(into: moved)
+        #expect(saved?.direction == .aToB && saved?.cooldownSeconds == 20 && saved?.end == moved.end)
+        page.line?.sound.volume = 0.1
+        #expect(page.mergedLine(into: live, keepSound: true)?.sound == live.sound)
+        // deleted meanwhile: saving never brings it back
+        #expect(page.mergedLine(into: nil) == nil)
+        s.line = nil
+        #expect(page.reconciled(with: DetectionPage(s)).line == nil)
+    }
+}

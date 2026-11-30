@@ -119,7 +119,7 @@ final class SoundController {
     /// A zone fired (DetectionController, main actor, unthrottled).
     @discardableResult
     func trigger(_ e: TriggerEvent) -> AlarmPolicy.Decision {
-        guard let zone = zones.first(where: { $0.id == e.zoneID }) else { return .noSound }
+        guard let zone = sources.first(where: { $0.id == e.zoneID }) else { return .noSound }
         let url = library.url(for: zone.sound.soundID, imported: settings.imported)
         let decision = AlarmPolicy.decide(zoneID: zone.id, armed: armed, snooze: snooze, now: Date(), playing: playing,
                                           oneAlarmAtATime: settings.oneAlarmAtATime, hasSound: url != nil || isSpoken(zone.sound.soundID))
@@ -134,13 +134,13 @@ final class SoundController {
 
     /// Plays the zone's sound with its own mode, volume and device, armed or not.
     func test(_ zoneID: UUID) {
-        guard let zone = zones.first(where: { $0.id == zoneID }) else { return }
+        guard let zone = sources.first(where: { $0.id == zoneID }) else { return }
         play(zone, label: "test")
     }
 
-    /// Settings → Zones: plays the zone as shown on the page (unsaved edits included).
-    func test(_ zone: Zone) {
-        play(zone, label: "test")
+    /// Settings → Detection: plays the zone or line as shown on the page (unsaved edits included).
+    func test(_ source: some AlarmSource) {
+        play(source, label: "test")
     }
 
     func stop(_ zoneID: UUID) {
@@ -157,7 +157,7 @@ final class SoundController {
         for id in playing { markStopped(id) }
     }
 
-    private func play(_ zone: Zone, label: String = "") {
+    private func play(_ zone: any AlarmSource, label: String = "") {
         let sound = zone.sound
         guard let url = library.url(for: sound.soundID, imported: settings.imported) else {
             if isSpoken(sound.soundID) {
@@ -200,7 +200,7 @@ final class SoundController {
         case .failed(let key, let token, let reason):
             guard tokens[key] == token else { return }
             markStopped(key)
-            let zone = zones.first { $0.id == key }?.name ?? "Sound"
+            let zone = sources.first { $0.id == key }?.name ?? "Sound"
             message = "\(zone): \(reason)"
         }
     }
@@ -233,7 +233,7 @@ final class SoundController {
     func deviceName(_ uid: String) -> String {
         devices.first { $0.uid == uid }?.name
             ?? (settings.outputDeviceUID == uid ? settings.outputDeviceName : nil)
-            ?? zones.first { $0.sound.outputDeviceUID == uid }?.sound.outputDeviceName
+            ?? sources.first { $0.sound.outputDeviceUID == uid }?.sound.outputDeviceName
             ?? "Unknown device"
     }
 
@@ -252,7 +252,7 @@ final class SoundController {
     private func updateRouting() {
         let global = settings.outputDeviceUID
         var wanted: [UUID: String?] = [:]
-        for zone in zones { wanted[zone.id] = OutputRouting.wantedUID(zone: zone.sound.outputDeviceUID, global: global) }
+        for zone in sources { wanted[zone.id] = OutputRouting.wantedUID(zone: zone.sound.outputDeviceUID, global: global) }
         player.updateRouting(wanted)
     }
 
@@ -260,7 +260,7 @@ final class SoundController {
         OutputRouting.resolve(wanted: settings.outputDeviceUID, devices: devices, systemDefault: systemDefault)
     }
 
-    func resolution(for zone: Zone) -> OutputRouting.Resolution {
+    func resolution(for zone: some AlarmSource) -> OutputRouting.Resolution {
         OutputRouting.resolve(wanted: OutputRouting.wantedUID(zone: zone.sound.outputDeviceUID, global: settings.outputDeviceUID),
                               devices: devices, systemDefault: systemDefault)
     }
@@ -271,31 +271,39 @@ final class SoundController {
         return Fallback(wanted: deviceName(uid), using: globalResolution.device?.name ?? "no output")
     }
 
-    func zoneFallback(_ zone: Zone) -> Fallback? {
+    func zoneFallback(_ zone: some AlarmSource) -> Fallback? {
         guard let uid = zone.sound.outputDeviceUID, !isConnected(uid) else { return nil }
         return Fallback(wanted: deviceName(uid), using: resolution(for: zone).device?.name ?? "no output")
     }
 
     /// Any chosen device (global or a zone's) is missing.
     var anyFallback: Bool {
-        globalFallback != nil || zones.contains { zoneFallback($0) != nil }
+        globalFallback != nil || sources.contains { zoneFallback($0) != nil }
     }
 
-    /// The zone, as a list (nil → empty).
-    private var zones: [Zone] { camera.settings.zone.map { [$0] } ?? [] }
+    /// The zone and the line (whichever exist): everything that plays a sound.
+    private var sources: [any AlarmSource] {
+        var out: [any AlarmSource] = []
+        if let z = camera.settings.zone { out.append(z) }
+        if let l = camera.settings.line { out.append(l) }
+        return out
+    }
 
     // MARK: - Per-zone settings
 
+    /// The zone's or the line's sound (by its id).
     func updateSound(_ zoneID: UUID, _ change: (inout ZoneSound) -> Void) {
-        guard let old = zones.first(where: { $0.id == zoneID })?.sound else { return }
-        camera.updateSettings { s in
-            guard var z = s.zone, z.id == zoneID else { return }
-            change(&z.sound)
-            if let uid = z.sound.outputDeviceUID { z.sound.outputDeviceName = deviceName(uid) }
-            z.sound = z.sound.sanitized()
-            s.zone = z
+        guard let old = sources.first(where: { $0.id == zoneID })?.sound else { return }
+        func edit(_ sound: inout ZoneSound) {
+            change(&sound)
+            if let uid = sound.outputDeviceUID { sound.outputDeviceName = deviceName(uid) }
+            sound = sound.sanitized()
         }
-        guard let new = zones.first(where: { $0.id == zoneID })?.sound else { return }
+        camera.updateSettings { s in
+            if s.zone?.id == zoneID { edit(&s.zone!.sound) }
+            if s.line?.id == zoneID { edit(&s.line!.sound) }
+        }
+        guard let new = sources.first(where: { $0.id == zoneID })?.sound else { return }
         if new.soundID != old.soundID { prepare(new.soundID) }
         if new.outputDeviceUID != old.outputDeviceUID { updateRouting() }
     }
@@ -322,7 +330,7 @@ final class SoundController {
 
     func deleteImported(_ sound: ImportedSound) {
         let id = SoundLibrary.importedID(sound)
-        for z in zones where z.sound.soundID == id {
+        for z in sources where z.sound.soundID == id {
             stop(z.id)
             updateSound(z.id) { $0.soundID = ZoneSound.defaultSoundID }
         }
@@ -340,7 +348,7 @@ final class SoundController {
 
     /// Decodes the zones' sounds ahead of the first trigger and renders missing spoken alerts.
     private func prepareZoneSounds() {
-        for z in zones { prepare(z.sound.soundID) }
+        for z in sources { prepare(z.sound.soundID) }
     }
 
     private func prepare(_ soundID: String) {

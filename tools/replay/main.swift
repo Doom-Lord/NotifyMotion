@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // tools/replay — runs the app's real detection chain (FrameProcessor: ROI crop → YOLOv9 →
-// score → feet in the zone → second look → cooldown) over still images and video clips and prints
+// score → feet in the zone / crossing the line → second look → cooldown) over still images and video clips and prints
 // reject counts per reason and triggers. Used to tune the pigeon defence on the owner's private
 // snapshots in samples/ (never committed). See tools/replay/README.md.
 import AVFoundation
@@ -30,7 +30,7 @@ struct Options {
 func usage() -> Never {
     print("""
     usage: replay [options] <file or folder>...
-      --settings <file>    AppSettings JSON (zone, filters), e.g. the app's settings.json
+      --settings <file>    AppSettings JSON (zone, line, filters), e.g. the app's settings.json
       --whole-frame        one zone covering the whole picture (worst case for pigeons)
       --fps <n>            detect rate (default 5)
       --repeat <n>         frames per still image (default 5 = 1 s at 5 fps)
@@ -92,14 +92,17 @@ if !opt.set.isEmpty {
     settings.filters = try JSONDecoder().decode(FilterSettings.self, from: JSONSerialization.data(withJSONObject: json)).sanitized()
 }
 let config = EngineConfig(settings)
-guard let zone = config.zone else { print("No zone: pass --settings with an enabled zone or --whole-frame"); exit(2) }
+guard config.zone != nil || config.line != nil else {
+    print("No zone or line: pass --settings with an enabled zone or line, or --whole-frame"); exit(2)
+}
+let shapes = [config.zone.map { "zone: \($0.name)" }, config.line.map { "line: \($0.name) (\($0.direction.label))" }].compactMap { $0 }
 
 // MARK: - Model
 
 let runner = ModelRunner()
 let compiled = try await MLModel.compileModel(at: URL(fileURLWithPath: opt.model))
 let info = try await runner.load(compiledModel: compiled, labels: URL(fileURLWithPath: opt.labels))
-print("model \(info.name) \(info.inputWidth)×\(info.inputHeight) on \(info.computeUnits); zone: \(zone.name); detect at \(opt.fps) fps on \(opt.detectSize.map { "\($0.0)x\($0.1) (main frame for crops)" } ?? "full frames")")
+print("model \(info.name) \(info.inputWidth)×\(info.inputHeight) on \(info.computeUnits); \(shapes.joined(separator: ", ")); detect at \(opt.fps) fps on \(opt.detectSize.map { "\($0.0)x\($0.1) (main frame for crops)" } ?? "full frames")")
 
 // MARK: - Frame sources
 
@@ -192,7 +195,7 @@ struct Tally {
             if let r = p.rejection { rejected[r, default: 0] += 1 } else { counted += 1 }
         }
         for v in o.engine.secondLooks { if v.passed { secondPass += 1 } else { secondFail += 1 } }
-        for e in o.engine.events { triggers.append((e.zoneName, t, e.score, e.secondLookScore)) }
+        for e in o.engine.events { triggers.append((e.zoneName + (e.crossing.map { " " + $0.label } ?? ""), t, e.score, e.secondLookScore)) }
     }
 
     mutating func merge(_ o: Tally) {
@@ -223,12 +226,15 @@ let ciContext = CIContext()
         ctx.setStrokeColor(c); ctx.setLineWidth(width)
         ctx.stroke(CGRect(x: r.minX * CGFloat(w), y: (1 - r.maxY) * CGFloat(h), width: r.width * CGFloat(w), height: r.height * CGFloat(h)))
     }
-    do {
-        let z = zone
+    if let z = config.zone {
         let path = CGMutablePath()
         path.addLines(between: z.points.map { CGPoint(x: $0.x * CGFloat(w), y: (1 - $0.y) * CGFloat(h)) })
         path.closeSubpath()
         ctx.addPath(path); ctx.setStrokeColor(CGColor(red: 1, green: 0.6, blue: 0, alpha: 1)); ctx.setLineWidth(2); ctx.strokePath()
+    }
+    if let l = config.line {
+        ctx.setStrokeColor(CGColor(red: 0.04, green: 0.52, blue: 1, alpha: 1)); ctx.setLineWidth(3)
+        ctx.strokeLineSegments(between: [l.start, l.end].map { CGPoint(x: $0.x * CGFloat(w), y: (1 - $0.y) * CGFloat(h)) })
     }
     if let roi = o.engine.roi { box(roi, CGColor(gray: 1, alpha: 0.7), 1) }
     for b in o.engine.birds { box(b.rect, CGColor(red: 0, green: 0.8, blue: 1, alpha: 1)) }
