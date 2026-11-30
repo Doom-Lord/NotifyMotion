@@ -84,8 +84,8 @@ final class LibraryController {
     /// Called by `DetectionController` right after the zone's sound started (decision `.play`).
     func capture(_ e: TriggerEvent, frame: Frame) {
         guard let store else { return }
-        let zone = camera.settings.zones.first { $0.id == e.zoneID }
-        let req = SnapshotRequest(event: e, zoneColor: zone?.color ?? .orange, zonePoints: zone?.points ?? [],
+        let zone = camera.settings.zone.flatMap { $0.id == e.zoneID ? $0 : nil }
+        let req = SnapshotRequest(event: e, zoneColor: Zone.color, zonePoints: zone?.points ?? [],
                                   soundName: zone.map { soundName($0.sound.soundID) } ?? "", frame: frame)
         saving += 1
         Task.detached(priority: .utility) { [weak self] in
@@ -247,9 +247,9 @@ final class LibraryController {
         guard let store else { return }
         let frame = camera.previewHub.latest ?? Self.testPattern()
         guard let frame else { return }
-        var zones = camera.settings.zones.map { ($0.id, $0.name, $0.color, $0.points) }
+        var zones = camera.settings.zone.map { [($0.id, $0.name, Zone.color, $0.points)] } ?? []
         if zones.isEmpty {
-            zones = [(UUID(), "Zone 1", .orange, [CGPoint(x: 0.1, y: 0.5), CGPoint(x: 0.5, y: 0.5), CGPoint(x: 0.5, y: 0.95), CGPoint(x: 0.1, y: 0.95)])]
+            zones = [(UUID(), "Zone", Zone.color, [CGPoint(x: 0.1, y: 0.5), CGPoint(x: 0.5, y: 0.5), CGPoint(x: 0.5, y: 0.95), CGPoint(x: 0.1, y: 0.95)])]
         }
         let now = Date()
         saving += count
@@ -263,8 +263,8 @@ final class LibraryController {
                 let box = CGRect(x: Double.random(in: 0...(1 - h * 0.4), using: &rng), y: Double.random(in: 0...(1 - h), using: &rng),
                                  width: h * 0.4, height: h)
                 let date = now.addingTimeInterval(-days * 86_400 * Double(i) / Double(count))
-                let e = TriggerEvent(zoneID: z.0, zoneName: z.1, trackID: 1000 + i, at: .now, date: date, rect: box,
-                                     medianScore: Float.random(in: 0.7...0.97, using: &rng), secondLookScore: 0.9, isNight: false)
+                let e = TriggerEvent(zoneID: z.0, zoneName: z.1, at: .now, date: date, rect: box,
+                                     score: Float.random(in: 0.7...0.97, using: &rng), secondLookScore: 0.9)
                 let req = SnapshotRequest(event: e, zoneColor: z.2, zonePoints: z.3, soundName: "Simulated", frame: frame)
                 do {
                     let p = try SnapshotStore.prepare(req)

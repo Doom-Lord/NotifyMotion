@@ -5,162 +5,127 @@ import Testing
 
 private final class SettingsFixtureToken {}
 
-/// A settings file written by every earlier phase (schema 1) loads into the current schema
-/// (`AppSettings.currentSchemaVersion`) with its values kept, new fields at their defaults, and the
-/// Getting Started guide not shown.
-@Suite("Settings migration")
+/// Older settings files (schema 4 and before) load into the current schema
+/// (`AppSettings.currentSchemaVersion`): their first enabled zone becomes the zone, everything else that
+/// is gone (second zone, masks, learned boxes, most filters) is dropped, and the file is backed up first.
+@Suite("Settings conversion")
 struct SettingsMigrationTests {
-    func fixture(_ phase: Int) throws -> Data {
-        let url = try #require(Bundle(for: SettingsFixtureToken.self).url(forResource: "settings_phase\(phase)", withExtension: "json"))
+    func fixture(_ name: String) throws -> Data {
+        let url = try #require(Bundle(for: SettingsFixtureToken.self).url(forResource: name, withExtension: "json"))
         return try Data(contentsOf: url)
     }
 
-    func load(_ phase: Int) throws -> AppSettings { try SettingsStore.decode(fixture(phase)) }
+    /// Shaped like a real schema 4 file: an "any overlap" zone with a confidence override and a size
+    /// rule, then a second zone with an imported sound; a mask; default filters.
+    static let twoZonesV4 = #"""
+        {"schemaVersion":4,"onboardingCompleted":true,
+         "filters":{"cooldownSeconds":30,"minScore":0.5,"threshold":0.5,"secondLookScore":0.6,"persistenceFrames":1},
+         "masks":[{"id":"00000000-0000-4000-8000-0000000000aa","name":"Ledge","enabled":true,"points":[[0,0],[0.2,0],[0.2,0.2]]}],
+         "zones":[
+          {"id":"00000000-0000-4000-8000-000000000011","name":"Outside","color":"orange","enabled":true,"rule":"anyOverlap",
+           "threshold":0.55,"minHeight":0.05,"points":[[0.1,0.5],[0.6,0.5],[0.6,0.95],[0.1,0.95]],
+           "sound":{"soundID":"builtin:triple-beep","mode":"once","ringsHub":true,"volume":0.8}},
+          {"id":"00000000-0000-4000-8000-000000000012","name":"Gate","color":"blue","enabled":true,"rule":"feet",
+           "threshold":0.45,"points":[[0.6,0.5],[0.9,0.5],[0.9,0.9]],
+           "sound":{"soundID":"imported:9D1C2B3A-4E5F-4A6B-8C7D-0E1F2A3B4C5D","mode":"once","ringsHub":false}}]}
+        """#
 
-    @Test(arguments: 1...5)
-    func everyEarlierPhaseMigratesToTheCurrentSchema(phase: Int) throws {
-        let s = try load(phase)
-        #expect(s.schemaVersion == AppSettings.currentSchemaVersion)
-        #expect(s.onboardingCompleted) // existing users don't get the first-run guide
-        // saving and loading again is stable
-        let again = try SettingsStore.decode(SettingsStore.encode(s))
-        #expect(again == s)
-    }
-
-    @Test func phase1IgnoresTheWebcamAndTheDroppedTransport() throws {
-        let s = try load(1)
-        #expect(s.rtsp.url == RTSPURL.defaultMain) // a direct camera URL: SecuritySpy only since 2026-11-30
-        #expect(s.detection == AppSettings.DetectionSettings())
-        #expect(s.zones.isEmpty && s.filters == FilterSettings().sanitized() && s.sound == SoundSettings().sanitized())
-        #expect(s.library == LibrarySettings())
+    @Test func theFirstEnabledZoneIsKeptWithItsConfidenceAndSound() throws {
+        let s = try SettingsStore.decode(Data(Self.twoZonesV4.utf8))
+        #expect(s.schemaVersion == AppSettings.currentSchemaVersion && s.onboardingCompleted)
+        let z = try #require(s.zone)
+        #expect(z.id == UUID(uuidString: "00000000-0000-4000-8000-000000000011") && z.name == "Outside" && z.enabled)
+        #expect(z.points.count == 4 && z.minScore == 0.55 && z.cooldownSeconds == 30)
+        #expect(z.sound.soundID == "builtin:triple-beep" && z.sound.ringsHub)
+        #expect(s.filters == FilterSettings())
         let out = try #require(String(data: SettingsStore.encode(s), encoding: .utf8))
-        #expect(!out.contains("transport") && !out.contains("webcam")) // the old UDP/TCP field and the webcam are gone
-    }
-
-    @Test func phase2KeepsDetection() throws {
-        let s = try load(2)
-        #expect(s.detection.fps == 7 && s.detection.showDebugOverlay)
-        #expect(s.rtsp.detectStreamURL == nil) // a Hikvision sub-stream URL can't be used any more
-    }
-
-    @Test func phase3KeepsZonesMasksFiltersAndGetsDefaultSounds() throws {
-        let s = try load(3)
-        #expect(s.zones.map(\.name) == ["Courtyard", "Street"])
-        #expect(s.zones[0].threshold == 0.55 && s.zones[0].rule == .feet && s.zones[0].points.count == 4)
-        #expect(!s.zones[1].enabled && s.zones[1].rule == .anyOverlap && s.zones[1].threshold == nil)
-        #expect(s.zones.allSatisfy { $0.sound == ZoneSound() })
-        #expect(s.masks.first?.name == "Tree")
-        #expect(s.filters.cooldownSeconds == 45 && s.filters.minScore == 0.55 && s.filters.persistenceFrames == 4)
-        #expect(s.filters.minHeight == FilterSettings().minHeight) // missing filter fields keep their defaults
-        #expect(s.sound.armed == false)
-    }
-
-    @Test func phase4KeepsSounds() throws {
-        let s = try load(4)
-        let z = try #require(s.zones.first)
-        #expect(z.sound.mode == .repeatCount && z.sound.repeatCount == 4 && z.sound.gapSeconds == 2 && z.sound.volume == 0.5)
-        #expect(z.sound.soundID == "imported:9D1C2B3A-4E5F-4A6B-8C7D-0E1F2A3B4C5D")
-        #expect(s.sound.armed && s.sound.oneAlarmAtATime && s.sound.loopMaxSeconds == 300)
-        #expect(s.sound.outputDeviceUID == "AppleUSBAudioEngine:Generic:USB speaker:1234:1")
-        #expect(s.sound.imported.first?.name == "Bark")
-        #expect(s.library == LibrarySettings())
-    }
-
-    @Test func phase5KeepsLibrary() throws {
-        let s = try load(5)
-        #expect(s.library.keepDays == 14 && s.library.keepDaysEnabled && !s.library.maxCountEnabled && s.library.maxCount == 500)
-        #expect(s.zones.first?.sound.mode == .loop)
-        #expect(s.filters == FilterSettings().sanitized()) // "filters": {} → all defaults
-    }
-
-    // MARK: - One real file per schema version
-    // settings_v2/v3/v4.json were written by the app's own encoder at the last commit of each schema
-    // (38ebb80 = v1.0, d62543e = v1.1 before zones per source, 80d8c5c = zones per source), from the
-    // same settings: IP camera at 192.168.1.20, zones Gate (45 % override) + Street (off), mask Tree,
-    // one learned box, cooldown 45 s, armed, keep 14 days, Tapo hub at 192.168.1.30. v1 = settings_phase1…5.
-
-    func fixture(_ name: String) throws -> AppSettings {
-        let url = try #require(Bundle(for: SettingsFixtureToken.self).url(forResource: name, withExtension: "json"))
-        return try SettingsStore.decode(Data(contentsOf: url))
-    }
-
-    func expectCommonValues(_ s: AppSettings) throws {
-        #expect(s.schemaVersion == AppSettings.currentSchemaVersion)
-        #expect(s.onboardingCompleted)
-        #expect(s.rtsp.url == RTSPURL.defaultMain && s.rtsp.rememberLogin) // direct camera URLs → SecuritySpy default
-        #expect(s.rtsp.detectStreamURL == nil)
-        #expect(s.detection.fps == 7)
-        #expect(s.filters.cooldownSeconds == 45)
-        #expect(s.sound.armed && s.sound.loopMaxSeconds == 300 && s.library.keepDays == 14)
-        #expect(s.tapo.host == "192.168.1.30" && s.tapo.email == "someone@example.com" && s.tapo.enabled)
+        for gone in ["anyOverlap", "minHeight", "Gate", "Ledge", "masks", "\"zones\"", "persistenceFrames", "threshold"] {
+            #expect(!out.contains(gone), "\(gone) should be gone")
+        }
         #expect(try SettingsStore.decode(SettingsStore.encode(s)) == s) // stable after one save
     }
 
-    @Test func realV1FileMigrates() throws {
-        let s = try load(5)
-        #expect(s.schemaVersion == AppSettings.currentSchemaVersion && s.onboardingCompleted)
-        #expect(s.filters.sensitivity == .balanced) // "filters": {} = the old defaults → Balanced
-        #expect(!s.zones.isEmpty)
-    }
-
-    @Test func realV2FileMigrates() throws {
-        let s = try fixture("settings_v2")
-        try expectCommonValues(s)
-        #expect(s.cameraName.isEmpty)
-        // v3 step: the old defaults written out in full (Strict) become Balanced, other knobs kept
-        #expect(s.filters.sensitivity == .balanced && s.filters.threshold == 0.5 && s.filters.persistenceFrames == 1)
-        // saved with the IP camera live → the shapes stay the camera's
-        #expect(s.zones.map(\.name) == ["Gate", "Street"] && s.zones[0].threshold == 0.45 && !s.zones[1].enabled)
-        #expect(s.masks.map(\.name) == ["Tree"])
-    }
-
-    @Test func realV3FileMigrates() throws {
-        let s = try fixture("settings_v3")
-        try expectCommonValues(s)
-        #expect(s.cameraName == "Shop")
-        #expect(s.filters.sensitivity == .balanced)
-        // saved with the webcam live → its shapes and learned boxes were the webcam's: dropped
-        #expect(s.zones.isEmpty && s.masks.isEmpty)
-    }
-
-    @Test func realV4FileLoadsUnchanged() throws {
-        let s = try fixture("settings_v4")
-        try expectCommonValues(s)
-        #expect(s.cameraName == "Shop" && s.filters.sensitivity == .balanced)
-        // the webcam was live: its own shapes are dropped, the IP camera's (and its learned box) kept
-        #expect(s.zones.map(\.name) == ["Desk"] && s.masks.isEmpty)
-    }
-
-    @Test func oldDefaultFiltersMoveToBalancedHandTunedOnesStay() throws {
-        // a v1.0 file wrote the old defaults (= Strict) out in full, plus one non-preset change
-        var old = AppSettings()
-        old.filters = FilterSettings.strict
-        old.filters.cooldownSeconds = 45
-        var json = try #require(try JSONSerialization.jsonObject(with: SettingsStore.encode(old)) as? [String: Any])
-        json["schemaVersion"] = 2
+    @Test func aDisabledFirstZoneLetsTheNextOneIn() throws {
+        var json = try #require(try JSONSerialization.jsonObject(with: Data(Self.twoZonesV4.utf8)) as? [String: Any])
+        var zones = try #require(json["zones"] as? [[String: Any]])
+        zones[0]["enabled"] = false
+        zones[1]["cooldownSeconds"] = 12
+        json["zones"] = zones
         let s = try SettingsStore.decode(JSONSerialization.data(withJSONObject: json))
-        #expect(s.filters.sensitivity == .balanced && s.filters.persistenceFrames == 1 && s.filters.threshold == 0.5)
-        #expect(s.filters.cooldownSeconds == 45) // only the preset knobs change
-        // a hand-tuned v1.0 file (Custom) is left alone
-        json["filters"] = ["minScore": 0.55, "persistenceFrames": 4]
-        let t = try SettingsStore.decode(JSONSerialization.data(withJSONObject: json))
-        #expect(t.filters.sensitivity == nil && t.filters.minScore == 0.55 && t.filters.persistenceFrames == 4)
-        // Strict picked in v1.1 stays Strict
-        var picked = AppSettings()
-        picked.filters = picked.filters.applying(.strict)
-        #expect(try SettingsStore.decode(SettingsStore.encode(picked)).filters.sensitivity == .strict)
+        let z = try #require(s.zone)
+        #expect(z.name == "Gate" && z.minScore == 0.45 && z.cooldownSeconds == 12 && z.points.count == 3)
+        // none enabled → no zone
+        zones[1]["enabled"] = false
+        json["zones"] = zones
+        #expect(try SettingsStore.decode(JSONSerialization.data(withJSONObject: json)).zone == nil)
     }
 
-    @Test func presetsAreDistinctAndSurviveSanitizing() {
-        #expect(FilterSettings().sensitivity == .balanced)
-        for p in FilterSettings.Sensitivity.allCases {
-            let f = FilterSettings().applying(p)
-            #expect(f.sensitivity == p && f.sanitized() == f)
-        }
+    /// settings_v4.json was written by the app's own encoder at the last schema 4 commit: IP camera at
+    /// 192.168.1.20 with the zone Desk, webcam zones Gate + Street and mask Tree, one learned box,
+    /// cooldown 45 s, armed, keep 14 days, Tapo hub at 192.168.1.30.
+    @Test func realV4FileConverts() throws {
+        let s = try SettingsStore.decode(fixture("settings_v4"))
+        #expect(s.schemaVersion == AppSettings.currentSchemaVersion && s.onboardingCompleted)
+        #expect(s.cameraName == "Shop")
+        #expect(s.rtsp.url == RTSPURL.defaultMain && s.rtsp.rememberLogin) // direct camera URLs → SecuritySpy default
+        #expect(s.rtsp.detectStreamURL == nil)
+        #expect(s.detection.fps == 7)
+        let z = try #require(s.zone) // the IP camera's zone; the webcam's are gone
+        #expect(z.name == "Desk" && z.minScore == nil && z.cooldownSeconds == 45 && z.sound.volume == 0.8)
+        #expect(s.filters.minScore == 0.5 && s.filters.secondLookScore == 0.6)
+        #expect(s.sound.armed && s.sound.loopMaxSeconds == 300 && s.library.keepDays == 14)
+        #expect(s.tapo.host == "192.168.1.30" && s.tapo.email == "someone@example.com" && s.tapo.enabled)
+        let out = try #require(String(data: SettingsStore.encode(s), encoding: .utf8))
+        #expect(!out.contains("webcam") && !out.contains("falsePositives") && !out.contains("Tree"))
+        #expect(try SettingsStore.decode(SettingsStore.encode(s)) == s)
+    }
+
+    @Test func aFileWithoutAVersionIsConvertedToo() throws {
+        let s = try SettingsStore.decode(Data(#"{"zones":[{"name":"Old","points":[[0.1,0.1],[0.5,0.1],[0.5,0.5]]}]}"#.utf8))
+        #expect(s.zone?.name == "Old" && s.zone?.cooldownSeconds == 30 && !s.onboardingCompleted)
+    }
+
+    @Test func currentFilesKeepTheirZoneAndIgnoreOldKeys() throws {
+        var s = AppSettings()
+        var z = Zone(name: "Door", points: [CGPoint(x: 0.1, y: 0.1), CGPoint(x: 0.5, y: 0.1), CGPoint(x: 0.5, y: 0.5)])
+        z.minScore = 0.7
+        z.cooldownSeconds = 15
+        s.zone = z
+        s.filters.minScore = 0.4
+        var json = try #require(try JSONSerialization.jsonObject(with: SettingsStore.encode(s)) as? [String: Any])
+        json["zones"] = [] // a stray old key in a schema 5 file means nothing
+        let t = try SettingsStore.decode(JSONSerialization.data(withJSONObject: json))
+        #expect(t == s.sanitized() && t.zone?.minScore == 0.7 && t.filters.minScore == 0.4)
+    }
+
+    @Test func outOfRangeValuesAreClamped() throws {
+        let json = #"{"schemaVersion":5,"filters":{"minScore":0.01,"secondLookScore":2},"zone":{"name":"Z","minScore":5,"cooldownSeconds":-3,"points":[[0.1,0.1],[0.5,0.1],[0.5,0.5]]}}"#
+        let s = try SettingsStore.decode(Data(json.utf8))
+        #expect(s.filters.minScore == FilterSettings.scoreRange.lowerBound && s.filters.secondLookScore == FilterSettings.scoreRange.upperBound)
+        #expect(s.zone?.minScore == FilterSettings.scoreRange.upperBound && s.zone?.cooldownSeconds == 0)
+        // a zone that isn't a valid polygon is dropped
+        let bad = #"{"schemaVersion":5,"zone":{"name":"Z","points":[[0.1,0.1],[0.2,0.1]]}}"#
+        #expect(try SettingsStore.decode(Data(bad.utf8)).zone == nil)
+    }
+
+    @Test func anOlderFileIsBackedUpOnceBeforeConversion() throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "nm-old-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appending(path: "settings.json")
+        try Data(Self.twoZonesV4.utf8).write(to: url)
+        let store = SettingsStore(fileURL: url)
+        let s = store.load()
+        #expect(s.zone?.name == "Outside")
+        let copy = dir.appending(path: "settings.v4.json")
+        #expect(try String(contentsOf: copy, encoding: .utf8) == Self.twoZonesV4)
+        try store.save(s)
+        #expect(store.load() == s) // schema 5 now: no second backup, same settings
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path).sorted() == ["settings.json", "settings.v4.json"])
     }
 
     @Test func cameraNameDefaultsEmptyRoundTripsAndIsCleanedUp() throws {
-        #expect(try load(5).cameraName.isEmpty) // older files: no name, the title shows the address
+        #expect(try SettingsStore.decode(Data(Self.twoZonesV4.utf8)).cameraName.isEmpty) // no name: the title shows the address
         var s = AppSettings()
         s.cameraName = "  Front\nGate  "
         #expect(s.sanitized().cameraName == "Front Gate")
@@ -176,7 +141,7 @@ struct SettingsMigrationTests {
         let store = SettingsStore(fileURL: dir.appending(path: "settings.json"))
         let s = store.load() // no file
         #expect(!s.onboardingCompleted && s.schemaVersion == AppSettings.currentSchemaVersion)
-        #expect(!s.sound.armed && s.zones.isEmpty)
+        #expect(!s.sound.armed && s.zone == nil)
         try store.save(s)
         #expect(store.load() == s) // a file written at first run still shows the guide until it's done
         var done = s
@@ -212,7 +177,7 @@ struct SettingsMigrationTests {
     }
 
     @Test func credentialsInAnOldFileAreStrippedOnLoad() throws {
-        let json = #"{"schemaVersion":1,"rtsp":{"url":"rtsp://admin:secret@192.168.1.20:8000/stream?cameraNum=0&auth=API_secret","detectStreamURL":"rtsp://admin:secret@192.168.1.20:8000/stream?cameraNum=0&width=640"}}"#
+        let json = #"{"schemaVersion":4,"rtsp":{"url":"rtsp://admin:secret@192.168.1.20:8000/stream?cameraNum=0&auth=API_secret","detectStreamURL":"rtsp://admin:secret@192.168.1.20:8000/stream?cameraNum=0&width=640"}}"#
         let s = try SettingsStore.decode(Data(json.utf8))
         #expect(s.rtsp.url == "rtsp://192.168.1.20:8000/stream?cameraNum=0")
         #expect(s.rtsp.detectStreamURL == "rtsp://192.168.1.20:8000/stream?cameraNum=0&width=640")

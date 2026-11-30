@@ -66,78 +66,66 @@ struct SettingsDraftTests {
 @Suite("Settings pages (what Save writes)")
 struct SettingsPagesTests {
     func zone(_ name: String, x: CGFloat = 0.1) -> Zone {
-        Zone(name: name, color: .orange, points: [CGPoint(x: x, y: 0.1), CGPoint(x: x + 0.3, y: 0.1), CGPoint(x: x, y: 0.5)])
+        Zone(name: name, points: [CGPoint(x: x, y: 0.1), CGPoint(x: x + 0.3, y: 0.1), CGPoint(x: x, y: 0.5)])
     }
 
-    func settings(zones: [Zone], masks: [IgnoreMask] = []) -> AppSettings {
+    func settings(zone: Zone?) -> AppSettings {
         var s = AppSettings()
-        s.zones = zones
-        s.masks = masks
+        s.zone = zone
         return s
     }
 
-    @Test func zonesPageLeavesShapesOut() {
-        let page = ZonesPage(settings(zones: [zone("Gate")]))
-        #expect(page.zones.count == 1 && page.zones[0].points.isEmpty && page.zones[0].name == "Gate")
+    @Test func detectionPageLeavesTheShapeOut() {
+        var s = settings(zone: zone("Gate"))
+        s.filters.minScore = 0.4
+        s.detection.fps = 7
+        let page = DetectionPage(s)
+        #expect(page.zone?.points.isEmpty == true && page.zone?.name == "Gate")
+        #expect(page.filters.minScore == 0.4 && page.fps == 7)
+        #expect(DetectionPage(settings(zone: nil)).zone == nil)
     }
 
-    @Test func savingZonesKeepsTheShapeDrawnMeanwhile() {
+    @Test func savingKeepsTheShapeDrawnMeanwhile() {
         let gate = zone("Gate")
-        var page = ZonesPage(settings(zones: [gate]))
-        page.zones[0].name = "Front Gate"
-        page.zones[0].threshold = 0.8
+        var page = DetectionPage(settings(zone: gate))
+        page.zone?.name = "Front Gate"
+        page.zone?.minScore = 0.8
         var redrawn = gate
         redrawn.points = zone("x", x: 0.4).points // edited on the main window before Save
-        let saved = page.merged(into: [redrawn])
-        #expect(saved[0].name == "Front Gate" && saved[0].threshold == 0.8)
-        #expect(saved[0].points == redrawn.points)
+        let saved = page.mergedZone(into: redrawn)
+        #expect(saved?.name == "Front Gate" && saved?.minScore == 0.8)
+        #expect(saved?.points == redrawn.points)
     }
 
-    @Test func savingZonesCanLeaveTheSoundToTheSoundController() {
+    @Test func savingCanLeaveTheSoundToTheSoundController() {
         let gate = zone("Gate")
-        var page = ZonesPage(settings(zones: [gate]))
-        page.zones[0].sound.volume = 0.2
-        #expect(page.merged(into: [gate], keepSound: true)[0].sound == gate.sound)
-        #expect(page.merged(into: [gate])[0].sound.volume == 0.2)
+        var page = DetectionPage(settings(zone: gate))
+        page.zone?.sound.volume = 0.2
+        #expect(page.mergedZone(into: gate, keepSound: true)?.sound == gate.sound)
+        #expect(page.mergedZone(into: gate)?.sound.volume == 0.2)
     }
 
-    @Test func zonesDeletedOrAddedElsewhereFollowTheLiveList() {
-        let a = zone("A"), b = zone("B")
-        var page = ZonesPage(settings(zones: [a, b]))
-        page.zones[0].name = "A edited"
-        let c = zone("C")
-        let live = ZonesPage(settings(zones: [a, c])) // B deleted, C drawn
-        let r = page.reconciled(with: live)
-        #expect(r.zones.map(\.name) == ["A edited", "C"])
-        // and saving never brings a deleted zone back
-        #expect(page.merged(into: [a, c].map { $0 }).map(\.name) == ["A edited", "C"])
-    }
-
-    @Test func draftWithReconcileKeepsEditsAndPicksUpNewZones() {
+    @Test func aZoneDeletedOrReplacedElsewhereFollowsTheLiveOne() {
         let a = zone("A")
-        var draft = SettingsDraft(ZonesPage(settings(zones: [a])))
-        draft.value.zones[0].enabled = false
+        var page = DetectionPage(settings(zone: a))
+        page.zone?.name = "A edited"
+        // deleted on the page's watch: saving never brings it back
+        #expect(page.mergedZone(into: nil) == nil)
+        #expect(page.reconciled(with: DetectionPage(settings(zone: nil))).zone == nil)
+        // replaced by a new drawing: the new one wins
         let c = zone("C")
-        draft.rebase(ZonesPage(settings(zones: [a, c]))) { $0.reconciled(with: $1) }
-        #expect(draft.value.zones.map(\.name) == ["A", "C"])
-        #expect(draft.value.zones[0].enabled == false && draft.hasUnsavedChanges)
+        #expect(page.mergedZone(into: c) == c)
+        #expect(page.reconciled(with: DetectionPage(settings(zone: c))).zone?.name == "C")
+        // the same zone: the edits stay
+        #expect(page.reconciled(with: DetectionPage(settings(zone: a))).zone?.name == "A edited")
     }
 
-    @Test func masksPageKeepsShapesOnSave() {
-        let m = IgnoreMask(name: "Ledge", points: zone("x").points)
-        var page = MasksPage(settings(zones: [], masks: [m]))
-        #expect(page.masks[0].points.isEmpty)
-        page.masks[0].enabled = false
-        let saved = page.merged(into: [m])
-        #expect(saved[0].enabled == false && saved[0].points == m.points)
-    }
-
-    @Test func detectionPageReadsThePreset() {
-        var s = AppSettings()
-        s.filters = FilterSettings().applying(.strict)
-        #expect(DetectionPage(s).sensitivity == .strict)
-        s.filters.minScore = 0.42
-        #expect(DetectionPage(s).sensitivity == nil) // Custom
+    @Test func draftWithReconcileKeepsEditsAndPicksUpANewZone() {
+        var draft = SettingsDraft(DetectionPage(settings(zone: nil)))
+        draft.value.filters.secondLookScore = 0.7
+        let c = zone("C")
+        draft.rebase(DetectionPage(settings(zone: c))) { $0.reconciled(with: $1) }
+        #expect(draft.value.zone?.name == "C" && draft.value.filters.secondLookScore == 0.7 && draft.hasUnsavedChanges)
     }
 
     @Test func cameraPageShowsEmptyDetectURLWhenNone() {

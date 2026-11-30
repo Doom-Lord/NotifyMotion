@@ -119,7 +119,7 @@ final class SoundController {
     /// A zone fired (DetectionController, main actor, unthrottled).
     @discardableResult
     func trigger(_ e: TriggerEvent) -> AlarmPolicy.Decision {
-        guard let zone = camera.settings.zones.first(where: { $0.id == e.zoneID }) else { return .noSound }
+        guard let zone = zones.first(where: { $0.id == e.zoneID }) else { return .noSound }
         let url = library.url(for: zone.sound.soundID, imported: settings.imported)
         let decision = AlarmPolicy.decide(zoneID: zone.id, armed: armed, snooze: snooze, now: Date(), playing: playing,
                                           oneAlarmAtATime: settings.oneAlarmAtATime, hasSound: url != nil || isSpoken(zone.sound.soundID))
@@ -134,7 +134,7 @@ final class SoundController {
 
     /// Plays the zone's sound with its own mode, volume and device, armed or not.
     func test(_ zoneID: UUID) {
-        guard let zone = camera.settings.zones.first(where: { $0.id == zoneID }) else { return }
+        guard let zone = zones.first(where: { $0.id == zoneID }) else { return }
         play(zone, label: "test")
     }
 
@@ -200,7 +200,7 @@ final class SoundController {
         case .failed(let key, let token, let reason):
             guard tokens[key] == token else { return }
             markStopped(key)
-            let zone = camera.settings.zones.first { $0.id == key }?.name ?? "Sound"
+            let zone = zones.first { $0.id == key }?.name ?? "Sound"
             message = "\(zone): \(reason)"
         }
     }
@@ -233,7 +233,7 @@ final class SoundController {
     func deviceName(_ uid: String) -> String {
         devices.first { $0.uid == uid }?.name
             ?? (settings.outputDeviceUID == uid ? settings.outputDeviceName : nil)
-            ?? camera.settings.zones.first { $0.sound.outputDeviceUID == uid }?.sound.outputDeviceName
+            ?? zones.first { $0.sound.outputDeviceUID == uid }?.sound.outputDeviceName
             ?? "Unknown device"
     }
 
@@ -252,7 +252,7 @@ final class SoundController {
     private func updateRouting() {
         let global = settings.outputDeviceUID
         var wanted: [UUID: String?] = [:]
-        for zone in camera.settings.zones { wanted[zone.id] = OutputRouting.wantedUID(zone: zone.sound.outputDeviceUID, global: global) }
+        for zone in zones { wanted[zone.id] = OutputRouting.wantedUID(zone: zone.sound.outputDeviceUID, global: global) }
         player.updateRouting(wanted)
     }
 
@@ -278,21 +278,24 @@ final class SoundController {
 
     /// Any chosen device (global or a zone's) is missing.
     var anyFallback: Bool {
-        globalFallback != nil || camera.settings.zones.contains { zoneFallback($0) != nil }
+        globalFallback != nil || zones.contains { zoneFallback($0) != nil }
     }
+
+    /// The zone, as a list (nil → empty).
+    private var zones: [Zone] { camera.settings.zone.map { [$0] } ?? [] }
 
     // MARK: - Per-zone settings
 
     func updateSound(_ zoneID: UUID, _ change: (inout ZoneSound) -> Void) {
-        guard let old = camera.settings.zones.first(where: { $0.id == zoneID })?.sound else { return }
+        guard let old = zones.first(where: { $0.id == zoneID })?.sound else { return }
         camera.updateSettings { s in
-            if let i = s.zones.firstIndex(where: { $0.id == zoneID }) {
-                change(&s.zones[i].sound)
-                if let uid = s.zones[i].sound.outputDeviceUID { s.zones[i].sound.outputDeviceName = deviceName(uid) }
-                s.zones[i].sound = s.zones[i].sound.sanitized()
-            }
+            guard var z = s.zone, z.id == zoneID else { return }
+            change(&z.sound)
+            if let uid = z.sound.outputDeviceUID { z.sound.outputDeviceName = deviceName(uid) }
+            z.sound = z.sound.sanitized()
+            s.zone = z
         }
-        guard let new = camera.settings.zones.first(where: { $0.id == zoneID })?.sound else { return }
+        guard let new = zones.first(where: { $0.id == zoneID })?.sound else { return }
         if new.soundID != old.soundID { prepare(new.soundID) }
         if new.outputDeviceUID != old.outputDeviceUID { updateRouting() }
     }
@@ -319,7 +322,7 @@ final class SoundController {
 
     func deleteImported(_ sound: ImportedSound) {
         let id = SoundLibrary.importedID(sound)
-        for z in camera.settings.zones where z.sound.soundID == id {
+        for z in zones where z.sound.soundID == id {
             stop(z.id)
             updateSound(z.id) { $0.soundID = ZoneSound.defaultSoundID }
         }
@@ -337,7 +340,7 @@ final class SoundController {
 
     /// Decodes the zones' sounds ahead of the first trigger and renders missing spoken alerts.
     private func prepareZoneSounds() {
-        for z in camera.settings.zones { prepare(z.sound.soundID) }
+        for z in zones { prepare(z.sound.soundID) }
     }
 
     private func prepare(_ soundID: String) {

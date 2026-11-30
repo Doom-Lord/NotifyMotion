@@ -116,17 +116,17 @@ struct SteadyStateTests {
     @Test func framePipelineHasNoPerFrameBufferAllocationsAndDoesNotGrow() async throws {
         let runner = ModelRunner()
         try await runner.load(from: .main, computeUnits: Self.forceCPU ? .cpuOnly : .cpuAndNeuralEngine)
-        let zone = rectZone("Square", 0, 0.45, 0.55, 0.55)
-        var filters = FilterSettings.strict
-        filters.cooldownSeconds = 1
-        let processor = FrameProcessor(runner: runner, config: EngineConfig(filters: filters, zones: [zone]))
+        var zone = rectZone("Square", 0, 0.45, 0.55, 0.55)
+        zone.cooldownSeconds = 1
+        let processor = FrameProcessor(runner: runner, config: EngineConfig(filters: FilterSettings(), zone: zone))
         let pb = try toNV12(try loadBGRA("people_pigeons.jpg"))
         let t0 = ContinuousClock.now
         var i = 0
+        var secondLooks = 0
         func step(_ n: Int) async throws {
             for _ in 0..<n {
                 let frame = Frame(pixelBuffer: pb, receivedAt: t0 + .milliseconds(200 * i))
-                _ = try await processor.process(frame, fullRes: nil)
+                secondLooks += try await processor.process(frame, fullRes: nil).engine.secondLooks.count
                 i += 1
             }
         }
@@ -139,6 +139,7 @@ struct SteadyStateTests {
         defer { AllocationCounter.uninstall() }
         let frames = 200
         let footprint0 = residentFootprint()
+        secondLooks = 0
         let c0 = AllocationCounter.now
         AllocationCounter.sampling.store(AllocationCounter.samples != nil, ordering: .relaxed) // NM_ALLOC_SITES=1 prints the top call sites
         try await step(frames)
@@ -163,9 +164,13 @@ struct SteadyStateTests {
         // inside the system framework, not ours. A frame-sized buffer of ours would still add one more.
         // +0.25: the counter is process-wide, and other threads add a few dozen large allocations
         // over 400 frames now and then (was the 4.04–4.06 flake). One buffer of ours per frame is +1.
-        let (largeLimit, smallLimit) = Self.onCPU ? (8.25, 640.0) : (4.25, 256.0)
+        // Each second look is one more inference with the same 4 (CPU: 8) transient buffers; the people
+        // in the photo stand still, so with a 1 s cooldown one fires about every 6 frames.
+        let lookShare = Double(secondLooks) / Double(2 * frames)
+        let (perInference, smallLimit) = Self.onCPU ? (8.0, 640.0) : (4.0, 256.0)
+        let largeLimit = perInference * (1 + lookShare) + 0.25
         let largePerFrame = Double(a.large + b.large) / Double(2 * frames)
-        #expect(largePerFrame <= largeLimit, "large allocations per frame (\(Self.onCPU ? "CPU" : "Neural Engine")): \(a) / \(b)")
+        #expect(largePerFrame <= largeLimit, "large allocations per frame (\(Self.onCPU ? "CPU" : "Neural Engine"), \(secondLooks) second looks): \(a) / \(b)")
         let smallKB = Double(a.bytes - a.largeBytes + b.bytes - b.largeBytes) / 1024 / Double(2 * frames)
         #expect(smallKB < smallLimit, "small allocations: \(smallKB) KB per frame")
         // Debug (-Onone) build: was ~15,000 per frame before NMS/sort used pointer loops (Phase 6)

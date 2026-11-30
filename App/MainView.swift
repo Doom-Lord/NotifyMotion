@@ -56,8 +56,7 @@ private struct PreviewContextMenu: View {
         Button(model.sound.armed ? "Disarm" : "Arm") { model.sound.toggleArmed() }
         if model.sound.isPlaying { Button("Stop Sound") { model.sound.stopAll() } }
         Divider()
-        Button("Zones…") { open(.zones) }
-        Button("Ignore Masks…") { open(.masks) }
+        Button("Zone…") { open(.detection) }
         Button("Camera…") { open(.camera) }
         Button("Settings…") { openSettings() }
         Divider()
@@ -181,9 +180,7 @@ private struct FailureView: View {
     }
 }
 
-/// Zones + masks over the main picture, with the shape editor (draws and takes clicks while editing).
-/// While Settings shows Zones, the selected zone is bold and a click on a zone selects its tab;
-/// while it shows Ignore Masks, the masks stand out.
+/// The zone over the main picture, with the shape editor (draws and takes clicks while editing).
 private struct ZonesLayer: View {
     @Environment(CameraController.self) private var camera
     @Environment(DetectionController.self) private var detection
@@ -191,9 +188,7 @@ private struct ZonesLayer: View {
 
     var body: some View {
         let size = CGSize(width: camera.previewStats.width, height: camera.previewStats.height)
-        ZonesOverlay(zones: detection.zones, masks: detection.masks, flashing: detection.flashing,
-                     contentSize: camera.state.isLive ? size : .zero, editorModel: editor, detection: detection,
-                     highlighted: editor.settingsPage == .zones ? editor.selectedZone(in: detection.zones)?.id : nil,
-                     emphasizeMasks: editor.settingsPage == .masks)
+        ZonesOverlay(zone: detection.zone, flashing: detection.zone.map { detection.flashing.contains($0.id) } ?? false,
+                     contentSize: camera.state.isLive ? size : .zero, editorModel: editor, detection: detection)
     }
 }

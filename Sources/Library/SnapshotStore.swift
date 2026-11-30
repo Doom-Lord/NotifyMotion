@@ -37,13 +37,13 @@ actor SnapshotStore: ModelActor {
     /// Draws and encodes the JPEGs (30–60 ms for 1080p). Call off the main actor.
     nonisolated static func prepare(_ r: SnapshotRequest, id: UUID = UUID(), date: Date? = nil) throws -> Prepared {
         let date = date ?? r.event.date
-        let score = Double(r.event.medianScore)
+        let score = Double(r.event.score)
         let out = try SnapshotRenderer.render(r.frame, box: r.event.rect, zonePoints: r.zonePoints, color: r.zoneColor,
                                               label: SnapshotRenderer.label(score: score, zoneName: r.event.zoneName, date: date))
         let info = SnapshotInfo(id: id, date: date, day: SnapshotInfo.dayFolder(for: date), zoneID: r.event.zoneID,
                                 zoneName: r.event.zoneName, zoneColor: r.zoneColor, score: score,
-                                secondLookScore: r.event.secondLookScore.map(Double.init), box: r.event.rect,
-                                soundName: r.soundName, isNight: r.event.isNight, width: out.width, height: out.height,
+                                secondLookScore: Double(r.event.secondLookScore), box: r.event.rect,
+                                soundName: r.soundName, isNight: false, width: out.width, height: out.height,
                                 bytes: out.annotated.count + out.crop.count)
         return Prepared(info: info, annotated: out.annotated, crop: out.crop)
     }

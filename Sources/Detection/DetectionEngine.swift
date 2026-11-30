@@ -2,76 +2,69 @@
 import CoreGraphics
 import Foundation
 
-/// Everything the engine needs from the settings (enabled, valid zones and masks only).
+/// Everything the engine needs from the settings (an enabled, valid zone only).
 struct EngineConfig: Sendable, Equatable {
     var filters = FilterSettings()
-    var zones: [Zone] = []
-    var masks: [IgnoreMask] = []
+    /// Nil when there is no zone, or it is off or invalid.
+    var zone: Zone?
 
-    init(filters: FilterSettings = FilterSettings(), zones: [Zone] = [], masks: [IgnoreMask] = []) {
+    init(filters: FilterSettings = FilterSettings(), zone: Zone? = nil) {
         self.filters = filters
-        self.zones = zones.filter { $0.enabled && $0.isValid }
-        self.masks = masks.filter { $0.enabled && $0.isValid }
+        self.zone = zone.flatMap { $0.enabled && $0.isValid ? $0 : nil }
     }
 
     init(_ s: AppSettings) {
-        self.init(filters: s.filters, zones: s.zones, masks: s.masks)
+        self.init(filters: s.filters, zone: s.zone)
     }
 }
 
-/// A zone fired: its sound plays, and a snapshot is saved if the sound does play.
+/// The zone fired: its sound plays, and a snapshot is saved if the sound does play.
 struct TriggerEvent: Sendable, Identifiable, Equatable {
     var id = UUID()
     var zoneID: UUID
     var zoneName: String
-    var trackID: Int
     var at: ContinuousClock.Instant
     var date: Date
     /// Normalised person box.
     var rect: CGRect
-    var medianScore: Float
-    /// Nil when second look is off.
-    var secondLookScore: Float?
-    var isNight: Bool
+    /// The box's score on the detect frame.
+    var score: Float
+    var secondLookScore: Float
 }
 
 /// How one person box was judged this frame (overlay colour + debug reason).
 struct PersonAnnotation: Sendable, Equatable {
     var detection: Detection
-    var trackID: Int?
-    /// Nil → inside a zone and counts (green). Otherwise grey with this reason.
+    /// Nil → in the zone and counts (green). Otherwise grey with this reason.
     var rejection: Rejection?
     var note: String?
-    /// Zones it counts in.
-    var zones: [UUID] = []
 }
 
 struct EngineOutput: Sendable {
     var persons: [PersonAnnotation] = []
     var birds: [Detection] = []
     var events: [TriggerEvent] = []
-    var isNight = false
     /// Normalised region the model looked at (nil = whole frame).
     var roi: CGRect?
     var secondLooks: [SecondLook.Verdict] = []
 }
 
-/// Second-look work the pipeline must do before a zone may fire.
+/// A second look the frame processor must run before the zone may fire.
 struct VerificationRequest: Sendable, Equatable {
-    var trackID: Int
     var rect: CGRect
 }
 
-/// Layers 0–8 glued together: per-frame filters → tracker → zones →
-/// second look → cooldown. Pure value type; time comes from the frames, so it replays deterministically.
+/// The chain after the model (DETECTION_AND_PIGEONS.md): person score → feet in the zone → second look
+/// on a full-resolution crop → cooldown. Pure value type; time comes from the frames, so it replays
+/// deterministically.
+///
+/// Per frame: `update` judges the boxes, `secondLookRequests` says what to re-check (at most the zone's
+/// best person), `resolve` takes the verdicts and returns the triggers.
 struct DetectionEngine: Sendable {
-    static let secondLookRetry: Duration = .seconds(3)
-
     private(set) var config: EngineConfig
-    private(set) var tracker = Tracker()
-    private(set) var zones = ZoneEngine()
-    private var candidates: [(zone: ResolvedZone, trackID: Int)] = []
-    private var isNight = false
+    private(set) var zoneState = ZoneState()
+    /// The zone's best person this frame, waiting for its second look.
+    private var candidate: Detection?
 
     init(config: EngineConfig = EngineConfig()) {
         self.config = config
@@ -79,117 +72,53 @@ struct DetectionEngine: Sendable {
 
     mutating func setConfig(_ c: EngineConfig) {
         guard c != config else { return }
+        if c.zone?.id != config.zone?.id { zoneState = ZoneState() }
         config = c
-        candidates = []
+        candidate = nil
     }
 
-    /// Per-frame minimum height: the global (or night) one, lowered by any zone that allows smaller people.
-    func frameMinHeight(night: Bool) -> Double {
-        let base = night ? config.filters.night.minHeight : config.filters.minHeight
-        return config.zones.compactMap(\.minHeight).reduce(base, min)
-    }
-
-    func resolvedZones(night: Bool) -> [ResolvedZone] {
-        config.zones.map { ResolvedZone($0, filters: config.filters, night: night) }
-    }
-
-    mutating func update(_ r: DetectionResult, at now: ContinuousClock.Instant, night: Bool) -> EngineOutput {
-        isNight = night
-        let f = config.filters
-        let birds = r.birds
-        let frameAspect = r.frameHeight > 0 ? Double(r.frameWidth) / Double(r.frameHeight) : 16.0 / 9
-        let filter = PersonFilter(f, masks: config.masks.map(\.points), minHeight: frameMinHeight(night: night))
-
-        var out = EngineOutput(birds: birds, isNight: night)
-        var accepted: [Detection] = []
+    mutating func update(_ r: DetectionResult, at now: ContinuousClock.Instant) -> EngineOutput {
+        var out = EngineOutput(birds: r.birds)
+        let globalMin = Float(config.filters.minScore)
+        var inside: [Int] = []
         for d in r.persons {
-            if let why = filter.check(d, birds: birds, frameAspect: frameAspect) {
-                out.persons.append(PersonAnnotation(detection: d, rejection: why))
+            var a = PersonAnnotation(detection: d)
+            if let z = config.zone, z.contains(d) {
+                if d.score < Float(z.minScore ?? config.filters.minScore) { a.rejection = .lowScore } else { inside.append(out.persons.count) }
             } else {
-                accepted.append(d)
+                a.rejection = d.score < globalMin ? .lowScore : .outsideZone
             }
+            out.persons.append(a)
         }
 
-        let ids = tracker.update(accepted, at: now, Tracker.Parameters(
-            iouThreshold: f.trackIoU, maxAgeSeconds: f.trackMaxAgeSeconds,
-            scoreWindow: f.scoreWindow))
-
-        var zonePersons: [ZoneEngine.Person] = []
-        var annotations: [PersonAnnotation] = []
-        for (d, id) in zip(accepted, ids) {
-            guard let t = tracker.track(id) else { continue }
-            zonePersons.append(ZoneEngine.Person(trackID: id, detection: d, medianScore: t.medianScore))
-            annotations.append(PersonAnnotation(detection: d, trackID: id, rejection: nil))
-        }
-
-        let resolved = resolvedZones(night: night)
-        let memberships = zones.update(zones: resolved, persons: zonePersons, at: now)
-        candidates = []
-        for i in annotations.indices where annotations[i].rejection == nil {
-            let id = annotations[i].trackID!
-            let mine = memberships.filter { $0.trackID == id }
-            guard !mine.isEmpty else {
-                annotations[i].rejection = .outsideZones
-                continue
-            }
-            var counting = mine.filter { $0.rejection == nil }
-            if !counting.isEmpty, f.secondLook, case .failed(let score, let retryAt) = tracker.track(id)?.secondLook, now < retryAt {
-                annotations[i].rejection = .secondLookFailed
-                annotations[i].note = String(format: "re-check %.2f", score)
-                counting = []
-            }
-            if counting.isEmpty {
-                if annotations[i].rejection == nil {
-                    let best = mine.min { $0.rejection! < $1.rejection! }!
-                    annotations[i].rejection = best.rejection
-                    annotations[i].note = best.note
-                }
-            } else {
-                annotations[i].zones = counting.map(\.zoneID)
-                for m in counting {
-                    if let z = resolved.first(where: { $0.id == m.zoneID }), zones.isArmed(z.id) {
-                        candidates.append((z, id))
-                    }
-                }
-                if counting.allSatisfy({ !zones.isArmed($0.zoneID) }) { annotations[i].note = "cooldown" }
+        zoneState.update(occupied: !inside.isEmpty, at: now)
+        for i in inside {
+            if !zoneState.isArmed {
+                out.persons[i].note = "cooldown"
+            } else if zoneState.isRetrying(at: now) {
+                out.persons[i].rejection = .secondLookFailed
+                out.persons[i].note = String(format: "re-check %.2f", zoneState.lastFailedScore)
             }
         }
-        out.persons += annotations
+        candidate = zoneState.mayCheck(at: now) ? inside.map { out.persons[$0].detection }.max { $0.score < $1.score } : nil
         return out
     }
 
-    /// Fires every candidate that is verified (or when second look is off) and asks for second
-    /// looks for the others. Call again after `recordSecondLook` to fire the ones that passed.
-    mutating func evaluate(at now: ContinuousClock.Instant, date: Date = Date()) -> (events: [TriggerEvent], requests: [VerificationRequest]) {
-        var events: [TriggerEvent] = []
-        var requests: [VerificationRequest] = []
-        for (z, id) in candidates where zones.isArmed(z.id) {
-            guard let t = tracker.track(id) else { continue }
-            var secondScore: Float?
-            if config.filters.secondLook {
-                switch t.secondLook {
-                case .passed(let s):
-                    secondScore = s
-                case .unchecked:
-                    if !requests.contains(where: { $0.trackID == id }) { requests.append(VerificationRequest(trackID: id, rect: t.rect)) }
-                    continue
-                case .failed(_, let retryAt):
-                    if now >= retryAt, !requests.contains(where: { $0.trackID == id }) {
-                        requests.append(VerificationRequest(trackID: id, rect: t.rect))
-                    }
-                    continue
-                }
-            }
-            zones.fire(z, at: now)
-            events.append(TriggerEvent(zoneID: z.id, zoneName: z.zone.name, trackID: id, at: now, date: date, rect: t.rect,
-                                       medianScore: t.medianScore, secondLookScore: secondScore, isNight: isNight))
-        }
-        return (events, requests)
+    /// Second looks to run on this frame, in order.
+    var secondLookRequests: [VerificationRequest] {
+        candidate.map { [VerificationRequest(rect: $0.rect)] } ?? []
     }
 
-    mutating func recordSecondLook(_ v: SecondLook.Verdict, trackID: Int, at now: ContinuousClock.Instant) {
-        tracker.modify(trackID) { t in
-            t.secondLook = v.passed ? .passed(score: v.personScore) : .failed(score: v.personScore, retryAt: now + Self.secondLookRetry)
+    /// The verdicts for `secondLookRequests`, in the same order. Returns the triggers.
+    mutating func resolve(_ verdicts: [SecondLook.Verdict], at now: ContinuousClock.Instant, date: Date = Date()) -> [TriggerEvent] {
+        guard let c = candidate, let z = config.zone, let v = verdicts.first else { return [] }
+        candidate = nil
+        guard v.passed else {
+            zoneState.secondLookFailed(score: v.personScore, at: now)
+            return []
         }
+        zoneState.fire(at: now, cooldownSeconds: z.cooldownSeconds)
+        return [TriggerEvent(zoneID: z.id, zoneName: z.name, at: now, date: date, rect: c.rect, score: c.score,
+                             secondLookScore: v.personScore)]
     }
 }

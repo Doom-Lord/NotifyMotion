@@ -13,7 +13,7 @@ struct OverlayFrame: Sendable {
 /// 10 times a second (CLAUDE.md rule 6); stats for the status bar once a second; the Settings pages'
 /// counts only when they change. (Profiling showed that letting every result invalidate SwiftUI
 /// views made AppKit re-layout the window: more CPU than the inference itself.)
-/// Trigger events are handled at once (never throttled). Zone, mask and filter changes go through
+/// Trigger events are handled at once (never throttled). Zone and filter changes go through
 /// here so the pipeline gets the new configuration.
 @MainActor
 @Observable
@@ -37,11 +37,10 @@ final class DetectionController {
     @ObservationIgnored var overlaySink: ((OverlayFrame?) -> Void)?
     /// Pipeline numbers for the status bar and debug HUD (1 Hz).
     private(set) var stats = DetectionPipeline.Stats()
-    /// Persons that count in a zone / all persons ≥ minScore / birds in the latest result; assigned only when they change.
+    /// Persons that count in the zone / all persons ≥ minScore / birds in the latest result; assigned only when they change.
     private(set) var personCount = 0
     private(set) var countingCount = 0
     private(set) var birdCount = 0
-    private(set) var isNight = false
     /// Per zone: last trigger and count this session.
     private(set) var activity: [UUID: ZoneActivity] = [:]
     /// Zones flashing right now (fired in the last 3 s).
@@ -70,8 +69,7 @@ final class DetectionController {
 
     var settings: AppSettings.DetectionSettings { camera.settings.detection }
     var filters: FilterSettings { camera.settings.filters }
-    var zones: [Zone] { camera.settings.zones }
-    var masks: [IgnoreMask] { camera.settings.masks }
+    var zone: Zone? { camera.settings.zone }
 
     /// Call once the model is loaded.
     func start() {
@@ -99,21 +97,10 @@ final class DetectionController {
         camera.updateSettings { $0.detection.showDebugOverlay = on }
     }
 
-    // MARK: - Zones, masks, filters
+    // MARK: - Zone, filters
 
-    func updateZones(_ change: (inout [Zone]) -> Void) {
-        camera.updateSettings { change(&$0.zones) }
-        pushConfig()
-    }
-
-    func updateZone(_ id: UUID, _ change: (inout Zone) -> Void) {
-        updateZones { zones in
-            if let i = zones.firstIndex(where: { $0.id == id }) { change(&zones[i]) }
-        }
-    }
-
-    func updateMasks(_ change: (inout [IgnoreMask]) -> Void) {
-        camera.updateSettings { change(&$0.masks) }
+    func updateZone(_ change: (inout Zone?) -> Void) {
+        camera.updateSettings { change(&$0.zone) }
         pushConfig()
     }
 
@@ -125,23 +112,11 @@ final class DetectionController {
         pushConfig()
     }
 
-    /// Next unused name and colour for a new zone.
+    /// A new zone with the default name and the doorbell sound.
     func newZone(points: [CGPoint]) -> Zone {
-        let used = Set(zones.map(\.color))
-        let color = ZoneColor.allCases.first { !used.contains($0) } ?? .orange
-        var n = zones.count + 1
-        while zones.contains(where: { $0.name == "Zone \(n)" }) { n += 1 }
-        var zone = Zone(name: "Zone \(n)", color: color, points: points)
-        // a sound no other zone uses, so the two zones can be told apart by ear
-        let usedSounds = Set(zones.map(\.sound.soundID))
-        zone.sound = ZoneSound(soundID: ["builtin:doorbell", "builtin:triple-beep"].first { !usedSounds.contains($0) } ?? ZoneSound.defaultSoundID)
+        var zone = Zone(name: "Zone", points: points)
+        zone.sound = ZoneSound(soundID: "builtin:doorbell")
         return zone
-    }
-
-    func newMask(points: [CGPoint]) -> IgnoreMask {
-        var n = masks.count + 1
-        while masks.contains(where: { $0.name == "Mask \(n)" }) { n += 1 }
-        return IgnoreMask(name: "Mask \(n)", points: points)
     }
 
     private func pushConfig() {
@@ -150,7 +125,7 @@ final class DetectionController {
         pushedConfig = config
         let pipeline = self.pipeline
         Task { await pipeline?.setConfig(config) }
-        Log.zone.notice("config: \(config.zones.count, privacy: .public) zones, \(config.masks.count, privacy: .public) masks")
+        Log.zone.notice("config: zone \(config.zone == nil ? "none" : "on", privacy: .public)")
     }
 
     // MARK: - Private
@@ -164,7 +139,6 @@ final class DetectionController {
 
     private func receive(_ frame: OverlayFrame, _ stats: DetectionPipeline.Stats, snapshot: Frame?) {
         for e in frame.output.events { handle(e, snapshot: snapshot) }
-        if frame.output.isNight != isNight { isNight = frame.output.isNight }
         pending = (frame, stats)
         let now = ContinuousClock.now
         if let last = lastApplied, now - last < Self.uiInterval {

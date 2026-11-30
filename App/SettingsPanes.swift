@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import SwiftUI
 
-// Settings → Camera and Settings → Detection (SecuritySpy-style pages with a Save button).
+// Settings → Camera (a SecuritySpy-style page with a Save button).
 
 /// Settings → Camera: name, SecuritySpy streams and API key.
 struct CameraSettingsView: View {
@@ -73,7 +73,7 @@ private struct SecuritySpyRows: View {
                 InfoButton("""
                     Usually leave this empty. Optional: a second SecuritySpy URL for the same camera at a smaller size \
                     (e.g. width=640). It only sets the detection rhythm (the detector still looks at the main stream \
-                    around your zones), and SecuritySpy has to re-encode it, which costs CPU on the SecuritySpy Mac. \
+                    around your zone), and SecuritySpy has to re-encode it, which costs CPU on the SecuritySpy Mac. \
                     Both URLs come from SecuritySpy's URL Generator; a pasted auth=<key> is taken out before saving.
                     """)
             }
@@ -94,84 +94,6 @@ private struct SecuritySpyRows: View {
         case .probing: "connecting…"
         case .separate(_, let w, let h): "detect stream \(w)×\(h)"
         case .notFound(let why): "main stream (\(why.lowercased()))"
-        }
-    }
-}
-
-/// Settings → Detection: sensitivity preset, detect rate, debug overlay, live counts, model facts.
-struct DetectionSettingsView: View {
-    @Environment(AppModel.self) private var model
-    @Environment(DetectionController.self) private var detection
-
-    var body: some View {
-        let editor = model.settingsSession.detection
-        @Bindable var e = editor
-        SettingsPage(editor: editor, help: Self.help) {
-            SettingsForm {
-                SettingsRow("Sensitivity") {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Picker("", selection: $e.draft.value.sensitivity) {
-                            ForEach(FilterSettings.Sensitivity.allCases) { Text($0.label).tag(Optional($0)) }
-                            if e.draft.value.sensitivity == nil { Text("Custom").tag(FilterSettings.Sensitivity?.none) }
-                        }
-                        .labelsHidden()
-                        .fixedSize()
-                        SettingsNote(e.draft.value.sensitivity?.summary
-                                     ?? "Changed by hand in Advanced. Pick a preset to reset those knobs (zones, masks, cooldown and learned boxes stay).")
-                    }
-                }
-                SettingsRow("Detect rate") {
-                    HStack(spacing: 6) {
-                        StepperValue($e.draft.value.fps, in: AppSettings.DetectionSettings.fpsRange, width: 44) { "\($0)" }
-                        Text("frames per second")
-                        InfoButton("How many frames per second the person detector looks at. 5 is plenty for people walking; more costs CPU and energy.")
-                    }
-                }
-                SettingsRow("Debug overlay") {
-                    Toggle("Show birds, rejected boxes, the detect region and speed", isOn: $e.draft.value.showDebugOverlay)
-                }
-                SettingsRow("Seeing now") { Text(seeingText).foregroundStyle(.secondary) }
-                SettingsSectionHeader("Detection model")
-                ModelInfoRows()
-            }
-        }
-    }
-
-    static let help = """
-        Sensitivity picks a tested set of the pigeon-defence knobs in Advanced (zones, masks, cooldown, \
-        bird veto, region of interest and learned boxes stay as they are). Balanced is the default; High \
-        also catches far or partly hidden people; Strict waits for 3 confident frames in a row.
-
-        The debug overlay draws grey boxes for everything that didn't count and says which layer rejected it.
-        """
-
-    private var seeingText: String {
-        guard case .loaded = model.modelStatus else { return "model not loaded" }
-        let persons = detection.personCount, birds = detection.birdCount
-        var text = "\(persons) \(persons == 1 ? "person" : "people")"
-        if !detection.zones.isEmpty { text += ", \(detection.countingCount) in zones" }
-        if detection.settings.showDebugOverlay { text += " · \(birds) \(birds == 1 ? "bird" : "birds")" }
-        return text
-    }
-}
-
-/// Facts about the bundled model.
-private struct ModelInfoRows: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        switch model.modelStatus {
-        case .loaded(let info):
-            SettingsRow("Model") { Text(info.name) }
-            SettingsRow("Input") { Text("\(info.inputName) \(info.inputWidth)×\(info.inputHeight)") }
-            SettingsRow("Output") { Text("\(info.outputName) \(info.outputShape.map(String.init).joined(separator: "×"))") }
-            SettingsRow("Compute units") { Text(info.computeUnits) }
-            SettingsRow("Devices") { Text(info.availableDevices.joined(separator: ", ")) }
-            SettingsRow("Labels") { Text("\(info.labelCount)") }
-        case .failed(let message):
-            SettingsRow("Model") { Text(message).foregroundStyle(.red) }
-        default:
-            SettingsRow("Model") { Text("Loading…").foregroundStyle(.secondary) }
         }
     }
 }

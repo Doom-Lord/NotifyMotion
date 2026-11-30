@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import CoreGraphics
 
-/// Mouse logic of the zone/mask editor (PRD §4), independent of AppKit so it can be unit-tested.
+/// Mouse logic of the zone editor (PRD §4), independent of AppKit so it can be unit-tested.
 /// Points are normalised (0–1, top-left origin); `scale` is the size of the video on screen in
 /// points, used to turn the 8-pt hit tolerance into normalised units.
 ///
@@ -38,7 +38,7 @@ struct PolygonEditor: Equatable, Sendable {
         phase = points.count >= 3 ? .editing : .drawing
     }
 
-    /// At least 3 points, not too small or flat (the rule saved zones/masks must meet, so a finished
+    /// At least 3 points, not too small or flat (the rule a saved zone must meet, so a finished
     /// shape is never dropped on load), edges don't cross.
     var canFinish: Bool { Geometry.isValidPolygon(points) && Geometry.isSimple(points) }
 

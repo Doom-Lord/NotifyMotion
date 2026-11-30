@@ -3,19 +3,17 @@ import AppKit
 import Observation
 import SwiftUI
 
-/// The zone/mask being drawn or edited on the preview (one at a time).
+/// The zone being drawn or edited on the preview.
 @MainActor
 @Observable
 final class ZoneEditorModel {
     enum Target: Equatable {
-        /// nil id = a new zone / mask
+        /// nil id = a new zone
         case zone(UUID?)
-        case mask(UUID?)
 
-        var isMask: Bool { if case .mask = self { true } else { false } }
         var id: UUID? {
             switch self {
-            case .zone(let id), .mask(let id): id
+            case .zone(let id): id
             }
         }
     }
@@ -23,18 +21,8 @@ final class ZoneEditorModel {
     private(set) var target: Target?
     var editor = PolygonEditor()
     private(set) var message: String?
-    /// The zone whose tab is open in Settings → Zones (nil or stale = the first zone).
-    var selectedZoneID: UUID?
-
-    enum ShapesPage { case zones, masks }
-    /// The Settings page on screen whose shapes the main window emphasises (nil = none).
-    var settingsPage: ShapesPage?
 
     var isEditing: Bool { target != nil }
-
-    func selectedZone(in zones: [Zone]) -> Zone? {
-        zones.first { $0.id == selectedZoneID } ?? zones.first
-    }
 
     func begin(_ target: Target, points: [CGPoint] = []) {
         self.target = target
@@ -60,20 +48,11 @@ final class ZoneEditorModel {
         let points = editor.points
         switch target {
         case .zone(let id?):
-            detection.updateZone(id) { $0.points = points }
+            detection.updateZone { if $0?.id == id { $0?.points = points } }
         case .zone(nil):
             let zone = detection.newZone(points: points)
-            detection.updateZones { if $0.count < Zone.maxCount { $0.append(zone) } }
-            selectedZoneID = zone.id
-            Log.zone.notice("zone added: \(zone.name, privacy: .public), \(points.count, privacy: .public) points")
-        case .mask(let id?):
-            detection.updateMasks { masks in
-                if let i = masks.firstIndex(where: { $0.id == id }) { masks[i].points = points }
-            }
-        case .mask(nil):
-            let mask = detection.newMask(points: points)
-            detection.updateMasks { if $0.count < IgnoreMask.maxCount { $0.append(mask) } }
-            Log.zone.notice("ignore mask added: \(mask.name, privacy: .public)")
+            detection.updateZone { $0 = zone }
+            Log.zone.notice("zone added: \(points.count, privacy: .public) points")
         }
         self.target = nil
         message = nil
@@ -81,19 +60,14 @@ final class ZoneEditorModel {
     }
 }
 
-/// Zones (semi-transparent, named, flashing when they fire) and ignore masks over the preview,
-/// plus the interactive editor. Clicks pass through unless something is being edited.
+/// The zone (semi-transparent, named, flashing when it fires) over the preview, plus the interactive
+/// editor. Clicks pass through unless the zone is being edited.
 struct ZonesOverlay: NSViewRepresentable {
-    let zones: [Zone]
-    let masks: [IgnoreMask]
-    let flashing: Set<UUID>
+    let zone: Zone?
+    let flashing: Bool
     let contentSize: CGSize
     let editorModel: ZoneEditorModel
     let detection: DetectionController
-    /// Zones page: this zone is drawn bold, the others faded, and clicking a zone selects it.
-    var highlighted: UUID?
-    /// Ignore Masks page: masks drawn stronger, zones faded.
-    var emphasizeMasks = false
 
     func makeNSView(context: Context) -> ZonesNSView {
         let view = ZonesNSView()
@@ -103,23 +77,19 @@ struct ZonesOverlay: NSViewRepresentable {
     }
 
     func updateNSView(_ view: ZonesNSView, context: Context) {
-        view.update(zones: zones, masks: masks, flashing: flashing, contentSize: contentSize,
-                    target: editorModel.target, editor: editorModel.editor, highlighted: highlighted,
-                    emphasizeMasks: emphasizeMasks)
+        view.update(zone: zone, flashing: flashing, contentSize: contentSize,
+                    target: editorModel.target, editor: editorModel.editor)
     }
 }
 
 final class ZonesNSView: NSView {
     weak var editorModel: ZoneEditorModel?
     weak var detection: DetectionController?
-    private var zones: [Zone] = []
-    private var masks: [IgnoreMask] = []
-    private var flashing: Set<UUID> = []
+    private var zone: Zone?
+    private var flashing = false
     private var contentSize: CGSize = .zero
     private var target: ZoneEditorModel.Target?
     private var editor = PolygonEditor()
-    private var highlighted: UUID?
-    private var emphasizeMasks = false
     private var flashTimer: Timer?
     private var flashOn = false
     private var trackingArea: NSTrackingArea?
@@ -127,16 +97,12 @@ final class ZonesNSView: NSView {
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { target != nil }
 
-    func update(zones: [Zone], masks: [IgnoreMask], flashing: Set<UUID>, contentSize: CGSize,
-                target: ZoneEditorModel.Target?, editor: PolygonEditor, highlighted: UUID?, emphasizeMasks: Bool) {
+    func update(zone: Zone?, flashing: Bool, contentSize: CGSize,
+                target: ZoneEditorModel.Target?, editor: PolygonEditor) {
         let startedEditing = target != nil && self.target == nil
-        guard zones != self.zones || masks != self.masks || flashing != self.flashing || contentSize != self.contentSize
-                || target != self.target || editor != self.editor || highlighted != self.highlighted
-                || emphasizeMasks != self.emphasizeMasks else { return }
-        self.highlighted = highlighted
-        self.emphasizeMasks = emphasizeMasks
-        self.zones = zones
-        self.masks = masks
+        guard zone != self.zone || flashing != self.flashing || contentSize != self.contentSize
+                || target != self.target || editor != self.editor else { return }
+        self.zone = zone
         self.contentSize = contentSize
         self.target = target
         self.editor = editor
@@ -149,7 +115,7 @@ final class ZonesNSView: NSView {
     }
 
     private func updateFlashTimer() {
-        if flashing.isEmpty {
+        if !flashing {
             flashTimer?.invalidate()
             flashTimer = nil
             flashOn = false
@@ -165,19 +131,9 @@ final class ZonesNSView: NSView {
         }
     }
 
-    /// Clicks pass through unless a shape is being edited, or (Zones page) they land on a zone to select.
+    /// Clicks pass through unless the zone is being edited.
     override func hitTest(_ point: NSPoint) -> NSView? {
-        if target != nil { return super.hitTest(point) }
-        guard highlighted != nil, super.hitTest(point) != nil, zone(at: convert(point, from: superview)) != nil else { return nil }
-        return self
-    }
-
-    /// Top-most (last drawn) zone under a view point.
-    private func zone(at p: CGPoint) -> Zone? {
-        let v = video
-        guard v.width > 0, v.height > 0 else { return nil }
-        let n = CGPoint(x: (p.x - v.minX) / v.width, y: (p.y - v.minY) / v.height)
-        return zones.last { Geometry.contains(n, polygon: $0.points) }
+        target != nil ? super.hitTest(point) : nil
     }
 
     override func updateTrackingAreas() {
@@ -207,11 +163,7 @@ final class ZonesNSView: NSView {
     // MARK: Mouse & keys (editing only)
 
     override func mouseDown(with event: NSEvent) {
-        guard let model = editorModel else { return }
-        guard target != nil else {
-            if let z = zone(at: convert(event.locationInWindow, from: nil)) { model.selectedZoneID = z.id }
-            return
-        }
+        guard let model = editorModel, target != nil else { return }
         window?.makeFirstResponder(self)
         model.editor.mouseDown(normalised(event), scale: video.size)
     }
@@ -247,20 +199,11 @@ final class ZonesNSView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard contentSize.width > 0 else { return }
-        for m in masks where target != .mask(m.id) {
-            drawShape(m.points, color: .systemGray, fillAlpha: (m.enabled ? 0.30 : 0.10) * (emphasizeMasks ? 1.5 : 1),
-                      dashed: true, lineWidth: emphasizeMasks ? 3 : 2, label: m.enabled ? "\(m.name) · ignored" : "\(m.name) (off)")
-        }
-        // the highlighted zone last, so it sits on top where zones overlap
-        let ordered = zones.filter { $0.id != highlighted } + zones.filter { $0.id == highlighted }
-        for z in ordered where target != .zone(z.id) {
-            let flash = flashing.contains(z.id)
-            let faded = (emphasizeMasks || highlighted != nil && z.id != highlighted && zones.count > 1) && !flash
-            let c = NSColor(z.color).withAlphaComponent(faded ? 0.45 : 1)
-            let fill: CGFloat = flash ? (flashOn ? 0.55 : 0.2) : (z.enabled ? 0.18 : 0.06) * (faded ? 0.4 : 1)
-            let width: CGFloat = flash ? 4 : (highlighted == z.id && zones.count > 1 ? 3 : (faded ? 1.5 : 2))
-            drawShape(z.points, color: c, fillAlpha: fill, dashed: !z.enabled, lineWidth: width,
-                      label: z.enabled ? (flash ? "\(z.name) · TRIGGERED" : z.name) : "\(z.name) (off)")
+        if let z = zone, target != .zone(z.id) {
+            let c = NSColor(Zone.color)
+            let fill: CGFloat = flashing ? (flashOn ? 0.55 : 0.2) : (z.enabled ? 0.18 : 0.06)
+            drawShape(z.points, color: c, fillAlpha: fill, dashed: !z.enabled, lineWidth: flashing ? 4 : 2,
+                      label: z.enabled ? (flashing ? "\(z.name) · TRIGGERED" : z.name) : "\(z.name) (off)")
         }
         if let target { drawEditor(target) }
     }
@@ -295,16 +238,8 @@ final class ZonesNSView: NSView {
         (text as NSString).draw(at: CGPoint(x: r.minX + 4, y: r.minY + 2), withAttributes: attrs)
     }
 
-    private func drawEditor(_ target: ZoneEditorModel.Target) {
-        let color: NSColor
-        if target.isMask {
-            color = .systemGray
-        } else if let id = target.id, let z = zones.first(where: { $0.id == id }) {
-            color = NSColor(z.color)
-        } else {
-            let used = Set(zones.map(\.color))
-            color = NSColor(ZoneColor.allCases.first { !used.contains($0) } ?? .orange)
-        }
+    private func drawEditor(_: ZoneEditorModel.Target) {
+        let color = NSColor(Zone.color)
         // dim everything outside the picture area? No: just draw the shape clearly.
         if let r = editor.rect {
             let a = view(r.start), b = view(r.end)
@@ -360,24 +295,20 @@ extension Color {
     }
 }
 
-/// What is being edited and how, for the main window's title bar (where the shape is drawn) and
-/// the Zones / Ignore Masks pages.
+/// What is being edited and how, for the main window's title bar (where the shape is drawn) and the
+/// Detection page.
 extension ZoneEditorModel {
     func title(_ detection: DetectionController) -> String {
         switch target {
         case nil: ""
         case .zone(nil): "New zone"
-        case .mask(nil): "New ignore mask"
-        case .zone(let id?): "Edit \(detection.zones.first { $0.id == id }?.name ?? "zone")"
-        case .mask(let id?): "Edit \(detection.masks.first { $0.id == id }?.name ?? "mask")"
+        case .zone(_?): "Edit \(detection.zone?.name ?? "zone")"
         }
     }
 
     var hint: String {
         if editor.phase == .drawing {
-            return target?.isMask == true
-                ? "Click around the ledge or perch (or drag a rectangle). Click the first point or press Return to close."
-                : "Click points on the ground (or drag a rectangle). Click the first point or press Return to close. Max 12 points."
+            return "Click points on the ground (or drag a rectangle). Click the first point or press Return to close. Max 12 points."
         }
         return "Drag points · click an edge to add one · select one and press Delete to remove · Return saves · Esc cancels."
     }
@@ -385,7 +316,7 @@ extension ZoneEditorModel {
     /// Fits the title bar; `hint` goes in its tooltip.
     var shortHint: String {
         if editor.phase == .drawing {
-            return target?.isMask == true ? "Click around the ledge · Return closes" : "Click points on the ground · Return closes"
+            return "Click points on the ground · Return closes"
         }
         return "Drag points · click an edge to add · Return saves"
     }

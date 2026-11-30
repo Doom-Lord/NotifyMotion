@@ -54,10 +54,10 @@ struct PolygonEditorTests {
         tiny.mouseUp(CGPoint(x: 0.504, y: 0.504), scale: big)
         #expect(tiny.points.count == 4)
         #expect(!tiny.canFinish)
-        #expect(!Zone(name: "t", color: .orange, points: tiny.points).isValid && !IgnoreMask(name: "m", points: tiny.points).isValid)
+        #expect(!Zone(name: "t", points: tiny.points).isValid)
         var ok = PolygonEditor()
         for (x, y) in [(0.1, 0.1), (0.3, 0.1), (0.3, 0.3)] { click(&ok, x, y) }
-        #expect(ok.canFinish && Zone(name: "ok", color: .orange, points: ok.points).isValid && IgnoreMask(name: "m", points: ok.points).isValid)
+        #expect(ok.canFinish && Zone(name: "ok", points: ok.points).isValid)
     }
 
     @Test func dragOnEmptyCanvasDrawsARectangle() {
@@ -107,10 +107,10 @@ struct PolygonEditorTests {
 /// End to end with the real model: fixture photo → ROI crop → YOLO → engine → second look → events.
 @Suite("Frame processor", .serialized)
 struct FrameProcessorTests {
-    func run(_ image: String, zones: [Zone], frames: Int, filters: FilterSettings = .strict) async throws -> [FrameProcessor.Output] {
+    func run(_ image: String, zone: Zone, frames: Int) async throws -> [FrameProcessor.Output] {
         let runner = ModelRunner()
         try await runner.load(from: .main, computeUnits: .cpuAndNeuralEngine)
-        let processor = FrameProcessor(runner: runner, config: EngineConfig(filters: filters, zones: zones))
+        let processor = FrameProcessor(runner: runner, config: EngineConfig(filters: FilterSettings(), zone: zone))
         let pb = try toNV12(try loadBGRA(image))
         let t0 = ContinuousClock.now
         var outs: [FrameProcessor.Output] = []
@@ -121,22 +121,23 @@ struct FrameProcessorTests {
         return outs
     }
 
-    @Test func peopleInAZoneTriggerOnceAfterPersistenceAndSecondLook() async throws {
+    @Test func peopleInTheZoneTriggerOnceAfterTheSecondLook() async throws {
         // people_pigeons: 10 people standing on a square; zone = lower-left part of the picture
         let zone = rectZone("Square", 0, 0.45, 0.55, 0.55)
-        let outs = try await run("people_pigeons.jpg", zones: [zone], frames: 6)
+        let outs = try await run("people_pigeons.jpg", zone: zone, frames: 6)
         let events = outs.flatMap(\.engine.events)
         #expect(events.count == 1)
         #expect(events.first?.zoneID == zone.id)
-        #expect(outs.firstIndex { !$0.engine.events.isEmpty } == 2) // third frame (persistence 3)
+        #expect(outs.firstIndex { !$0.engine.events.isEmpty } == 0) // the first frame, once the second look passes
         #expect(outs.flatMap(\.engine.secondLooks).contains { $0.passed })
         #expect(outs[0].engine.roi != nil)  // cropped around the zone
-        #expect(outs[0].engine.persons.contains { $0.rejection == .notPersistent })
+        #expect(outs[1].engine.persons.contains { $0.rejection == nil && $0.note == "cooldown" })
+        #expect(outs[0].engine.persons.contains { $0.rejection == .outsideZone })
     }
 
     @Test func pigeonPhotoNeverTriggers() async throws {
         let all = rectZone("All", 0, 0, 1, 1)
-        let outs = try await run("pigeon_only.jpg", zones: [all], frames: 15)
+        let outs = try await run("pigeon_only.jpg", zone: all, frames: 15)
         #expect(outs.flatMap(\.engine.events).isEmpty)
         #expect(outs.allSatisfy { $0.engine.persons.allSatisfy { $0.rejection != nil } })
     }
@@ -144,7 +145,7 @@ struct FrameProcessorTests {
     @Test func zoneElsewhereDoesNotTrigger() async throws {
         // a zone in the sky above the people: nobody's feet are there
         let sky = rectZone("Sky", 0, 0, 1, 0.12)
-        let outs = try await run("people_pigeons.jpg", zones: [sky], frames: 8)
+        let outs = try await run("people_pigeons.jpg", zone: sky, frames: 8)
         #expect(outs.flatMap(\.engine.events).isEmpty)
     }
 }

@@ -38,7 +38,7 @@ struct DetectionOverlay: View {
         var note: String?
     }
 
-    /// Green = counts in a zone; grey = ignored. Low-score boxes and reasons only in the debug overlay.
+    /// Green = counts in the zone; grey = ignored. Low-score boxes and reasons only in the debug overlay.
     static func style(for a: PersonAnnotation, debug: Bool) -> Style? {
         guard let why = a.rejection else { return Style(color: .systemGreen, note: debug ? a.note : nil) }
         if why == .lowScore { return debug ? Style(color: .systemGray, dashed: true, note: why.label) : nil }
@@ -215,7 +215,7 @@ private struct DebugHUD: View {
     var body: some View {
         let s = detection.stats
         VStack(alignment: .leading, spacing: 1) {
-            Text("\(f1(s.fps))/\(Int(s.targetFPS)) fps on \(camera.detectStats.width)×\(camera.detectStats.height)\(s.roiActive ? " · ROI" : "") · \(Int(s.latencyMS.rounded())) ms (\(f1(s.preprocessMS))+\(f1(s.inferenceMS))+\(f1(s.postprocessMS))) · \(s.isNight ? "night" : "day") \(s.chromaRMS.map { String(format: "%.1f", $0) } ?? "–")")
+            Text("\(f1(s.fps))/\(Int(s.targetFPS)) fps on \(camera.detectStats.width)×\(camera.detectStats.height)\(s.roiActive ? " · ROI" : "") · \(Int(s.latencyMS.rounded())) ms (\(f1(s.preprocessMS))+\(f1(s.inferenceMS))+\(f1(s.postprocessMS)))")
             Text("people \(detection.personCount) · counting \(detection.countingCount) · birds \(detection.birdCount) · 2nd looks \(s.secondLooks) · triggers \(s.events) · skipped \(s.skipped)\(s.errors > 0 ? " · errors \(s.errors)" : "")")
             if let e = s.lastError { Text(e).foregroundStyle(.red) }
         }
@@ -225,7 +225,7 @@ private struct DebugHUD: View {
         .padding(.vertical, 3)
         .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 4))
         .foregroundStyle(.white.opacity(0.9))
-        .help("Detect rate on the detect stream · frame → boxes latency (letterbox + model + decode ms) · day/night with the picture's colour level")
+        .help("Detect rate on the detect stream · frame → boxes latency (letterbox + model + decode ms)")
     }
 
     private func f1(_ x: Double) -> String { String(format: "%.1f", x) }

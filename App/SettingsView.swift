@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Settings → one page per category in a sidebar (System Settings / SecuritySpy style).
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case gettingStarted, general, camera, zones, masks, detection, sounds, tapo, snapshots, advanced
+    case gettingStarted, general, camera, detection, sounds, tapo, snapshots
 
     var id: Self { self }
 
@@ -13,13 +13,10 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .gettingStarted: "Getting Started"
         case .general: "General"
         case .camera: "Camera"
-        case .zones: "Zones"
-        case .masks: "Ignore Masks"
         case .detection: "Detection"
         case .sounds: "Sounds"
         case .tapo: "Tapo Hub"
         case .snapshots: "Snapshots"
-        case .advanced: "Advanced"
         }
     }
 
@@ -28,13 +25,10 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .gettingStarted: "sparkles"
         case .general: "gearshape"
         case .camera: "video"
-        case .zones: "pentagon"
-        case .masks: "eye.slash"
         case .detection: "person.fill.viewfinder"
         case .sounds: "speaker.wave.2"
         case .tapo: "light.beacon.max"
         case .snapshots: "photo.on.rectangle"
-        case .advanced: "slider.horizontal.3"
         }
     }
 }
@@ -80,13 +74,10 @@ struct SettingsView: View {
         case .gettingStarted: GettingStartedView()
         case .general: GeneralSettingsView()
         case .camera: CameraSettingsView()
-        case .zones: ZonesSettingsView()
-        case .masks: MasksSettingsView()
         case .detection: DetectionSettingsView()
         case .sounds: SoundSettingsView()
         case .tapo: TapoSettingsView()
         case .snapshots: LibrarySettingsView()
-        case .advanced: FilterSettingsView()
         }
     }
 }

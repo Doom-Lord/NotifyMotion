@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import CoreGraphics
 
-/// Polygon and box maths for zones and masks. Coordinates are normalised (0–1, top-left origin),
+/// Polygon and box maths for the zone. Coordinates are normalised (0–1, top-left origin),
 /// the same space as `Detection.rect`. Pure functions, unit-tested.
 enum Geometry {
     /// Even-odd ray casting. Points exactly on an edge may land either way (doesn't matter for feet points).
@@ -42,31 +42,16 @@ enum Geometry {
         return abs(s) / 2
     }
 
-    /// True when the box and the polygon share any area ("any overlap" zone rule).
-    static func intersects(rect: CGRect, polygon: [CGPoint]) -> Bool {
-        guard polygon.count >= 3, !rect.isEmpty else { return false }
-        guard rect.intersects(boundingRect(polygon)) else { return false }
-        if polygon.contains(where: { rect.contains($0) }) { return true }
-        let corners = [CGPoint(x: rect.minX, y: rect.minY), CGPoint(x: rect.maxX, y: rect.minY),
-                       CGPoint(x: rect.maxX, y: rect.maxY), CGPoint(x: rect.minX, y: rect.maxY)]
-        if corners.contains(where: { contains($0, polygon: polygon) }) { return true }
-        for i in 0..<polygon.count {
-            let a = polygon[i], b = polygon[(i + 1) % polygon.count]
-            for k in 0..<4 where segmentsIntersect(a, b, corners[k], corners[(k + 1) % 4]) { return true }
-        }
-        return false
-    }
-
     static func segmentsIntersect(_ p1: CGPoint, _ p2: CGPoint, _ p3: CGPoint, _ p4: CGPoint) -> Bool {
         func cross(_ o: CGPoint, _ a: CGPoint, _ b: CGPoint) -> CGFloat { (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x) }
         let d1 = cross(p3, p4, p1), d2 = cross(p3, p4, p2), d3 = cross(p1, p2, p3), d4 = cross(p1, p2, p4)
         return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))
     }
 
-    /// Smallest area (fraction of the frame) a zone or mask may have; smaller ones are dropped on load.
+    /// Smallest area (fraction of the frame) a zone may have; smaller ones are dropped on load.
     static let minPolygonArea = 0.0001
 
-    /// What a saved zone or ignore mask needs: 3+ points enclosing more than `minPolygonArea`.
+    /// What a saved zone needs: 3+ points enclosing more than `minPolygonArea`.
     static func isValidPolygon(_ points: [CGPoint]) -> Bool {
         points.count >= 3 && area(points) > minPolygonArea
     }

@@ -182,17 +182,17 @@ private func dev(_ uid: String, _ id: AudioDeviceID = 1, transport: UInt32 = kAu
 }
 
 @Suite struct SoundSettingsTests {
-    @Test func phase3FilesLoadWithDefaults() throws {
+    @Test func oldFilesWithoutSoundsLoadWithDefaults() throws {
         let json = #"{"schemaVersion":1,"zones":[{"name":"Gate","color":"blue","points":[[0,0],[1,0],[1,1]]}]}"#
         let s = try SettingsStore.decode(Data(json.utf8))
         #expect(s.sound == SoundSettings().sanitized())
         #expect(s.sound.armed == false)
-        #expect(s.zones.first?.sound == ZoneSound())
+        #expect(s.zone?.sound == ZoneSound())
     }
 
     @Test func roundTripAndClamping() throws {
         var s = AppSettings()
-        var z = Zone(name: "A", color: .orange, points: [CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 0), CGPoint(x: 1, y: 1)])
+        var z = Zone(name: "A", points: [CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 0), CGPoint(x: 1, y: 1)])
         z.sound.soundID = "builtin:siren-sweep"
         z.sound.volume = 3
         z.sound.mode = .repeatCount
@@ -200,14 +200,14 @@ private func dev(_ uid: String, _ id: AudioDeviceID = 1, transport: UInt32 = kAu
         z.sound.gapSeconds = -1
         z.sound.outputDeviceUID = "usb-1"
         z.sound.outputDeviceName = "USB speaker"
-        s.zones = [z]
+        s.zone = z
         s.sound.armed = true
         s.sound.outputDeviceUID = "airplay"
         s.sound.loopMaxSeconds = 1
         s.sound.imported = [ImportedSound(name: "ok", fileName: "a.wav", duration: 1),
                             ImportedSound(name: "evil", fileName: "../x.wav", duration: 1)]
         let back = try SettingsStore.decode(SettingsStore.encode(s))
-        let bz = try #require(back.zones.first).sound
+        let bz = try #require(back.zone).sound
         #expect(bz.soundID == "builtin:siren-sweep")
         #expect(bz.volume == 1 && bz.repeatCount == 10 && bz.gapSeconds == 0)
         #expect(bz.mode == .repeatCount && bz.outputDeviceUID == "usb-1" && bz.outputDeviceName == "USB speaker")
@@ -219,9 +219,9 @@ private func dev(_ uid: String, _ id: AudioDeviceID = 1, transport: UInt32 = kAu
     @Test func badSoundFieldsDontDropTheZone() throws {
         let json = #"{"zones":[{"name":"Gate","color":"blue","points":[[0,0],[1,0],[1,1]],"sound":{"mode":"bogus","volume":"loud","soundID":"builtin:bell-ding"}}],"sound":{"armed":"yes","oneAlarmAtATime":true}}"#
         let s = try SettingsStore.decode(Data(json.utf8))
-        try #require(s.zones.count == 1)
-        #expect(s.zones[0].sound.soundID == "builtin:bell-ding")
-        #expect(s.zones[0].sound.mode == .once && s.zones[0].sound.volume == 0.8)
+        let z = try #require(s.zone)
+        #expect(z.sound.soundID == "builtin:bell-ding")
+        #expect(z.sound.mode == .once && z.sound.volume == 0.8)
         #expect(!s.sound.armed && s.sound.oneAlarmAtATime)
     }
 }

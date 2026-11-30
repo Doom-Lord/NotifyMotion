@@ -151,10 +151,6 @@ private struct StatusBadges: View {
                 Image(systemName: "speaker.slash.fill").foregroundStyle(.orange)
                     .help(muted)
             }
-            if model.camera.state.isLive, model.detection.isNight {
-                Image(systemName: "moon.fill").foregroundStyle(.secondary)
-                    .help("The picture is grayscale (IR), so the stricter night profile is used (Settings → Advanced).")
-            }
             if let e = model.detection.recentEvents.first {
                 Button { openWindow(id: WindowID.library) } label: {
                     Label(e.date.formatted(date: .omitted, time: .shortened), systemImage: "bell.fill")

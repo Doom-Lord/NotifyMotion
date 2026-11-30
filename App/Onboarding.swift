@@ -42,7 +42,7 @@ struct GettingStartedSection: View {
 
     var body: some View {
         let camera = model.camera
-        let steps = OnboardingSteps(cameraLive: camera.state.isLive, zoneCount: model.detection.zones.count,
+        let steps = OnboardingSteps(cameraLive: camera.state.isLive, zoneCount: model.detection.zone == nil ? 0 : 1,
                                     armed: model.sound.armed)
         VStack(alignment: .leading, spacing: 16) {
             Label("Getting started", systemImage: "sparkles").font(.headline)
@@ -54,19 +54,17 @@ struct GettingStartedSection: View {
                 }
             }
             step(.zones, steps, title: "Draw a zone",
-                 detail: "On the Zones page, click points on the ground where people walk, then click the first point (or press Return). A person counts when their feet are inside. Up to two zones.") {
+                 detail: "Click points on the ground where people walk, then click the first point (or press Return). A person counts when their feet are inside.") {
                 Button("Draw Zone…") {
-                    model.settingsPane = .zones
+                    model.settingsPane = .detection
                     editor.begin(.zone(nil))
                 }
                 .disabled(editor.isEditing)
             }
             step(.sounds, steps, title: "Pick a sound and arm",
-                 detail: "Each zone plays its own sound. Try it, then arm NotifyMotion. More options (volume, repeat, speaker) are in each zone's Sound row.") {
+                 detail: "Try the zone's sound, then arm NotifyMotion. More options (volume, repeat, speaker) are on the Detection page.") {
                 VStack(alignment: .leading, spacing: 6) {
-                    ForEach(model.detection.zones) { zone in
-                        ZoneQuickSound(zone: zone)
-                    }
+                    if let zone = model.detection.zone { ZoneQuickSound(zone: zone) }
                     Button("Arm") { model.sound.setArmed(true) }
                 }
             }
@@ -117,7 +115,7 @@ private struct ZoneQuickSound: View {
 
     var body: some View {
         HStack {
-            Circle().fill(Color(zone.color)).frame(width: 10, height: 10)
+            Circle().fill(Color(Zone.color)).frame(width: 10, height: 10)
             Text(zone.name).lineLimit(1).layoutPriority(1)
             Spacer()
             Picker("Sound", selection: Binding(get: { zone.sound.soundID },

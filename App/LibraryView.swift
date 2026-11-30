@@ -393,7 +393,7 @@ struct SnapshotDetails: View {
                 Text("Zone").foregroundStyle(.secondary)
                 HStack(spacing: 5) { Circle().fill(s.zoneColor.color).frame(width: 8, height: 8); Text(s.zoneName) }
             }
-            row("Confidence", "\(Int((s.score * 100).rounded())) % (median)")
+            row("Confidence", "\(Int((s.score * 100).rounded())) %")
             if let sl = s.secondLookScore { row("Second look", "\(Int((sl * 100).rounded())) %") }
             row("Box", String(format: "%.0f × %.0f px at %.0f, %.0f", s.box.width * Double(s.width), s.box.height * Double(s.height),
                               s.box.minX * Double(s.width), s.box.minY * Double(s.height)))

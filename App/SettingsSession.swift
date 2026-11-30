@@ -68,13 +68,10 @@ final class SliceEditor<Value: Equatable & Sendable>: SettingsPageEditor {
 final class SettingsSession {
     let general: GeneralSettingsEditor
     let camera: SliceEditor<CameraPage>
-    let zones: SliceEditor<ZonesPage>
-    let masks: SliceEditor<MasksPage>
     let detection: SliceEditor<DetectionPage>
     let sounds: SliceEditor<SoundPage>
     let tapo: SliceEditor<TapoPage>
     let snapshots: SliceEditor<LibrarySettings>
-    let advanced: SliceEditor<FilterSettings>
     private let editors: [SettingsPane: any SettingsPageEditor]
     @ObservationIgnored weak var window: NSWindow? {
         didSet { updateEditedMark() }
@@ -92,25 +89,18 @@ final class SettingsSession {
             }
             return nil
         }
-        zones = SliceEditor(read: { ZonesPage(cam.settings) }, reconcile: { $0.reconciled(with: $1) }) { new, _ in
-            let before = det.zones
-            det.updateZones { $0 = new.merged(into: $0, keepSound: true) }
-            // sounds through the sound controller: it preloads new sounds and moves a playing alarm
-            for z in new.zones {
-                if let live = before.first(where: { $0.id == z.id }), live.sound != z.sound {
+        detection = SliceEditor(read: { DetectionPage(cam.settings) }, reconcile: { $0.reconciled(with: $1) }) { new, old in
+            if new.fps != old.fps { det.setFPS(new.fps) }
+            if new.showDebugOverlay != old.showDebugOverlay { det.setShowDebugOverlay(new.showDebugOverlay) }
+            if new.filters != old.filters { det.updateFilters { $0 = new.filters } }
+            if new.zone != old.zone {
+                let before = det.zone
+                det.updateZone { $0 = new.mergedZone(into: $0, keepSound: true) }
+                // the sound through the sound controller: it preloads a new sound and moves a playing alarm
+                if let z = new.zone, let live = before, live.id == z.id, live.sound != z.sound {
                     snd.updateSound(z.id) { $0 = z.sound }
                 }
             }
-            return nil
-        }
-        masks = SliceEditor(read: { MasksPage(cam.settings) }, reconcile: { $0.reconciled(with: $1) }) { new, _ in
-            det.updateMasks { $0 = new.merged(into: $0) }
-            return nil
-        }
-        detection = SliceEditor(read: { DetectionPage(cam.settings) }) { new, old in
-            if new.fps != old.fps { det.setFPS(new.fps) }
-            if new.showDebugOverlay != old.showDebugOverlay { det.setShowDebugOverlay(new.showDebugOverlay) }
-            if new.sensitivity != old.sensitivity, let p = new.sensitivity { det.updateFilters { $0 = $0.applying(p) } }
             return nil
         }
         sounds = SliceEditor(read: { SoundPage(cam.settings) }) { new, old in
@@ -129,12 +119,8 @@ final class SettingsSession {
             lib.updateSettings { $0 = new }
             return nil
         }
-        advanced = SliceEditor(read: { cam.settings.filters }) { new, _ in
-            det.updateFilters { $0 = new }
-            return nil
-        }
-        editors = [.general: general, .camera: camera, .zones: zones, .masks: masks, .detection: detection,
-                   .sounds: sounds, .tapo: tapo, .snapshots: snapshots, .advanced: advanced]
+        editors = [.general: general, .camera: camera, .detection: detection,
+                   .sounds: sounds, .tapo: tapo, .snapshots: snapshots]
     }
 
     func refreshAll() {

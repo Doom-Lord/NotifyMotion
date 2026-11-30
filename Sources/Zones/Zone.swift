@@ -2,52 +2,49 @@
 import CoreGraphics
 import Foundation
 
-/// A detection zone (PRD §4): a polygon on the ground where people walk. Max 2.
-/// Rules left nil use the global defaults in `FilterSettings` (Settings → Advanced).
+/// The detection zone (PRD §4): a polygon on the ground where people walk. A person counts when the
+/// bottom-centre of their box (the feet point) is inside.
 struct Zone: Codable, Equatable, Sendable, Identifiable {
-    static let maxCount = 2
     static let maxPoints = 12
+    /// Drawn in this colour on the preview and on snapshots.
+    static let color = ZoneColor.orange
+    static let cooldownRange: ClosedRange<Double> = 0...600
 
     var id = UUID()
     var name: String
-    var color: ZoneColor
     var enabled = true
-    /// Normalised (0–1, top-left origin) so it survives resolution changes and maps between streams.
+    /// Normalised (0–1, top-left origin) so it survives resolution changes.
     var points: [CGPoint]
-    /// Feet point (default, PRD §4) or any overlap of the box with the polygon.
-    var rule: ZoneRule = .feet
-    // Per-zone overrides (nil = default)
-    var threshold: Double?
-    var minHeight: Double?
-    var persistenceFrames: Int?
-    var minDwellSeconds: Double?
-    var cooldownSeconds: Double?
+    /// Own minimum person score; nil = the global one (`FilterSettings.minScore`).
+    var minScore: Double?
+    /// Quiet time after it fires; it re-arms sooner once it has been empty for `ZoneState.rearmAfter`.
+    var cooldownSeconds = 30.0
     /// Sound, volume, playback mode and optional own output device (PRD §5).
     var sound = ZoneSound()
 
-    var hasOverrides: Bool {
-        threshold != nil || minHeight != nil || persistenceFrames != nil || minDwellSeconds != nil || cooldownSeconds != nil
-    }
-
-    mutating func clearOverrides() {
-        threshold = nil; minHeight = nil; persistenceFrames = nil; minDwellSeconds = nil; cooldownSeconds = nil
+    init(id: UUID = UUID(), name: String = "Zone", points: [CGPoint]) {
+        self.id = id
+        self.name = name
+        self.points = points
     }
 
     var isValid: Bool { Geometry.isValidPolygon(points) }
-}
 
-enum ZoneRule: String, Codable, Sendable, CaseIterable, Identifiable {
-    case feet
-    case anyOverlap
-    var id: String { rawValue }
-    var label: String {
-        switch self {
-        case .feet: "Feet inside"
-        case .anyOverlap: "Any overlap"
-        }
+    /// The feet point is inside the polygon.
+    func contains(_ d: Detection) -> Bool { Geometry.contains(d.feetPoint, polygon: points) }
+
+    /// Points clamped into the picture (max 12), override and cooldown in range.
+    func sanitized() -> Zone {
+        var z = self
+        z.points = Array(z.points.prefix(Self.maxPoints)).map(Geometry.clampUnit)
+        z.minScore = z.minScore.map(FilterSettings.clampScore)
+        z.cooldownSeconds = z.cooldownSeconds.isFinite ? min(max(z.cooldownSeconds, Self.cooldownRange.lowerBound), Self.cooldownRange.upperBound) : 30
+        z.sound = z.sound.sanitized()
+        return z
     }
 }
 
+/// Snapshot colours. Only orange is drawn today, but older snapshots in the library carry the others.
 enum ZoneColor: String, Codable, Sendable, CaseIterable, Identifiable {
     case orange, blue, purple, yellow, pink, teal
     var id: String { rawValue }
@@ -64,44 +61,16 @@ enum ZoneColor: String, Codable, Sendable, CaseIterable, Identifiable {
     }
 }
 
-/// Where pigeons sit (ledges, wires, feeders): a detection whose feet point is inside is ignored
-/// (DETECTION_AND_PIGEONS.md Layer 1). Max 4.
-struct IgnoreMask: Codable, Equatable, Sendable, Identifiable {
-    static let maxCount = 4
-
-    var id = UUID()
-    var name: String
-    var enabled = true
-    var points: [CGPoint]
-
-    var isValid: Bool { Geometry.isValidPolygon(points) }
-}
-
 extension Zone {
     /// Tolerant decoding: a bad field takes its default instead of dropping the zone.
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = c.value(.id, UUID())
         name = c.value(.name, "Zone")
-        color = c.value(.color, .orange)
         enabled = c.value(.enabled, true)
         points = c.value(.points, [])
-        rule = c.value(.rule, .feet)
-        threshold = c.optional(.threshold)
-        minHeight = c.optional(.minHeight)
-        persistenceFrames = c.optional(.persistenceFrames)
-        minDwellSeconds = c.optional(.minDwellSeconds)
-        cooldownSeconds = c.optional(.cooldownSeconds)
+        minScore = c.optional(.minScore)
+        cooldownSeconds = c.value(.cooldownSeconds, 30)
         sound = c.value(.sound, ZoneSound())
-    }
-}
-
-extension IgnoreMask {
-    init(from decoder: any Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        id = c.value(.id, UUID())
-        name = c.value(.name, "Mask")
-        enabled = c.value(.enabled, true)
-        points = c.value(.points, [])
     }
 }

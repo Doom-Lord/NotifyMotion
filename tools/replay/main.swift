@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // tools/replay — runs the app's real detection chain (FrameProcessor: ROI crop → YOLOv9 →
-// filters → tracker → zones → second look) over still images and video clips and prints
-// per-layer reject counts and triggers. Used to tune the pigeon defence on the owner's private
+// score → feet in the zone → second look → cooldown) over still images and video clips and prints
+// reject counts per reason and triggers. Used to tune the pigeon defence on the owner's private
 // snapshots in samples/ (never committed). See tools/replay/README.md.
 import AVFoundation
 import CoreImage
@@ -30,13 +30,13 @@ struct Options {
 func usage() -> Never {
     print("""
     usage: replay [options] <file or folder>...
-      --settings <file>    AppSettings JSON (zones, masks, filters), e.g. the app's settings.json
+      --settings <file>    AppSettings JSON (zone, filters), e.g. the app's settings.json
       --whole-frame        one zone covering the whole picture (worst case for pigeons)
       --fps <n>            detect rate (default 5)
       --repeat <n>         frames per still image (default 5 = 1 s at 5 fps)
       --detect-size <WxH|full>  emulate a detect stream for detection (default 640x360;
                            the original frame is used for ROI and second-look crops, like the app)
-      --set key=value      override a filter, e.g. --set minHeight=0.08 (FilterSettings field names)
+      --set key=value      override a filter, e.g. --set minScore=0.4 (FilterSettings field names)
       --dump <dir>         write annotated JPEGs of trigger / second-look frames
       --verbose            one line per detect frame
     """)
@@ -80,8 +80,7 @@ if let path = opt.settingsPath {
     settings = try SettingsStore.decode(Data(contentsOf: URL(fileURLWithPath: path)))
 }
 if opt.wholeFrame {
-    settings.zones = [Zone(name: "Whole frame", color: .orange,
-                           points: [CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 0), CGPoint(x: 1, y: 1), CGPoint(x: 0, y: 1)])]
+    settings.zone = Zone(name: "Whole frame", points: [CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 0), CGPoint(x: 1, y: 1), CGPoint(x: 0, y: 1)])
 }
 if !opt.set.isEmpty {
     // apply --set through JSON so every FilterSettings field works by name
@@ -93,14 +92,14 @@ if !opt.set.isEmpty {
     settings.filters = try JSONDecoder().decode(FilterSettings.self, from: JSONSerialization.data(withJSONObject: json)).sanitized()
 }
 let config = EngineConfig(settings)
-if config.zones.isEmpty { print("No zones: pass --settings with zones or --whole-frame"); exit(2) }
+guard let zone = config.zone else { print("No zone: pass --settings with an enabled zone or --whole-frame"); exit(2) }
 
 // MARK: - Model
 
 let runner = ModelRunner()
 let compiled = try await MLModel.compileModel(at: URL(fileURLWithPath: opt.model))
 let info = try await runner.load(compiledModel: compiled, labels: URL(fileURLWithPath: opt.labels))
-print("model \(info.name) \(info.inputWidth)×\(info.inputHeight) on \(info.computeUnits); zones: \(config.zones.map(\.name).joined(separator: ", ")); masks \(config.masks.count); detect at \(opt.fps) fps on \(opt.detectSize.map { "\($0.0)x\($0.1) (main frame for crops)" } ?? "full frames")")
+print("model \(info.name) \(info.inputWidth)×\(info.inputHeight) on \(info.computeUnits); zone: \(zone.name); detect at \(opt.fps) fps on \(opt.detectSize.map { "\($0.0)x\($0.1) (main frame for crops)" } ?? "full frames")")
 
 // MARK: - Frame sources
 
@@ -181,15 +180,11 @@ struct Tally {
     var birds = 0
     var secondPass = 0
     var secondFail = 0
-    var triggers: [(zone: String, t: Double, median: Float, second: Float?)] = []
+    var triggers: [(zone: String, t: Double, score: Float, second: Float)] = []
     var maxPerson: Float = 0
-    var nightFrames = 0
-    var chroma: [Double] = []
 
     mutating func add(_ o: FrameProcessor.Output, t: Double) {
         frames += 1
-        if o.engine.isNight { nightFrames += 1 }
-        if let c = o.chromaRMS { chroma.append(c) }
         personBoxes += o.engine.persons.count
         birds += o.engine.birds.count
         maxPerson = max(maxPerson, o.result.persons.map(\.score).max() ?? 0)
@@ -197,20 +192,18 @@ struct Tally {
             if let r = p.rejection { rejected[r, default: 0] += 1 } else { counted += 1 }
         }
         for v in o.engine.secondLooks { if v.passed { secondPass += 1 } else { secondFail += 1 } }
-        for e in o.engine.events { triggers.append((e.zoneName, t, e.medianScore, e.secondLookScore)) }
+        for e in o.engine.events { triggers.append((e.zoneName, t, e.score, e.secondLookScore)) }
     }
 
     mutating func merge(_ o: Tally) {
         frames += o.frames; personBoxes += o.personBoxes; counted += o.counted; birds += o.birds
         secondPass += o.secondPass; secondFail += o.secondFail; triggers += o.triggers
         maxPerson = max(maxPerson, o.maxPerson)
-        nightFrames += o.nightFrames
-        chroma += o.chroma
         for (k, v) in o.rejected { rejected[k, default: 0] += v }
     }
 
     var rejectText: String {
-        rejected.isEmpty ? "none" : rejected.sorted { $0.key < $1.key }.map { "\($0.key.layer) \($0.key.rawValue) \($0.value)" }.joined(separator: ", ")
+        rejected.isEmpty ? "none" : rejected.sorted { $0.key < $1.key }.map { "\($0.key.rawValue) \($0.value)" }.joined(separator: ", ")
     }
 }
 
@@ -230,7 +223,8 @@ let ciContext = CIContext()
         ctx.setStrokeColor(c); ctx.setLineWidth(width)
         ctx.stroke(CGRect(x: r.minX * CGFloat(w), y: (1 - r.maxY) * CGFloat(h), width: r.width * CGFloat(w), height: r.height * CGFloat(h)))
     }
-    for z in config.zones {
+    do {
+        let z = zone
         let path = CGMutablePath()
         path.addLines(between: z.points.map { CGPoint(x: $0.x * CGFloat(w), y: (1 - $0.y) * CGFloat(h)) })
         path.closeSubpath()
@@ -316,19 +310,18 @@ for (group, url) in files {
         print("\(url.lastPathComponent): \(error.localizedDescription)")
     }
     let trig = tally.triggers.isEmpty ? "0 triggers" : "\(tally.triggers.count) triggers: " + tally.triggers.map {
-        String(format: "%@ at %.1fs (median %.2f, 2nd %@)", $0.zone, $0.t, $0.median, $0.second.map { String(format: "%.2f", $0) } ?? "off")
+        String(format: "%@ at %.1fs (score %.2f, 2nd %.2f)", $0.zone, $0.t, $0.score, $0.second)
     }.joined(separator: "; ")
     print("[\(group)] \(label(url.lastPathComponent)): \(tally.frames) frames, person boxes \(tally.personBoxes) (max \(String(format: "%.2f", tally.maxPerson))), counted \(tally.counted), birds \(tally.birds), second look pass/fail \(tally.secondPass)/\(tally.secondFail), \(trig)")
-    let ch = tally.chroma.isEmpty ? "–" : String(format: "%.1f–%.1f", tally.chroma.min()!, tally.chroma.max()!)
-    print("    rejected: \(tally.rejectText); night profile \(tally.nightFrames)/\(tally.frames) frames, chroma \(ch)")
+    print("    rejected: \(tally.rejectText)")
     if groups[group] == nil { groupOrder.append(group) }
     groups[group, default: Tally()].merge(tally)
 }
 
 print("\nTotals per folder")
-print("| Folder | Frames | Person boxes | Counted | Rejected (layer reason count) | 2nd look pass/fail | Night frames | Triggers |")
-print("|---|---|---|---|---|---|---|---|")
+print("| Folder | Frames | Person boxes | Counted | Rejected (reason count) | 2nd look pass/fail | Triggers |")
+print("|---|---|---|---|---|---|---|")
 for g in groupOrder {
     let t = groups[g]!
-    print("| \(g) | \(t.frames) | \(t.personBoxes) | \(t.counted) | \(t.rejectText) | \(t.secondPass)/\(t.secondFail) | \(t.nightFrames) | \(t.triggers.count) |")
+    print("| \(g) | \(t.frames) | \(t.personBoxes) | \(t.counted) | \(t.rejectText) | \(t.secondPass)/\(t.secondFail) | \(t.triggers.count) |")
 }

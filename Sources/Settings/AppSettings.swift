@@ -5,38 +5,34 @@ import Foundation
 /// (CLAUDE.md rule 2): the RTSP URLs here are always stored without `user:pass@`; a remembered camera
 /// login and the Tapo password live in the Keychain only.
 struct AppSettings: Codable, Equatable, Sendable {
-    /// 1 = Phases 0–5. 2 = v1.0 (Phase 6): `onboardingCompleted`. 3 = v1.1: Sensitivity presets
-    /// (files whose filters still match the old defaults move to Balanced). 4 = zones, masks and
-    /// learned boxes per source (IP camera / webcam; the webcam's are dropped since it was removed).
-    static let currentSchemaVersion = 4
+    /// 5 = simplification (2026-11-30, docs/SIMPLIFY.md): one zone, two thresholds. Older files are
+    /// converted once, while decoding (`convertedZone`); `SettingsStore.load` keeps a copy of them first.
+    static let currentSchemaVersion = 5
 
     var schemaVersion = AppSettings.currentSchemaVersion
     /// Shown in the window title and menu bar instead of the address. Empty = not set.
     var cameraName = ""
     var rtsp = RTSPSettings()
     var detection = DetectionSettings()
-    /// Detection zones (max 2) and ignore masks (max 4), normalised coordinates (PRD §4).
-    var zones: [Zone] = []
-    var masks: [IgnoreMask] = []
-    /// Pigeon-defence filters (DETECTION_AND_PIGEONS.md), shown in Settings → Advanced.
+    /// The detection zone (PRD §4), normalised coordinates; nil = none drawn yet.
+    var zone: Zone?
+    /// Confidence and second-look thresholds (Settings → Detection).
     var filters = FilterSettings()
-    /// Arm state, output device, imported sounds (PRD §5, §7). Per-zone sound is on `Zone`.
+    /// Arm state, output device, imported sounds (PRD §5, §7). The zone's own sound is on `Zone`.
     var sound = SoundSettings()
     /// Snapshot retention (PRD §6).
     var library = LibrarySettings()
     /// Tapo hub siren (H200) on the LAN.
     var tapo = TapoSettings()
-    /// The 3-step "Getting started" guide (camera → zones → sounds) was finished or skipped.
+    /// The 3-step "Getting started" guide (camera → zone → sound) was finished or skipped.
     var onboardingCompleted = false
 
-    // Older files may also hold `source`, `webcam`, `webcamZones`, `webcamMasks` (webcam support,
-    // removed 2026-11-30): ignored, except that the webcam's shapes and boxes are dropped (see init).
+    // Keys of older files that are no longer read: `zones` (converted, see `convertedZone`), `masks`,
+    // `falsePositives`, `source`, `webcam*`, and most of `filters`.
     enum CodingKeys: String, CodingKey {
-        case schemaVersion, cameraName, rtsp, detection, zones, masks
+        case schemaVersion, cameraName, rtsp, detection, zone
         case filters, sound, library, tapo, onboardingCompleted
     }
-
-    private enum LegacyKeys: String, CodingKey { case source }
 
     struct RTSPSettings: Codable, Equatable, Sendable {
         /// Main stream (preview, snapshots): a SecuritySpy re-stream URL (`cameraNum=`), without its key.
@@ -63,9 +59,8 @@ struct AppSettings: Codable, Equatable, Sendable {
 
     init() {}
 
-    // Tolerant decoding: missing or bad keys take defaults, so adding a field never needs a migration.
-    // Only decodes: every version upgrade is in `SettingsStore.migrate`. The schema version itself is
-    // strict (a file whose version can't be read is unreadable, not "version 1").
+    // Tolerant decoding: missing or bad keys take defaults, so adding a field never needs a conversion.
+    // The schema version itself is strict (a file whose version can't be read is unreadable, not "version 1").
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = AppSettings()
@@ -73,29 +68,40 @@ struct AppSettings: Codable, Equatable, Sendable {
         cameraName = c.value(.cameraName, d.cameraName)
         rtsp = c.value(.rtsp, d.rtsp)
         detection = c.value(.detection, d.detection)
-        zones = c.value(.zones, d.zones)
-        masks = c.value(.masks, d.masks)
+        zone = schemaVersion < 5 ? Self.convertedZone(decoder) : c.optional(.zone)
         filters = c.value(.filters, d.filters)
         sound = c.value(.sound, d.sound)
         library = c.value(.library, d.library)
         tapo = c.value(.tapo, d.tapo)
         onboardingCompleted = c.value(.onboardingCompleted, d.onboardingCompleted)
-        dropWebcamShapes(decoder)
     }
 
-    /// Webcam support is gone (2026-11-30). Its zones, masks and learned boxes were drawn on the webcam's
-    /// picture, so they are dropped rather than given to the IP camera. Before schema 4 the top-level
-    /// `zones` / `masks` / boxes belonged to whichever source was live; from 4 on, each box has its own tag
-    /// and the webcam's shapes had their own keys (ignored by `CodingKeys`). Done here, not in `migrate`,
-    /// because the `source` keys are not kept.
-    private mutating func dropWebcamShapes(_ decoder: any Decoder) {
-        if schemaVersion < 4 {
-            let legacy = try? decoder.container(keyedBy: LegacyKeys.self)
-            if legacy.flatMap({ $0.optional(.source) as String? }) == "webcam" {
-                zones = []
-                masks = []
-            }
+    private enum LegacyKeys: String, CodingKey { case zones, filters }
+    private struct LegacyZoneRules: Decodable { var threshold: Double?; var cooldownSeconds: Double? }
+    private struct LegacyFilters: Decodable { var cooldownSeconds: Double? }
+
+    /// Schema 4 and older: up to two zones (`zones`) with more rules. The first enabled, valid one becomes
+    /// the zone, keeping its id, name, shape and sound; its confidence override (`threshold`) becomes
+    /// `minScore`, its cooldown is its own override or the old global one. The other zone and every other
+    /// rule (any overlap, size, persistence, dwell) are dropped.
+    private static func convertedZone(_ decoder: any Decoder) -> Zone? {
+        guard let c = try? decoder.container(keyedBy: LegacyKeys.self) else { return nil }
+        let zones: [Zone] = c.value(.zones, [])
+        let rules: [LegacyZoneRules] = c.value(.zones, [])
+        let globalCooldown = (c.optional(.filters) as LegacyFilters?)?.cooldownSeconds
+        guard let i = zones.indices.first(where: { zones[$0].enabled && zones[$0].isValid }) else {
+            if !zones.isEmpty { Log.app.notice("settings: no enabled zone to keep, \(zones.count, privacy: .public) dropped") }
+            return nil
         }
+        var zone = zones[i]
+        if rules.count == zones.count {
+            zone.minScore = rules[i].threshold
+            zone.cooldownSeconds = rules[i].cooldownSeconds ?? globalCooldown ?? zone.cooldownSeconds
+        }
+        for (j, other) in zones.enumerated() where j != i {
+            Log.app.notice("settings: zone \(other.name, privacy: .public) dropped (one zone since schema 5)")
+        }
+        return zone
     }
 
     /// Makes sure nothing secret or invalid is ever persisted.
@@ -109,8 +115,7 @@ struct AppSettings: Codable, Equatable, Sendable {
         s.rtsp.detectStreamURL = s.rtsp.detectStreamURL.flatMap { try? RTSPURL.sanitizeSecuritySpy($0).url }
         s.detection.fps = min(max(s.detection.fps, DetectionSettings.fpsRange.lowerBound), DetectionSettings.fpsRange.upperBound)
         s.filters = s.filters.sanitized()
-        s.zones = Self.sanitized(zones: s.zones)
-        s.masks = Self.sanitized(masks: s.masks)
+        s.zone = s.zone.map { $0.sanitized() }.flatMap { $0.isValid ? $0 : nil }
         s.sound = s.sound.sanitized()
         s.library = s.library.sanitized()
         s.tapo = s.tapo.sanitized()
@@ -123,30 +128,6 @@ struct AppSettings: Codable, Equatable, Sendable {
     static func sanitized(cameraName: String) -> String {
         let oneLine = cameraName.components(separatedBy: .newlines).joined(separator: " ")
         return String(oneLine.trimmingCharacters(in: .whitespaces).prefix(cameraNameMaxLength))
-    }
-
-    private static func sanitized(zones: [Zone]) -> [Zone] {
-        Array(zones.map(Self.sanitized).filter(\.isValid).prefix(Zone.maxCount))
-    }
-
-    private static func sanitized(masks: [IgnoreMask]) -> [IgnoreMask] {
-        Array(masks.map { m in
-            var m = m
-            m.points = Array(m.points.prefix(Zone.maxPoints)).map(Geometry.clampUnit)
-            return m
-        }.filter(\.isValid).prefix(IgnoreMask.maxCount))
-    }
-
-    private static func sanitized(_ zone: Zone) -> Zone {
-        var z = zone
-        z.points = Array(z.points.prefix(Zone.maxPoints)).map(Geometry.clampUnit)
-        z.threshold = z.threshold.map { min(max($0, 0.25), 0.99) }
-        z.minHeight = z.minHeight.map { min(max($0, 0), 1) }
-        z.persistenceFrames = z.persistenceFrames.map { min(max($0, 1), 30) }
-        z.minDwellSeconds = z.minDwellSeconds.map { min(max($0, 0), 600) }
-        z.cooldownSeconds = z.cooldownSeconds.map { min(max($0, 0), 3600) }
-        z.sound = z.sound.sanitized()
-        return z
     }
 }
 
@@ -190,6 +171,11 @@ struct SettingsStore: Sendable {
                 backUp(suffix: "v\(version)")
                 Log.app.notice("settings are from a newer version (schema \(version, privacy: .public)), copy kept")
             }
+            if let version = Self.schemaVersion(of: data), version < AppSettings.currentSchemaVersion {
+                // converted on load (one zone, schema 5): keep the old file as it was
+                backUp(suffix: "v\(version)")
+                Log.app.notice("settings converted from schema \(version, privacy: .public), copy kept")
+            }
             return try Self.decode(data)
         } catch {
             backUp(suffix: "unreadable")
@@ -222,32 +208,6 @@ struct SettingsStore: Sendable {
     }
 
     static func decode(_ data: Data) throws -> AppSettings {
-        var settings = try JSONDecoder().decode(AppSettings.self, from: data)
-        settings = migrate(settings)
-        return settings.sanitized()
-    }
-
-    /// One step per old schema version, in order. New fields with defaults need no step (tolerant
-    /// decoding); a step is only for values whose meaning changes.
-    static func migrate(_ settings: AppSettings) -> AppSettings {
-        var s = settings
-        if s.schemaVersion < 1 { s.schemaVersion = 1 }
-        if s.schemaVersion < 2 {
-            // a settings file from before v1.0 belongs to someone who has set the app up: no guide
-            s.onboardingCompleted = true
-            s.schemaVersion = 2
-        }
-        if s.schemaVersion < 3 {
-            // v1.1 presets: the old defaults (now "Strict") were never chosen, they were just written
-            // out, so they move to Balanced. Hand-tuned filters (Custom) are kept as they are.
-            if s.filters.sensitivity == .strict { s.filters = s.filters.applying(.balanced) }
-            s.schemaVersion = 3
-        }
-        if s.schemaVersion < 4 {
-            // zones per source (v1.1). Webcam support is gone: a file saved with the webcam live had the
-            // webcam's shapes at the top level, and the decoder already dropped them.
-            s.schemaVersion = 4
-        }
-        return s
+        try JSONDecoder().decode(AppSettings.self, from: data).sanitized()
     }
 }

@@ -13,8 +13,8 @@ func tempDir(_ name: String = "lib") -> URL {
 }
 
 func event(zone: Zone, rect: CGRect = CGRect(x: 0.4, y: 0.3, width: 0.08, height: 0.3), date: Date = Date(), score: Float = 0.87) -> TriggerEvent {
-    TriggerEvent(zoneID: zone.id, zoneName: zone.name, trackID: 1, at: .now, date: date, rect: rect,
-                 medianScore: score, secondLookScore: 0.91, isNight: false)
+    TriggerEvent(zoneID: zone.id, zoneName: zone.name, at: .now, date: date, rect: rect,
+                 score: score, secondLookScore: 0.91)
 }
 
 // MARK: - Main-stream history
@@ -287,10 +287,10 @@ struct LibraryWiringTests {
         let library: LibraryController
     }
 
-    func setup(zones: [Zone]) throws -> Setup {
+    func setup(zone: Zone) throws -> Setup {
         let dir = tempDir("wiring")
         let camera = CameraController(store: SettingsStore(fileURL: dir.appending(path: "settings.json")))
-        camera.updateSettings { $0.zones = zones }
+        camera.updateSettings { $0.zone = zone }
         let detection = DetectionController(camera: camera, runner: ModelRunner())
         let library = LibraryController(camera: camera, detection: detection, soundName: { _ in "Two-tone doorbell" },
                                         store: try SnapshotStore(root: dir.appending(path: "Snapshots")))
@@ -305,7 +305,7 @@ struct LibraryWiringTests {
     /// PRD §6: a snapshot only "each time a zone plays a sound" (Phase 4 known issue).
     @Test func snapshotOnlyWhenTheSoundPlays() async throws {
         let zone = rectZone("Gate", 0, 0.5, 0.5, 0.5)
-        let s = try setup(zones: [zone])
+        let s = try setup(zone: zone)
         let frame = Frame(pixelBuffer: solidBGRA(width: 320, height: 180, b: 1, g: 2, r: 3))
         var decisions: [AlarmPolicy.Decision] = [.disarmed, .muted, .alreadyPlaying, .play]
         s.detection.onTrigger = { _ in decisions.removeFirst() }
@@ -319,7 +319,7 @@ struct LibraryWiringTests {
 
     @Test func deleteRemovesFromListAndDisk() async throws {
         let zone = rectZone("Gate", 0, 0.5, 0.5, 0.5)
-        let s = try setup(zones: [zone])
+        let s = try setup(zone: zone)
         let frame = Frame(pixelBuffer: solidBGRA(width: 320, height: 180, b: 1, g: 2, r: 3))
         for i in 0..<5 { s.library.capture(event(zone: zone, date: Date().addingTimeInterval(-Double(i))), frame: frame) }
         try await waitForSaves(s.library, count: 5)

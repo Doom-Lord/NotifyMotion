@@ -259,24 +259,6 @@ struct StepperValue: View {
     }
 }
 
-/// The tab bar at the top of a page's card (SecuritySpy's camera tabs).
-struct SettingsTabs<Tab: Hashable & Identifiable>: View {
-    @Binding var selection: Tab
-    let tabs: [Tab]
-    let title: (Tab) -> String
-
-    var body: some View {
-        Picker("", selection: $selection) {
-            ForEach(tabs) { Text(title($0)).tag($0) }
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .fixedSize()
-        .frame(maxWidth: .infinity)
-        .padding(.bottom, 10)
-    }
-}
-
 /// A "Label:" row with a little breathing room above and below (SecuritySpy's rows are airy).
 struct SettingsRow<Content: View>: View {
     let label: String
