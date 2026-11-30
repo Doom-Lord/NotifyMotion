@@ -18,8 +18,15 @@ struct SettingsDraft<Value: Equatable & Sendable>: Equatable, Sendable {
     /// The values changed somewhere else (menu bar, onboarding, another window). A page with nothing
     /// unsaved follows them; a page with unsaved edits keeps the edits, and drops the "unsaved" mark if
     /// the edits now match what is in effect.
-    mutating func rebase(_ live: Value) {
-        if !hasUnsavedChanges { value = live }
+    ///
+    /// `reconcile(edits, live)` lets a page with unsaved edits pick up items added or deleted elsewhere
+    /// (a zone drawn on the main window) while keeping its edits to the others.
+    mutating func rebase(_ live: Value, reconcile: ((Value, Value) -> Value)? = nil) {
+        if !hasUnsavedChanges {
+            value = live
+        } else if let reconcile {
+            value = reconcile(value, live)
+        }
         base = live
     }
 

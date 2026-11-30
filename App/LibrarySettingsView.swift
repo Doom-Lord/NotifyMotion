@@ -7,60 +7,59 @@ struct LibrarySettingsView: View {
 
     var body: some View {
         let lib = model.library
-        let s = lib.settings
-        Form {
-            SnapshotsSummarySection()
-            Section {
-                Toggle(isOn: Binding(get: { s.keepDaysEnabled }, set: { v in lib.updateSettings { $0.keepDaysEnabled = v } })) {
-                    Stepper(value: Binding(get: { s.keepDays }, set: { v in lib.updateSettings { $0.keepDays = v } }),
-                            in: LibrarySettings.daysRange) {
-                        Text("Keep the last \(s.keepDays) days")
+        let editor = model.settingsSession.snapshots
+        @Bindable var e = editor
+        let s = e.draft.value
+        SettingsPage(editor: editor, help: Self.help) {
+            SettingsForm {
+                SnapshotsSummaryRow()
+                SettingsSectionHeader("Retention")
+                SettingsRow("Keep") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 6) {
+                            Toggle("the last", isOn: $e.draft.value.keepDaysEnabled)
+                                .disabled(s.keepDaysEnabled && !s.maxCountEnabled)
+                            StepperValue($e.draft.value.keepDays, in: LibrarySettings.daysRange) { "\($0) days" }
+                                .disabled(!s.keepDaysEnabled)
+                        }
+                        HStack(spacing: 6) {
+                            Toggle("at most", isOn: $e.draft.value.maxCountEnabled)
+                                .disabled(s.maxCountEnabled && !s.keepDaysEnabled)
+                            StepperValue($e.draft.value.maxCount, in: LibrarySettings.countRange,
+                                         step: s.maxCount >= 1000 ? 500 : 100, width: 130) { "\($0) snapshots" }
+                                .disabled(!s.maxCountEnabled)
+                            InfoButton("A snapshot (full frame + crop) is saved each time a zone plays its sound. The oldest are deleted automatically at launch, every hour and after new ones, whichever limit is reached first. At least one limit stays on.")
+                        }
                     }
                 }
-                .disabled(s.keepDaysEnabled && !s.maxCountEnabled)
-                Toggle(isOn: Binding(get: { s.maxCountEnabled }, set: { v in lib.updateSettings { $0.maxCountEnabled = v } })) {
-                    Stepper(value: Binding(get: { s.maxCount }, set: { v in lib.updateSettings { $0.maxCount = v } }),
-                            in: LibrarySettings.countRange, step: s.maxCount >= 1000 ? 500 : 100) {
-                        Text("Keep at most \(s.maxCount) snapshots")
-                    }
-                }
-                .disabled(s.maxCountEnabled && !s.keepDaysEnabled)
-                LabeledContent("Library") {
-                    HStack {
-                        Text("\(lib.snapshots.count) snapshots, \(LibraryController.megabytes(lib.totalBytes))")
-                        Button("Show in Finder") { lib.revealInFinder([]) }
-                    }
-                }
-            } header: {
-                Text("Retention")
-            } footer: {
-                Text("A snapshot (full frame + crop) is saved each time a zone plays its sound. The oldest are deleted automatically at launch, every hour and after new ones, whichever limit is reached first. At least one limit stays on.")
-                    .foregroundStyle(.secondary)
-            }
-            Section {
+                SettingsSectionHeader("“Not a person” boxes (Layer 7)")
                 let fps = model.camera.settings.falsePositives.sorted { $0.added > $1.added }
                 if fps.isEmpty {
-                    Text("None yet. Press “Not a Person” on a snapshot of a statue, plant or perch that set off an alarm.")
-                        .foregroundStyle(.secondary)
-                }
-                ForEach(fps) { fp in
-                    FalsePositiveRow(fp: fp)
-                }
-                if !fps.isEmpty {
-                    HStack {
-                        Spacer()
-                        Button("Clear All", role: .destructive) { lib.clearFalsePositives() }
+                    SettingsRow("Boxes") {
+                        SettingsNote("None yet. Press “Not a Person” on a snapshot of a statue, plant or perch that set off an alarm.")
                     }
                 }
-            } header: {
-                Text("“Not a person” boxes (Layer 7)")
-            } footer: {
-                Text("A person box at one of these spots that hasn’t moved is ignored. People walking through still count. Boxes only apply to the source they were learned on (IP camera or webcam). Matching rules are in Advanced.")
-                    .foregroundStyle(.secondary)
+                ForEach(Array(fps.enumerated()), id: \.element.id) { i, fp in
+                    SettingsRow(i == 0 ? "Boxes" : "") { FalsePositiveRow(fp: fp) }
+                }
+                if !fps.isEmpty {
+                    SettingsRow("") {
+                        HStack(spacing: 6) {
+                            Button("Clear All", role: .destructive) { lib.clearFalsePositives() }
+                            InfoButton("A person box at one of these spots that hasn’t moved is ignored. People walking through still count. Boxes only apply to the source they were learned on (IP camera or webcam). Matching rules are in Advanced.")
+                        }
+                    }
+                }
             }
         }
-        .formStyle(.grouped)
     }
+
+    static let help = """
+        NotifyMotion keeps a still snapshot of every detection that played a sound (never video). Retention \
+        limits take effect when you press Save.
+
+        Removing a “Not a person” box takes effect at once.
+        """
 }
 
 private struct FalsePositiveRow: View {
@@ -82,7 +81,7 @@ private struct FalsePositiveRow: View {
                 Text(fp.zoneName ?? "Box").font(.callout)
                 Text(detail).font(.caption).foregroundStyle(.secondary)
             }
-            Spacer()
+            .frame(width: 300, alignment: .leading)
             Button("Remove") { lib.removeFalsePositive(fp) }
         }
     }

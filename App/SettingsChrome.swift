@@ -208,3 +208,109 @@ enum SettingsColors {
     static let card = Color.primary.opacity(0.025)
     static let cardBorder = Color.primary.opacity(0.08)
 }
+
+/// A number in a small field with a stepper beside it (SecuritySpy's number fields), e.g. "15 %".
+struct StepperValue: View {
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    let step: Double
+    let format: (Double) -> String
+    let width: CGFloat
+
+    init(_ value: Binding<Double>, in range: ClosedRange<Double>, step: Double, width: CGFloat = 96,
+         format: @escaping (Double) -> String) {
+        _value = value
+        self.range = range
+        self.step = step
+        self.width = width
+        self.format = format
+    }
+
+    init(_ value: Binding<Int>, in range: ClosedRange<Int>, step: Int = 1, width: CGFloat = 96,
+         format: @escaping (Int) -> String) {
+        _value = Binding(get: { Double(value.wrappedValue) }, set: { value.wrappedValue = Int($0.rounded()) })
+        self.range = Double(range.lowerBound)...Double(range.upperBound)
+        self.step = Double(step)
+        self.width = width
+        self.format = { format(Int($0.rounded())) }
+    }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(format(value))
+                .monospacedDigit()
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .frame(minWidth: width, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 5).fill(Color(nsColor: .textBackgroundColor)))
+                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color.primary.opacity(0.15)))
+            Stepper("", value: Binding(get: { value }, set: { value = ($0 * 1000).rounded() / 1000 }), in: range, step: step)
+                .labelsHidden()
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(format(value))
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: value = min(range.upperBound, ((value + step) * 1000).rounded() / 1000)
+            case .decrement: value = max(range.lowerBound, ((value - step) * 1000).rounded() / 1000)
+            @unknown default: break
+            }
+        }
+    }
+}
+
+/// The tab bar at the top of a page's card (SecuritySpy's camera tabs).
+struct SettingsTabs<Tab: Hashable & Identifiable>: View {
+    @Binding var selection: Tab
+    let tabs: [Tab]
+    let title: (Tab) -> String
+
+    var body: some View {
+        Picker("", selection: $selection) {
+            ForEach(tabs) { Text(title($0)).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+        .frame(maxWidth: .infinity)
+        .padding(.bottom, 10)
+    }
+}
+
+/// A "Label:" row with a little breathing room above and below (SecuritySpy's rows are airy).
+struct SettingsRow<Content: View>: View {
+    let label: String
+    @ViewBuilder var content: Content
+
+    init(_ label: String, @ViewBuilder content: () -> Content) {
+        self.label = label
+        self.content = content()
+    }
+
+    var body: some View {
+        LabeledContent {
+            content.padding(.vertical, 3)
+        } label: {
+            Text(label.isEmpty ? "" : label + ":").padding(.vertical, 3)
+        }
+    }
+}
+
+/// Grey explanatory line under a control (kept short; longer text goes in an ⓘ).
+struct SettingsNote: View {
+    let text: String
+    var color: Color = .secondary
+
+    init(_ text: String, color: Color = .secondary) {
+        self.text = text
+        self.color = color
+    }
+
+    var body: some View {
+        Text(text)
+            .font(.callout)
+            .foregroundStyle(color)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: 400, alignment: .leading)
+    }
+}

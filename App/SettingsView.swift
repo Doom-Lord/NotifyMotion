@@ -59,6 +59,8 @@ struct SettingsView: View {
         .frame(width: 960, height: 800)
         .background(SettingsWindowHook(session: session))
         .onChange(of: session.unsavedPanes) { session.updateEditedMark() }
+        .onChange(of: model.camera.settings) { session.refreshAll() }
+        .onAppear { session.refreshAll() }
         .onChange(of: model.camera.settings.onboardingCompleted) { _, done in
             if done, model.settingsPane == .gettingStarted { model.settingsPane = .general }
         }
@@ -85,100 +87,6 @@ struct SettingsView: View {
         case .tapo: TapoSettingsView()
         case .snapshots: LibrarySettingsView()
         case .advanced: FilterSettingsView()
-        }
-    }
-}
-
-private struct CameraSettingsView: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.openWindow) private var openWindow
-    @State private var mainURL = ""
-    @State private var detectURL = ""
-    @State private var error: String?
-    @State private var saved = false
-
-    var body: some View {
-        let camera = model.camera
-        Form {
-            Section {
-                Picker("Source", selection: Binding(
-                    get: { camera.settings.source },
-                    set: { source in
-                        if source == .rtsp {
-                            camera.useIPCamera()
-                            if camera.showLogin { openWindow(id: WindowID.main) }   // the login sheet is on the main window
-                        } else {
-                            camera.useWebcam()
-                        }
-                    }
-                )) {
-                    Text("IP camera").tag(AppSettings.SourceKind.rtsp)
-                    Text("Webcam").tag(AppSettings.SourceKind.webcam)
-                }
-                .pickerStyle(.segmented)
-                TextField("Name", text: Binding(
-                    get: { camera.settings.cameraName },
-                    set: { name in camera.updateSettings { $0.cameraName = String(name.prefix(AppSettings.cameraNameMaxLength)) } }
-                ), prompt: Text(camera.sourceName == "none" ? "e.g. Front Gate" : camera.sourceName))
-                .help("Shown in the window title and the menu bar instead of the camera's address")
-            } footer: {
-                Text("The name is shown in the window title and the menu bar. Leave it empty to show the camera's address.")
-                    .foregroundStyle(.secondary)
-            }
-            if camera.settings.source == .webcam {
-                Section("Webcam") { WebcamSection() }
-            } else {
-                IPCameraStatusSection()
-                Section {
-                    TextField("Main stream URL", text: $mainURL, prompt: Text(RTSPURL.defaultMain))
-                        .autocorrectionDisabled()
-                    TextField("Detect stream URL", text: $detectURL, prompt: Text("automatic (…/102 if the camera has it)"))
-                        .autocorrectionDisabled()
-                    Toggle("Use sub-stream for detection", isOn: Binding(
-                        get: { camera.settings.rtsp.useSubStreamForDetection },
-                        set: { camera.setUseSubStream($0) }
-                    ))
-                } header: {
-                    Text("IP camera (RTSP over TCP)")
-                } footer: {
-                    Text("Don't put the username or password in these URLs: NotifyMotion asks for them in the login sheet and keeps them in memory (and in the Keychain if you tick Remember there). If you paste a URL with a login, the login is removed before the URL is saved.")
-                        .foregroundStyle(.secondary)
-                }
-                if camera.settings.rtsp.rememberLogin {
-                    Section {
-                        HStack {
-                            Text("The camera login is saved in the Keychain.")
-                            Spacer()
-                            Button("Forget Saved Login", role: .destructive) { camera.forgetRememberedLogin() }
-                        }
-                    } footer: {
-                        Text("Forgetting it keeps this session connected; the login sheet asks again at the next launch.")
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                HStack {
-                    if let error { Text(error).foregroundStyle(.red).font(.callout) }
-                    else if saved { Text("Saved.").foregroundStyle(.secondary).font(.callout) }
-                    Spacer()
-                    Button("Apply") {
-                        do {
-                            try camera.applyStreamURLs(main: mainURL, detect: detectURL)
-                            mainURL = camera.settings.rtsp.url
-                            detectURL = camera.settings.rtsp.detectStreamURL ?? ""
-                            error = nil
-                            saved = true
-                        } catch let e {
-                            error = e.localizedDescription
-                            saved = false
-                        }
-                    }
-                }
-            }
-        }
-        .formStyle(.grouped)
-        .onAppear {
-            mainURL = camera.settings.rtsp.url
-            detectURL = camera.settings.rtsp.detectStreamURL ?? ""
         }
     }
 }
@@ -225,7 +133,7 @@ private struct GeneralSettingsView: View {
         @Bindable var e = editor
         SettingsPage(editor: editor, help: Self.help) {
             SettingsForm {
-                LabeledContent("Startup:") {
+                SettingsRow("Startup") {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(spacing: 6) {
                             Toggle("Start NotifyMotion at login", isOn: $e.draft.value)
@@ -240,7 +148,7 @@ private struct GeneralSettingsView: View {
                         }
                     }
                 }
-                LabeledContent("Guide:") {
+                SettingsRow("Guide") {
                     Button("Show the Getting Started Guide Again") {
                         model.camera.updateSettings { $0.onboardingCompleted = false }
                         model.settingsPane = .gettingStarted
@@ -248,9 +156,9 @@ private struct GeneralSettingsView: View {
                     .disabled(!model.camera.settings.onboardingCompleted)
                 }
                 SettingsSectionHeader("Running in the background")
-                LabeledContent("Closing the window:") { Text("keeps NotifyMotion running") }
-                LabeledContent("While armed:") { Text("the Mac doesn't idle-sleep (the display may)") }
-                LabeledContent("Quit:") {
+                SettingsRow("Closing the window") { Text("keeps NotifyMotion running") }
+                SettingsRow("While armed") { Text("the Mac doesn't idle-sleep (the display may)") }
+                SettingsRow("Quit") {
                     HStack(spacing: 6) {
                         Text("menu-bar icon → Quit, or ⌘Q")
                         InfoButton("The shield in the menu bar shows whether NotifyMotion is armed and lets you arm, disarm, stop a sound or open the window.")

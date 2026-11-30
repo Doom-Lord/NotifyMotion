@@ -138,6 +138,11 @@ final class SoundController {
         play(zone, label: "test")
     }
 
+    /// Settings → Zones: plays the zone as shown on the page (unsaved edits included).
+    func test(_ zone: Zone) {
+        play(zone, label: "test")
+    }
+
     func stop(_ zoneID: UUID) {
         player.stop(zoneID)
         markStopped(zoneID)

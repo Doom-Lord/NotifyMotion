@@ -44,7 +44,8 @@ final class AppModel {
         self.library = library
         let loginItem = LoginItemController()
         self.loginItem = loginItem
-        settingsSession = SettingsSession(loginItem: loginItem)
+        settingsSession = SettingsSession(loginItem: loginItem, camera: camera, detection: detection, sound: sound,
+                                          library: library)
     }
 
     func start() async {

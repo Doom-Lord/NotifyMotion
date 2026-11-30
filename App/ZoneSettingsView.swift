@@ -57,7 +57,7 @@ private struct EditorHeader: View {
         }
         .controlSize(editor.isEditing ? .small : .regular)
         .frame(minHeight: 28)
-        .padding([.horizontal, .top], 20)
+        .padding(.bottom, 10)
         .background(ShapesPageMarker(page: masks ? .masks : .zones, editor: editor))
     }
 
@@ -120,44 +120,55 @@ final class VisibilityView: NSView {
 // MARK: - Zones
 
 struct ZonesSettingsView: View {
+    @Environment(AppModel.self) private var model
     @Environment(DetectionController.self) private var detection
     @Environment(ZoneEditorModel.self) private var editor
 
     var body: some View {
-        VStack(spacing: 0) {
+        let pageEditor = model.settingsSession.zones
+        @Bindable var e = pageEditor
+        SettingsPage(editor: pageEditor, help: Self.help) {
             EditorHeader(masks: false, canAdd: detection.zones.count < Zone.maxCount)
-            Form {
-                if let zone = editor.selectedZone(in: detection.zones) {
-                    ZoneDetail(zone: zone)
+            SettingsForm {
+                if let live = editor.selectedZone(in: detection.zones),
+                   let i = e.draft.value.zones.firstIndex(where: { $0.id == live.id }) {
+                    ZoneDetail(zone: $e.draft.value.zones[i], live: live)
                 } else {
-                    Section {
-                        Text("Draw up to two zones on the ground where people walk. A person counts when their feet are inside.")
-                            .foregroundStyle(.secondary)
+                    SettingsRow("Zones") {
+                        SettingsNote("Draw up to two zones on the ground where people walk. A person counts when their feet are inside.")
                     }
                 }
-                Section {} footer: { SourceShapesNote(what: "zones") }
+                SettingsRow("") { SourceShapesNote(what: "zones") }
             }
-            .formStyle(.grouped)
         }
     }
+
+    static let help = """
+        Add Zone… and Edit Shape draw on the main window's picture; a shape is kept as soon as you finish it, \
+        and Delete removes a zone at once.
+
+        Everything else on this page (name, colour, on/off, sound, rules) takes effect when you press Save. \
+        The speaker button plays the sound as set here, before you save.
+        """
 }
 
-/// The selected zone's settings as flat sections: the zone itself, its sound, its rules.
+/// The selected zone's settings (the page's draft of it; `live` is the zone as saved, for its shape).
 private struct ZoneDetail: View {
     @Environment(DetectionController.self) private var detection
     @Environment(SoundController.self) private var sound
     @Environment(ZoneEditorModel.self) private var editor
     @Environment(CameraController.self) private var camera
     @Environment(\.openWindow) private var openWindow
-    let zone: Zone
+    @Binding var zone: Zone
+    let live: Zone
 
     var body: some View {
         let f = detection.filters
-        Section {
-            HStack {
+        SettingsRow("Zone") {
+            HStack(spacing: 8) {
                 Menu {
                     ForEach(ZoneColor.allCases) { c in
-                        Button(c.rawValue.capitalized) { detection.updateZone(zone.id) { $0.color = c } }
+                        Button(c.rawValue.capitalized) { zone.color = c }
                     }
                 } label: {
                     Image(systemName: "circle.fill")
@@ -168,93 +179,102 @@ private struct ZoneDetail: View {
                 .foregroundStyle(Color(zone.color))
                 .fixedSize()
                 .help("Colour")
-                TextField("Name", text: Binding(get: { zone.name }, set: { name in detection.updateZone(zone.id) { $0.name = name } }))
-                    .textFieldStyle(.plain)
-                    .labelsHidden()
-                    .font(.body.weight(.medium))
-                Toggle("On", isOn: Binding(get: { zone.enabled }, set: { on in detection.updateZone(zone.id) { $0.enabled = on } }))
-                    .toggleStyle(.switch).controlSize(.mini).labelsHidden()
-                    .help(zone.enabled ? "Zone is on" : "Zone is off")
+                TextField("", text: $zone.name, prompt: Text("Name"))
+                    .frame(width: 220)
+                Toggle("On", isOn: $zone.enabled)
             }
+        }
+        SettingsRow("Activity") {
+            Text(activityText).foregroundStyle(detection.flashing.contains(zone.id) ? .red : .secondary)
+        }
+        SettingsRow("Shape") {
             HStack {
-                Text(activityText).font(.caption).foregroundStyle(detection.flashing.contains(zone.id) ? .red : .secondary)
-                Spacer()
                 Button("Edit Shape") {
-                    editor.begin(.zone(zone.id), points: zone.points)
+                    editor.begin(.zone(zone.id), points: live.points)
                     openWindow(id: WindowID.main)
                 }
                 .disabled(editor.isEditing || !camera.state.isLive)
                 .help("Change the shape on the main window's picture")
-                Button("Delete", role: .destructive) {
+                Button("Delete Zone", role: .destructive) {
                     sound.stop(zone.id)
                     detection.updateZones { $0.removeAll { $0.id == zone.id } }
                 }
                 .disabled(editor.isEditing)
+                .help("Deletes the zone at once")
             }
-            .controlSize(.small)
         }
-        Section("Sound") {
-            ZoneSoundView(zone: zone)
-        }
-        Section {
-            Picker("Person is in the zone when", selection: Binding(get: { zone.rule }, set: { r in detection.updateZone(zone.id) { $0.rule = r } })) {
+        SettingsSectionHeader("Sound")
+        ZoneSoundRows(zone: $zone)
+        SettingsSectionHeader("Rules")
+        SettingsRow("Person is in the zone when") {
+            Picker("", selection: $zone.rule) {
                 ForEach(ZoneRule.allCases) { Text($0.label).tag($0) }
             }
-            Stepper(value: binding(\.threshold, f.threshold), in: 0.3...0.95, step: 0.05) {
-                row("Min confidence", "\(Int(((zone.threshold ?? f.threshold) * 100).rounded())) %", custom: zone.threshold != nil)
+            .labelsHidden()
+            .fixedSize()
+        }
+        SettingsRow("Min confidence") {
+            rule(custom: zone.threshold != nil,
+                 help: "Median score over the last \(f.scoreWindow) detections a person must reach (Layer 3).") {
+                StepperValue(binding(\.threshold, f.threshold), in: 0.3...0.95, step: 0.05) { "\(Int(($0 * 100).rounded())) %" }
             }
-            .help("Median score over the last \(f.scoreWindow) detections a person must reach (Layer 3).")
-            Stepper(value: binding(\.minHeight, f.minHeight), in: 0...0.5, step: 0.01) {
-                row("Min person height", "\(Int(((zone.minHeight ?? f.minHeight) * 100).rounded())) % of picture", custom: zone.minHeight != nil)
-            }
-            .help("Smaller boxes are ignored (pigeons far away look small). Use Calibrate size.")
-            CalibrateView(zone: zone)
-            Stepper(value: intBinding(\.persistenceFrames, f.persistenceFrames), in: 1...30) {
-                row("Persistence", "\(zone.persistenceFrames ?? f.persistenceFrames) frames", custom: zone.persistenceFrames != nil)
-            }
-            .help("Consecutive detections inside the zone before it triggers (default \(f.persistenceFrames); 1 = the first frame, confirmed by the second look; at 5 fps each extra frame adds 0.2 s).")
-            Stepper(value: binding(\.minDwellSeconds, f.minDwellSeconds), in: 0...120, step: 1) {
-                row("Min time in zone", "\(Int(zone.minDwellSeconds ?? f.minDwellSeconds)) s", custom: zone.minDwellSeconds != nil)
-            }
-            Stepper(value: binding(\.cooldownSeconds, f.cooldownSeconds), in: 0...600, step: 5) {
-                row("Cooldown", "\(Int(zone.cooldownSeconds ?? f.cooldownSeconds)) s", custom: zone.cooldownSeconds != nil)
-            }
-            .help("Quiet time after a trigger. The zone re-arms sooner once it has been empty for \(Int(f.rearmAfterSeconds)) s.")
-        } header: {
-            HStack {
-                Text("Rules")
-                Spacer()
-                if zone.hasOverrides {
-                    Button("Use Defaults") { detection.updateZone(zone.id) { $0.clearOverrides() } }
-                        .controlSize(.small)
-                        .help("Use the Settings → Advanced defaults for every rule of this zone")
+        }
+        SettingsRow("Min person height") {
+            VStack(alignment: .leading, spacing: 6) {
+                rule(custom: zone.minHeight != nil,
+                     help: "Smaller boxes are ignored (pigeons far away look small). Use Calibrate Size.") {
+                    StepperValue(binding(\.minHeight, f.minHeight), in: 0...0.5, step: 0.01, width: 130) {
+                        "\(Int(($0 * 100).rounded())) % of picture"
+                    }
                 }
+                CalibrateView(zone: $zone)
             }
-        } footer: {
-            Text("Values marked custom differ from the defaults in Settings → Advanced.")
-                .font(.caption).foregroundStyle(.secondary)
+        }
+        SettingsRow("Persistence") {
+            rule(custom: zone.persistenceFrames != nil,
+                 help: "Consecutive detections inside the zone before it triggers (default \(f.persistenceFrames); 1 = the first frame, confirmed by the second look; at 5 fps each extra frame adds 0.2 s).") {
+                StepperValue(intBinding(\.persistenceFrames, f.persistenceFrames), in: 1...30) { "\($0) frames" }
+            }
+        }
+        SettingsRow("Min time in zone") {
+            rule(custom: zone.minDwellSeconds != nil, help: nil) {
+                StepperValue(binding(\.minDwellSeconds, f.minDwellSeconds), in: 0...120, step: 1) { "\(Int($0)) s" }
+            }
+        }
+        SettingsRow("Cooldown") {
+            rule(custom: zone.cooldownSeconds != nil,
+                 help: "Quiet time after a trigger. The zone re-arms sooner once it has been empty for \(Int(f.rearmAfterSeconds)) s.") {
+                StepperValue(binding(\.cooldownSeconds, f.cooldownSeconds), in: 0...600, step: 5) { "\(Int($0)) s" }
+            }
+        }
+        SettingsRow("") {
+            HStack(spacing: 6) {
+                Button("Use Defaults") { zone.clearOverrides() }
+                    .disabled(!zone.hasOverrides)
+                InfoButton("Values marked custom differ from the defaults in Settings → Advanced. Use Defaults puts every rule of this zone back to them.")
+            }
         }
     }
 
-    private func row(_ title: String, _ value: String, custom: Bool) -> some View {
-        LabeledContent(title) {
-            HStack(spacing: 6) {
-                if custom {
-                    Text("custom")
-                        .font(.caption2.weight(.medium))
-                        .padding(.horizontal, 5).padding(.vertical, 1)
-                        .background(Capsule().fill(Color.accentColor.opacity(0.15)))
-                        .foregroundStyle(Color.accentColor)
-                }
-                Text(value).monospacedDigit()
+    /// A rule's control, its "custom" badge and an ⓘ.
+    private func rule(custom: Bool, help: String?, @ViewBuilder control: () -> some View) -> some View {
+        HStack(spacing: 6) {
+            control()
+            if custom {
+                Text("custom")
+                    .font(.caption2.weight(.medium))
+                    .padding(.horizontal, 5).padding(.vertical, 1)
+                    .background(Capsule().fill(Color.accentColor.opacity(0.15)))
+                    .foregroundStyle(Color.accentColor)
             }
+            if let help { InfoButton(help) }
         }
     }
 
     private var activityText: String {
         if detection.flashing.contains(zone.id) { return "Triggered!" }
         guard let a = detection.activity[zone.id], let last = a.lastEvent else {
-            return zone.enabled ? "No triggers yet" : "Off"
+            return live.enabled ? "No triggers yet" : "Off"
         }
         let outcome = sound.lastDecision[zone.id].map { $0 == .play ? "" : " (\($0.label))" } ?? ""
         return "Last trigger \(last.formatted(date: .omitted, time: .standard))\(outcome) · \(a.count) this session"
@@ -262,18 +282,18 @@ private struct ZoneDetail: View {
 
     private func binding(_ key: WritableKeyPath<Zone, Double?>, _ fallback: Double) -> Binding<Double> {
         Binding(get: { zone[keyPath: key] ?? fallback },
-                set: { v in detection.updateZone(zone.id) { $0[keyPath: key] = (v * 1000).rounded() / 1000 } })
+                set: { v in zone[keyPath: key] = (v * 1000).rounded() / 1000 })
     }
 
     private func intBinding(_ key: WritableKeyPath<Zone, Int?>, _ fallback: Int) -> Binding<Int> {
-        Binding(get: { zone[keyPath: key] ?? fallback }, set: { v in detection.updateZone(zone.id) { $0[keyPath: key] = v } })
+        Binding(get: { zone[keyPath: key] ?? fallback }, set: { v in zone[keyPath: key] = v })
     }
 }
 
 /// "Calibrate size" (DETECTION_AND_PIGEONS.md Layer 2): stand in the zone for 5 s → suggested minimum height.
 private struct CalibrateView: View {
     @Environment(DetectionController.self) private var detection
-    let zone: Zone
+    @Binding var zone: Zone
 
     var body: some View {
         let mine = detection.calibration.zoneID == zone.id
@@ -281,28 +301,26 @@ private struct CalibrateView: View {
             switch mine ? detection.calibration : .idle {
             case .idle:
                 Button("Calibrate Size…") { detection.startCalibration(zoneID: zone.id) }
-                    .controlSize(.small)
                     .help("Stand in the zone for 5 seconds. NotifyMotion measures your height in the picture and suggests half of it as the minimum.")
             case .measuring(_, let n):
                 HStack {
                     ProgressView().controlSize(.small)
-                    Text("Stand in \(zone.name)… \(n) measurements").font(.caption)
-                    Button("Cancel") { detection.cancelCalibration() }.controlSize(.small)
+                    Text("Stand in \(zone.name)… \(n) measurements").font(.callout)
+                    Button("Cancel") { detection.cancelCalibration() }
                 }
             case .done(_, let h, let suggested, let n):
-                Text("You are \(pct(h)) of the picture (\(n) measurements). Suggested minimum: \(pct(suggested)).")
-                    .font(.caption)
+                SettingsNote("You are \(pct(h)) of the picture (\(n) measurements). Suggested minimum: \(pct(suggested)).", color: .primary)
                 HStack {
-                    Button("Apply \(pct(suggested))") {
-                        detection.updateZone(zone.id) { $0.minHeight = suggested }
+                    Button("Use \(pct(suggested))") {
+                        zone.minHeight = suggested
                         detection.cancelCalibration()
                     }
+                    .help("Puts it in the field above; press Save to keep it")
                     Button("Dismiss") { detection.cancelCalibration() }
                 }
-                .controlSize(.small)
             case .failed(_, let why):
-                Text(why).font(.caption).foregroundStyle(.orange)
-                Button("Try Again") { detection.startCalibration(zoneID: zone.id) }.controlSize(.small)
+                SettingsNote(why, color: .orange)
+                Button("Try Again") { detection.startCalibration(zoneID: zone.id) }
             }
         }
     }
@@ -313,25 +331,35 @@ private struct CalibrateView: View {
 // MARK: - Ignore masks
 
 struct MasksSettingsView: View {
+    @Environment(AppModel.self) private var model
     @Environment(DetectionController.self) private var detection
 
     var body: some View {
-        VStack(spacing: 0) {
+        let pageEditor = model.settingsSession.masks
+        @Bindable var e = pageEditor
+        SettingsPage(editor: pageEditor, help: Self.help) {
             EditorHeader(masks: true, canAdd: detection.masks.count < IgnoreMask.maxCount)
-            Form {
-                Section {
-                    if detection.masks.isEmpty {
-                        Text("Optional: cover ledges, wires or feeders where pigeons sit. Boxes whose feet are inside a mask are ignored.")
-                            .foregroundStyle(.secondary)
+            SettingsForm {
+                if e.draft.value.masks.isEmpty {
+                    SettingsRow("Masks") {
+                        SettingsNote("Optional: cover ledges, wires or feeders where pigeons sit. Boxes whose feet are inside a mask are ignored.")
                     }
-                    ForEach(detection.masks) { mask in
-                        MaskRow(mask: mask)
+                }
+                ForEach($e.draft.value.masks) { $mask in
+                    let i = e.draft.value.masks.firstIndex { $0.id == mask.id } ?? 0
+                    SettingsRow("Mask \(i + 1)") {
+                        MaskRow(mask: $mask, live: detection.masks.first { $0.id == mask.id })
                     }
-                } footer: { SourceShapesNote(what: "ignore masks") }
+                }
+                SettingsRow("") { SourceShapesNote(what: "ignore masks") }
             }
-            .formStyle(.grouped)
         }
     }
+
+    static let help = """
+        Add Ignore Mask… and Edit draw on the main window's picture; a shape is kept as soon as you finish it, \
+        and Delete removes a mask at once. Names and on/off take effect when you press Save.
+        """
 }
 
 /// Each source keeps its own shapes: say whose these are.
@@ -341,8 +369,7 @@ private struct SourceShapesNote: View {
 
     var body: some View {
         let webcam = camera.settings.source == .webcam
-        Text("These \(what) are the \(webcam ? "webcam’s" : "IP camera’s"). The \(webcam ? "IP camera" : "webcam") keeps its own; switching in Settings → Camera swaps them.")
-            .foregroundStyle(.secondary)
+        SettingsNote("These \(what) are the \(webcam ? "webcam’s" : "IP camera’s"). The \(webcam ? "IP camera" : "webcam") keeps its own; switching in Settings → Camera swaps them.")
     }
 }
 
@@ -351,28 +378,23 @@ private struct MaskRow: View {
     @Environment(DetectionController.self) private var detection
     @Environment(ZoneEditorModel.self) private var editor
     @Environment(\.openWindow) private var openWindow
-    let mask: IgnoreMask
+    @Binding var mask: IgnoreMask
+    let live: IgnoreMask?
 
     var body: some View {
         HStack {
-            TextField("Name", text: Binding(get: { mask.name }, set: { name in
-                detection.updateMasks { ms in if let i = ms.firstIndex(where: { $0.id == mask.id }) { ms[i].name = name } }
-            }))
-            .textFieldStyle(.plain)
-            .labelsHidden()
-            Button("Edit") {
-                editor.begin(.mask(mask.id), points: mask.points)
+            TextField("", text: $mask.name, prompt: Text("Name"))
+                .frame(width: 200)
+            Toggle("On", isOn: $mask.enabled)
+            Button("Edit Shape") {
+                editor.begin(.mask(mask.id), points: live?.points ?? [])
                 openWindow(id: WindowID.main)
             }
-            .disabled(editor.isEditing || !camera.state.isLive)
+            .disabled(editor.isEditing || !camera.state.isLive || live == nil)
             .help("Change the shape on the main window's picture")
             Button("Delete", role: .destructive) { detection.updateMasks { $0.removeAll { $0.id == mask.id } } }
                 .disabled(editor.isEditing)
-            Toggle("On", isOn: Binding(get: { mask.enabled }, set: { on in
-                detection.updateMasks { ms in if let i = ms.firstIndex(where: { $0.id == mask.id }) { ms[i].enabled = on } }
-            }))
-            .toggleStyle(.switch).controlSize(.mini).labelsHidden()
+                .help("Deletes the mask at once")
         }
-        .controlSize(.small)
     }
 }

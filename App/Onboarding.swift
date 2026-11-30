@@ -28,8 +28,10 @@ struct OnboardingSteps: Equatable {
 /// Settings → Getting Started.
 struct GettingStartedView: View {
     var body: some View {
-        Form { GettingStartedSection() }
-            .formStyle(.grouped)
+        SettingsPage(help: "The guide ticks each step off as it becomes true. Skip Guide hides it; Settings → General brings it back.") {
+            GettingStartedSection()
+                .frame(maxWidth: 560, alignment: .leading)
+        }
     }
 }
 
@@ -42,7 +44,8 @@ struct GettingStartedSection: View {
         let camera = model.camera
         let steps = OnboardingSteps(cameraLive: camera.state.isLive, zoneCount: model.detection.zones.count,
                                     armed: model.sound.armed)
-        Section {
+        VStack(alignment: .leading, spacing: 16) {
+            Label("Getting started", systemImage: "sparkles").font(.headline)
             step(.camera, steps, title: "Choose your camera",
                  detail: "An IP camera on your network (RTSP), a camera SecuritySpy already has, or a USB webcam to try things out.") {
                 HStack {
@@ -82,8 +85,6 @@ struct GettingStartedSection: View {
                     .disabled(!steps.allDone)
                     .keyboardShortcut(steps.allDone ? .defaultAction : nil)
             }
-        } header: {
-            Label("Getting started", systemImage: "sparkles")
         }
     }
 

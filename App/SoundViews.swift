@@ -2,61 +2,45 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-// MARK: - Settings → Sounds: Alarm section
+// MARK: - Settings → Sounds: Alarm rows
 
-/// Arm/Disarm, output device, mute/snooze, Stop, the last sound message (PRD §5, §7).
-struct SoundSection: View {
+/// Arm/Disarm, mute, Stop, the last sound message (PRD §5, §7). These act at once: they are the
+/// alarm's state (also in the menu bar), not settings.
+private struct AlarmRows: View {
     @Environment(SoundController.self) private var sound
 
     var body: some View {
-        Section("Alarm") {
-            Toggle(isOn: Binding(get: { sound.armed }, set: { sound.setArmed($0) })) {
+        SettingsRow("Alarm") {
+            HStack(spacing: 10) {
                 Label(sound.armed ? "Armed" : "Disarmed", systemImage: sound.armed ? "shield.fill" : "shield.slash")
                     .foregroundStyle(sound.armed ? Color.green : Color.secondary)
                     .font(.body.weight(.semibold))
-            }
-            .toggleStyle(.switch)
-            .help("Armed: zones play their sounds. Disarmed: detection keeps running, no sound. ⌘⇧A")
-            DevicePicker(title: "Output", selection: sound.settings.outputDeviceUID, defaultLabel: systemDefaultLabel) {
-                sound.setGlobalDevice($0)
-            }
-            if let f = sound.globalFallback {
-                FallbackWarning(fallback: f)
-            }
-            SnoozeMenu()
-            if sound.isPlaying {
-                Button(role: .destructive) { sound.stopAll() } label: {
-                    Label("Stop Sound", systemImage: "stop.fill").frame(maxWidth: .infinity)
-                }
-                .controlSize(.large)
-            }
-            if let m = sound.message {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(m).font(.caption).foregroundStyle(.orange)
-                    Spacer()
-                    Button("Dismiss") { sound.message = nil }.controlSize(.mini)
+                Button(sound.armed ? "Disarm" : "Arm") { sound.setArmed(!sound.armed) }
+                    .help("Armed: zones play their sounds. Disarmed: detection keeps running, no sound. ⌘⇧A")
+                if sound.isPlaying {
+                    Button(role: .destructive) { sound.stopAll() } label: {
+                        Label("Stop Sound", systemImage: "stop.fill")
+                    }
+                    .help("Stops every sound (⌘.)")
                 }
             }
         }
-    }
-
-    private var systemDefaultLabel: String {
-        "System default" + (sound.systemDefault.map { " (\($0.name))" } ?? "")
-    }
-}
-
-struct SnoozeMenu: View {
-    @Environment(SoundController.self) private var sound
-
-    var body: some View {
-        LabeledContent("Sound") {
-            Menu(sound.snoozeText ?? "On") {
+        SettingsRow("Mute") {
+            Menu(sound.snoozeText ?? "Not muted") {
                 SnoozeMenuItems()
             }
             .fixedSize()
             .foregroundStyle(sound.isMuted ? Color.orange : Color.primary)
+            .help("Mute every zone for a while. Detection keeps running.")
         }
-        .help("Mute every zone for a while. Detection keeps running.")
+        if let m = sound.message {
+            SettingsRow("") {
+                HStack(alignment: .firstTextBaseline) {
+                    SettingsNote(m, color: .orange)
+                    Button("Dismiss") { sound.message = nil }.controlSize(.small)
+                }
+            }
+        }
     }
 }
 
@@ -113,82 +97,99 @@ struct DevicePicker: View {
 
 // MARK: - Per zone
 
-/// A zone's sound controls, laid out flat (one row each) for a Form section.
-struct ZoneSoundView: View {
+/// A zone's sound controls as Settings rows, editing the Zones page's draft of the zone.
+struct ZoneSoundRows: View {
     @Environment(SoundController.self) private var sound
-    let zone: Zone
+    @Binding var zone: Zone
     @State private var importing = false
 
     var body: some View {
         let s = zone.sound
-        Group {
-            Picker("Sound", selection: Binding(get: { s.soundID }, set: { id in
-                if id == Self.importTag { importing = true } else { sound.updateSound(zone.id) { $0.soundID = id } }
-            })) {
-                ForEach(SoundLibrary.Kind.allCases, id: \.self) { kind in
-                    let items = sound.entries.filter { $0.kind == kind }
-                    if !items.isEmpty {
-                        Section(kind.title) {
-                            ForEach(items) { Text($0.name).tag($0.id) }
+        SettingsRow("Sound") {
+            HStack(spacing: 8) {
+                Picker("", selection: Binding(get: { s.soundID }, set: { id in
+                    if id == Self.importTag { importing = true } else { zone.sound.soundID = id }
+                })) {
+                    ForEach(SoundLibrary.Kind.allCases, id: \.self) { kind in
+                        let items = sound.entries.filter { $0.kind == kind }
+                        if !items.isEmpty {
+                            Section(kind.title) {
+                                ForEach(items) { Text($0.name).tag($0.id) }
+                            }
                         }
                     }
+                    Divider()
+                    Text("Import…").tag(Self.importTag)
                 }
-                Divider()
-                Text("Import…").tag(Self.importTag)
-            }
-            HStack {
-                Image(systemName: "speaker.fill").foregroundStyle(.secondary)
-                Slider(value: Binding(get: { s.volume }, set: { v in sound.updateSound(zone.id) { $0.volume = (v * 100).rounded() / 100 } }), in: 0...1)
-                Image(systemName: "speaker.wave.3.fill").foregroundStyle(.secondary)
-                Text("\(Int((s.volume * 100).rounded())) %").monospacedDigit().frame(width: 38, alignment: .trailing)
-            }
-            Picker("Play", selection: Binding(get: { s.mode }, set: { m in sound.updateSound(zone.id) { $0.mode = m } })) {
-                ForEach(PlaybackMode.allCases) { Text($0.label).tag($0) }
-            }
-            if s.mode == .repeatCount {
-                Stepper(value: Binding(get: { s.repeatCount }, set: { n in sound.updateSound(zone.id) { $0.repeatCount = n } }),
-                        in: ZoneSound.repeatRange) {
-                    LabeledContent("Times", value: "\(s.repeatCount)")
-                }
-            }
-            if s.mode != .once {
-                Stepper(value: Binding(get: { s.gapSeconds }, set: { g in sound.updateSound(zone.id) { $0.gapSeconds = (g * 10).rounded() / 10 } }),
-                        in: ZoneSound.gapRange, step: 0.5) {
-                    LabeledContent("Gap between plays", value: String(format: "%.1f s", s.gapSeconds))
-                }
-            }
-            if s.mode == .loop {
-                Text("Plays until you press Stop (⌘.), or for at most \(LoopLimit.text(sound.settings.loopMaxSeconds)) (Settings → Sounds).")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            DevicePicker(title: "Output", selection: s.outputDeviceUID, defaultLabel: "Same as Alarm") { uid in
-                sound.updateSound(zone.id) { $0.outputDeviceUID = uid }
-            }
-            if let f = sound.zoneFallback(zone), zone.sound.outputDeviceUID != sound.settings.outputDeviceUID {
-                FallbackWarning(fallback: f)
-            }
-            if sound.tapo.settings.enabled {
-                Toggle("Ring the Tapo hub", isOn: Binding(get: { s.ringsHub }, set: { on in sound.updateSound(zone.id) { $0.ringsHub = on } }))
-                    .help("Also ring the Tapo hub's siren when this zone triggers (Settings → Tapo Hub).")
-            }
-            HStack {
+                .labelsHidden()
+                .fixedSize()
                 if sound.playing.contains(zone.id) {
-                    Button("Stop") { sound.stop(zone.id) }
+                    Button { sound.stop(zone.id) } label: { Image(systemName: "stop.fill") }
+                        .help("Stop")
                     if let d = sound.playingOn[zone.id] {
                         Text("on \(d.name)").font(.caption).foregroundStyle(.secondary)
                     }
                 } else {
-                    Button("Test Sound") { sound.test(zone.id) }
-                        .help("Plays this zone's sound now, the way a trigger would (also when disarmed).")
+                    Button { sound.test(zone) } label: { Image(systemName: "speaker.wave.2.fill") }
+                        .help("Plays this zone's sound now, as set here, the way a trigger would (also when disarmed).")
+                        .accessibilityLabel("Test Sound")
                 }
             }
-            .controlSize(.small)
         }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.audio]) { result in
-            if case .success(let url) = result, let imp = sound.importSound(from: url) {
-                sound.updateSound(zone.id) { $0.soundID = SoundLibrary.importedID(imp) }
+        SettingsRow("Volume") {
+            HStack(spacing: 6) {
+                Slider(value: Binding(get: { s.volume }, set: { v in zone.sound.volume = (v * 100).rounded() / 100 }), in: 0...1)
+                    .frame(width: 220)
+                Text("\(Int((s.volume * 100).rounded())) %").monospacedDigit().frame(width: 42, alignment: .trailing)
             }
         }
+        SettingsRow("Play") {
+            VStack(alignment: .leading, spacing: 6) {
+                Picker("", selection: $zone.sound.mode) {
+                    ForEach(PlaybackMode.allCases) { Text($0.label).tag($0) }
+                }
+                .labelsHidden()
+                .fixedSize()
+                if s.mode == .loop {
+                    SettingsNote("Plays until you press Stop (⌘.), or for at most \(LoopLimit.text(sound.settings.loopMaxSeconds)) (Settings → Sounds).")
+                }
+            }
+        }
+        if s.mode == .repeatCount {
+            SettingsRow("Times") {
+                StepperValue($zone.sound.repeatCount, in: ZoneSound.repeatRange, width: 44) { "\($0)" }
+            }
+        }
+        if s.mode != .once {
+            SettingsRow("Gap between plays") {
+                StepperValue(Binding(get: { s.gapSeconds }, set: { zone.sound.gapSeconds = ($0 * 10).rounded() / 10 }),
+                             in: ZoneSound.gapRange, step: 0.5, width: 70) { String(format: "%.1f s", $0) }
+            }
+        }
+        SettingsRow("Output device") {
+            VStack(alignment: .leading, spacing: 4) {
+                DevicePicker(title: "", selection: s.outputDeviceUID, defaultLabel: "Same as Sounds page") { uid in
+                    zone.sound.outputDeviceUID = uid
+                }
+                .labelsHidden()
+                .fixedSize()
+                if let f = sound.zoneFallback(zone), zone.sound.outputDeviceUID != sound.settings.outputDeviceUID {
+                    FallbackWarning(fallback: f)
+                }
+            }
+        }
+        if sound.tapo.settings.enabled {
+            SettingsRow("Tapo hub") {
+                Toggle("Also ring the hub's siren", isOn: $zone.sound.ringsHub)
+                    .help("Also ring the Tapo hub's siren when this zone triggers (Settings → Tapo Hub).")
+            }
+        }
+        EmptyView()
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.audio]) { result in
+                if case .success(let url) = result, let imp = sound.importSound(from: url) {
+                    zone.sound.soundID = SoundLibrary.importedID(imp)
+                }
+            }
     }
 
     private static let importTag = "\u{0}import"
@@ -267,45 +268,70 @@ struct SoundSettingsView: View {
 
     var body: some View {
         let sound = model.sound
-        Form {
-            SoundSection()
-            Section {
-                Stepper(value: Binding(get: { sound.settings.loopMaxSeconds }, set: { sound.setLoopMax($0) }),
-                        in: SoundSettings.loopMaxRange, step: 30) {
-                    LabeledContent("Loop safety stop", value: LoopLimit.text(sound.settings.loopMaxSeconds))
-                }
-                .help("“Loop until Stop” sounds stop by themselves after this long.")
-                Toggle("One alarm at a time", isOn: Binding(get: { sound.settings.oneAlarmAtATime }, set: { sound.setOneAlarmAtATime($0) }))
-                    .help("When on, a zone doesn't play while another zone's sound is still playing. When off, both play (mixed).")
-            } header: {
-                Text("Playback")
-            } footer: {
-                Text("A zone that triggers again while its own sound is still playing doesn't start a second copy.")
-                    .foregroundStyle(.secondary)
-            }
-            Section {
-                if sound.settings.imported.isEmpty {
-                    Text("No imported sounds.").foregroundStyle(.secondary)
-                }
-                ForEach(sound.settings.imported) { imp in
-                    HStack {
-                        TextField("Name", text: Binding(get: { imp.name }, set: { sound.renameImported(imp.id, to: $0) }))
-                            .labelsHidden()
-                        Text(String(format: "%.1f s", imp.duration)).foregroundStyle(.secondary).monospacedDigit()
-                        Button("Delete", role: .destructive) { sound.deleteImported(imp) }
+        let editor = model.settingsSession.sounds
+        @Bindable var e = editor
+        SettingsPage(editor: editor, help: Self.help) {
+            SettingsForm {
+                AlarmRows()
+                SettingsSectionHeader("Playback")
+                SettingsRow("Output device") {
+                    VStack(alignment: .leading, spacing: 4) {
+                        DevicePicker(title: "", selection: e.draft.value.outputDeviceUID, defaultLabel: systemDefaultLabel(sound)) {
+                            e.draft.value.outputDeviceUID = $0
+                        }
+                        .labelsHidden()
+                        .fixedSize()
+                        if let f = sound.globalFallback { FallbackWarning(fallback: f) }
                     }
                 }
-                Button("Import Sound…") { importing = true }
-            } header: {
-                Text("Imported sounds")
-            } footer: {
-                Text("WAV, AIFF, MP3, M4A or CAF, up to \(Int(SoundLibrary.maxImportSeconds)) s. NotifyMotion keeps its own copy, so you can move or delete the original. Spoken alerts are made with your Mac's voice the first time they're used.")
-                    .foregroundStyle(.secondary)
+                SettingsRow("Loop safety stop") {
+                    HStack(spacing: 6) {
+                        StepperValue($e.draft.value.loopMaxSeconds, in: SoundSettings.loopMaxRange, step: 30) { LoopLimit.text($0) }
+                        InfoButton("“Loop until Stop” sounds stop by themselves after this long.")
+                    }
+                }
+                SettingsRow("Several zones") {
+                    HStack(spacing: 6) {
+                        Toggle("One alarm at a time", isOn: $e.draft.value.oneAlarmAtATime)
+                        InfoButton("When on, a zone doesn't play while another zone's sound is still playing. When off, both play (mixed). A zone that triggers again while its own sound is still playing never starts a second copy.")
+                    }
+                }
+                SettingsSectionHeader("Imported sounds")
+                if sound.settings.imported.isEmpty {
+                    SettingsRow("Sounds") { Text("No imported sounds.").foregroundStyle(.secondary) }
+                }
+                ForEach(Array(sound.settings.imported.enumerated()), id: \.element.id) { i, imp in
+                    SettingsRow(i == 0 ? "Sounds" : "") {
+                        HStack {
+                            TextField("", text: Binding(get: { imp.name }, set: { sound.renameImported(imp.id, to: $0) }))
+                                .frame(width: 220)
+                            Text(String(format: "%.1f s", imp.duration)).foregroundStyle(.secondary).monospacedDigit()
+                            Button("Delete", role: .destructive) { sound.deleteImported(imp) }
+                        }
+                    }
+                }
+                SettingsRow("") {
+                    HStack(spacing: 6) {
+                        Button("Import Sound…") { importing = true }
+                        InfoButton("WAV, AIFF, MP3, M4A or CAF, up to \(Int(SoundLibrary.maxImportSeconds)) s. NotifyMotion keeps its own copy, so you can move or delete the original. Spoken alerts are made with your Mac's voice the first time they're used.")
+                    }
+                }
             }
         }
-        .formStyle(.grouped)
         .fileImporter(isPresented: $importing, allowedContentTypes: [.audio]) { result in
             if case .success(let url) = result { _ = sound.importSound(from: url) }
         }
+    }
+
+    static let help = """
+        Each zone picks its own sound, volume and speaker on the Zones page. This page sets the speaker \
+        zones use by default and the playback limits; they take effect when you press Save.
+
+        Arm, Disarm, Mute and Stop act at once, like the menu-bar shield. Imported sounds are added, \
+        renamed and deleted at once too.
+        """
+
+    private func systemDefaultLabel(_ sound: SoundController) -> String {
+        "System default" + (sound.systemDefault.map { " (\($0.name))" } ?? "")
     }
 }
