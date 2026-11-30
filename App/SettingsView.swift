@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Settings → one page per category in a sidebar (System Settings / SecuritySpy style).
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case gettingStarted, general, camera, detection, sounds, tapo, snapshots
+    case gettingStarted, general, camera, detection, alarm, snapshots
 
     var id: Self { self }
 
@@ -14,8 +14,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .general: "General"
         case .camera: "Camera"
         case .detection: "Detection"
-        case .sounds: "Sounds"
-        case .tapo: "Tapo Hub"
+        case .alarm: "Alarm"
         case .snapshots: "Snapshots"
         }
     }
@@ -26,8 +25,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .general: "gearshape"
         case .camera: "video"
         case .detection: "person.fill.viewfinder"
-        case .sounds: "speaker.wave.2"
-        case .tapo: "light.beacon.max"
+        case .alarm: "bell"
         case .snapshots: "photo.on.rectangle"
         }
     }
@@ -75,8 +73,7 @@ struct SettingsView: View {
         case .general: GeneralSettingsView()
         case .camera: CameraSettingsView()
         case .detection: DetectionSettingsView()
-        case .sounds: SoundSettingsView()
-        case .tapo: TapoSettingsView()
+        case .alarm: AlarmSettingsView()
         case .snapshots: LibrarySettingsView()
         }
     }

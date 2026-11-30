@@ -1,58 +1,44 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import SwiftUI
 
-// Settings → Detection: the zone (its shape is drawn on the main window's picture, the rest waits for
-// Save) and the detector.
+// Settings → Detection: tabs Zone | Line | Detector. The zone's and the line's shapes are drawn on the
+// main window's picture (kept at once); everything else waits for Save. Their sounds are on the Alarm page.
 
 struct DetectionSettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(DetectionController.self) private var detection
 
     var body: some View {
+        @Bindable var model = model
         let pageEditor = model.settingsSession.detection
         @Bindable var e = pageEditor
+        let d = e.draft
         SettingsPage(editor: pageEditor, help: Self.help) {
-            ZoneHeader()
+            EditingHeader()
+            SettingsTabs(selection: $model.detectionTab, title: \.title) { tab in
+                switch tab {
+                case .zone: d.value.zone != d.base.zone
+                case .line: d.value.line != d.base.line
+                case .detector: d.value.fps != d.base.fps || d.value.showDebugOverlay != d.base.showDebugOverlay || d.value.filters != d.base.filters
+                }
+            }
             SettingsForm {
-                if let live = detection.zone, let zone = Binding($e.draft.value.zone), zone.wrappedValue.id == live.id {
-                    ZoneDetail(zone: zone, live: live, filters: e.draft.value.filters)
-                } else {
-                    SettingsRow("Zone") {
-                        SettingsNote("Draw the zone on the ground where people walk. A person counts when their feet are inside.")
+                switch model.detectionTab {
+                case .zone:
+                    if let live = detection.zone, let zone = Binding($e.draft.value.zone), zone.wrappedValue.id == live.id {
+                        ZoneDetail(zone: zone, live: live, filters: e.draft.value.filters)
+                    } else {
+                        NewShapeRow(line: false)
                     }
-                }
-                SettingsSectionHeader("Line")
-                if let live = detection.line, let line = Binding($e.draft.value.line), line.wrappedValue.id == live.id {
-                    LineDetail(line: line, live: live, filters: e.draft.value.filters)
-                } else {
-                    NewLineRow()
-                }
-                SettingsSectionHeader("Detection")
-                SettingsRow("Min confidence") {
-                    HStack(spacing: 6) {
-                        StepperValue($e.draft.value.filters.minScore, in: FilterSettings.scoreRange, step: 0.05) { Self.percent($0) }
-                        InfoButton("Score a person box needs to count (the zone and the line can set their own).")
+                case .line:
+                    if let live = detection.line, let line = Binding($e.draft.value.line), line.wrappedValue.id == live.id {
+                        LineDetail(line: line, live: live, filters: e.draft.value.filters)
+                    } else {
+                        NewShapeRow(line: true)
                     }
+                case .detector:
+                    DetectorRows(page: $e.draft.value, seeing: seeingText)
                 }
-                SettingsRow("Second look") {
-                    HStack(spacing: 6) {
-                        StepperValue($e.draft.value.filters.secondLookScore, in: FilterSettings.scoreRange, step: 0.05) { Self.percent($0) }
-                        InfoButton("Before the zone or the line fires, the person is checked again on a sharper crop of the full picture. It must score at least this and beat every other kind of object there (a pigeon, a dog). A failed check in the zone is retried after 3 s while someone is still inside; a failed crossing doesn't fire.")
-                    }
-                }
-                SettingsRow("Detect rate") {
-                    HStack(spacing: 6) {
-                        StepperValue($e.draft.value.fps, in: AppSettings.DetectionSettings.fpsRange, width: 44) { "\($0)" }
-                        Text("frames per second")
-                        InfoButton("How many frames per second the person detector looks at. 5 is plenty for people walking; more costs CPU and energy.")
-                    }
-                }
-                SettingsRow("Debug overlay") {
-                    Toggle("Show birds, rejected boxes, the detect region and speed", isOn: $e.draft.value.showDebugOverlay)
-                }
-                SettingsRow("Seeing now") { Text(seeingText).foregroundStyle(.secondary) }
-                SettingsSectionHeader("Detection model")
-                ModelInfoRows()
             }
         }
     }
@@ -66,8 +52,8 @@ struct DetectionSettingsView: View {
         The line fires when a person's feet cross it. Its two sides are labelled A and B on the picture; \
         Direction chooses which crossings count.
 
-        Everything else on this page takes effect when you press Save. The speaker button plays the sound \
-        as set here, before you save.
+        Everything else on this page takes effect when you press Save. The zone's and the line's sounds \
+        are on the Alarm page.
 
         The debug overlay draws grey boxes for everything that didn't count and says why.
         """
@@ -82,16 +68,15 @@ struct DetectionSettingsView: View {
     }
 }
 
-/// "Draw Zone…" at the top of the page, or the edit in progress.
-private struct ZoneHeader: View {
-    @Environment(CameraController.self) private var camera
+/// The edit in progress on the main window, above the tabs.
+private struct EditingHeader: View {
     @Environment(DetectionController.self) private var detection
     @Environment(ZoneEditorModel.self) private var editor
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        HStack {
-            if editor.isEditing {
+        if editor.isEditing {
+            HStack {
                 Image(systemName: "pencil.and.outline").foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("\(editor.title(detection)) on the main window").font(.callout.weight(.semibold))
@@ -103,27 +88,94 @@ private struct ZoneHeader: View {
                 Button("Show") { openWindow(id: WindowID.main) }
                     .help("Bring the main window forward")
                 ZoneEditButtons()
-            } else if detection.zone == nil {
-                Text(placeholder).font(.callout).foregroundStyle(.secondary)
-                Spacer()
-                Button("Draw Zone…") {
-                    editor.begin(.zone(nil))
+            }
+            .controlSize(.small)
+            .frame(minHeight: 28)
+            .padding(.bottom, 10)
+        }
+    }
+}
+
+/// No zone / line yet: what it is, and Draw Zone… / Draw Line….
+private struct NewShapeRow: View {
+    @Environment(CameraController.self) private var camera
+    @Environment(ZoneEditorModel.self) private var editor
+    @Environment(\.openWindow) private var openWindow
+    let line: Bool
+
+    var body: some View {
+        SettingsRow(line ? "Line" : "Zone") {
+            VStack(alignment: .leading, spacing: 6) {
+                SettingsNote(line
+                    ? "Draw a line people cross, such as a gate or a path. It fires when a person's feet cross it, in the direction you choose."
+                    : "Draw the zone on the ground where people walk. A person counts when their feet are inside.")
+                if !camera.state.isLive {
+                    SettingsNote(camera.state == .idle ? "No camera. Choose one in Settings → Camera." : "Waiting for the camera…")
+                }
+                Button(line ? "Draw Line…" : "Draw Zone…") {
+                    if line { editor.begin(line: nil) } else { editor.begin(.zone(nil)) }
                     openWindow(id: WindowID.main)
                 }
-                .disabled(!camera.state.isLive)
-                .help(camera.state.isLive ? "Draw the zone on the main window's picture" : "Connect to the camera first")
+                .disabled(editor.isEditing || !camera.state.isLive)
+                .help(camera.state.isLive ? "Draw it on the main window's picture" : "Connect to the camera first")
             }
         }
-        .controlSize(editor.isEditing ? .small : .regular)
-        .frame(minHeight: editor.isEditing || detection.zone == nil ? 28 : 0)
-        .padding(.bottom, editor.isEditing || detection.zone == nil ? 10 : 0)
     }
+}
 
-    private var placeholder: String {
-        if !camera.state.isLive {
-            return camera.state == .idle ? "No camera. Choose one in Settings → Camera." : "Waiting for the camera…"
+/// Where the trigger's sound is set.
+private struct SoundLinkRow: View {
+    @Environment(AppModel.self) private var model
+    @Environment(SoundController.self) private var sound
+    let soundID: String
+    let tab: AlarmTab
+
+    var body: some View {
+        SettingsRow("Sound") {
+            HStack(spacing: 8) {
+                Text(sound.library.name(of: soundID) ?? "—").foregroundStyle(.secondary)
+                Button("Alarm Settings…") {
+                    model.alarmTab = tab
+                    model.goToSettings(.alarm)
+                }
+                .controlSize(.small)
+                .help("The sound, speaker and Tapo hub switch are on the Alarm page")
+            }
         }
-        return "No zone yet. Draw one, then click points on the ground on the main window."
+    }
+}
+
+/// Min confidence, second look, detect rate, debug overlay, counts, model facts.
+private struct DetectorRows: View {
+    @Binding var page: DetectionPage
+    let seeing: String
+
+    var body: some View {
+        SettingsRow("Min confidence") {
+            HStack(spacing: 6) {
+                StepperValue($page.filters.minScore, in: FilterSettings.scoreRange, step: 0.05) { DetectionSettingsView.percent($0) }
+                InfoButton("Score a person box needs to count (the zone and the line can set their own).")
+            }
+        }
+        SettingsRow("Second look") {
+            HStack(spacing: 6) {
+                StepperValue($page.filters.secondLookScore, in: FilterSettings.scoreRange, step: 0.05) { DetectionSettingsView.percent($0) }
+                InfoButton("Before the zone or the line fires, the person is checked again on a sharper crop of the full picture. It must score at least this and beat every other kind of object there (a pigeon, a dog). A failed check in the zone is retried after 3 s while someone is still inside; a failed crossing doesn't fire.")
+            }
+        }
+        SettingsRow("Detect rate") {
+            HStack(spacing: 6) {
+                StepperValue($page.fps, in: AppSettings.DetectionSettings.fpsRange, width: 44) { "\($0)" }
+                Text("frames per second")
+                InfoButton("How many frames per second the person detector looks at. 5 is plenty for people walking; more costs CPU and energy.")
+            }
+        }
+        SettingsRow("Debug overlay") {
+            Toggle("Show birds, rejected boxes, the detect region and speed", isOn: $page.showDebugOverlay)
+        }
+        SettingsRow("Seeing now") { Text(seeing).foregroundStyle(.secondary) }
+        SettingsSectionHeader("Detection model")
+        ModelInfoRows()
     }
 }
 
@@ -167,9 +219,8 @@ private struct ZoneDetail: View {
                 .help("Deletes the zone at once")
             }
         }
-        SettingsSectionHeader("Zone sound")
-        ZoneSoundRows(zone: $zone)
-        SettingsSectionHeader("Zone rules")
+        SoundLinkRow(soundID: live.sound.soundID, tab: .zone)
+        SettingsSectionHeader("Rules")
         MinScoreRow(minScore: $zone.minScore, global: filters.minScore,
                     info: "Score a person in this zone needs. By default the Min confidence under Detection below.")
         SettingsRow("Cooldown") {
@@ -216,27 +267,6 @@ private struct MinScoreRow: View {
                         .controlSize(.small)
                 }
                 InfoButton(info)
-            }
-        }
-    }
-}
-
-/// No line yet: what it is, and Draw Line….
-private struct NewLineRow: View {
-    @Environment(CameraController.self) private var camera
-    @Environment(ZoneEditorModel.self) private var editor
-    @Environment(\.openWindow) private var openWindow
-
-    var body: some View {
-        SettingsRow("Line") {
-            VStack(alignment: .leading, spacing: 6) {
-                SettingsNote("Draw a line people cross, such as a gate or a path. It fires when a person's feet cross it, in the direction you choose.")
-                Button("Draw Line…") {
-                    editor.begin(line: nil)
-                    openWindow(id: WindowID.main)
-                }
-                .disabled(editor.isEditing || !camera.state.isLive)
-                .help(camera.state.isLive ? "Draw the line on the main window's picture" : "Connect to the camera first")
             }
         }
     }
@@ -292,9 +322,8 @@ private struct LineDetail: View {
                 .help("Deletes the line at once")
             }
         }
-        SettingsSectionHeader("Line sound")
-        ZoneSoundRows(zone: $line)
-        SettingsSectionHeader("Line rules")
+        SoundLinkRow(soundID: live.sound.soundID, tab: .line)
+        SettingsSectionHeader("Rules")
         MinScoreRow(minScore: $line.minScore, global: filters.minScore,
                     info: "Score a person crossing the line needs. By default the Min confidence under Detection below.")
         SettingsRow("Cooldown") {

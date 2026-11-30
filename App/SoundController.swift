@@ -249,7 +249,7 @@ final class SoundController {
                               devices: devices, systemDefault: systemDefault)
     }
 
-    /// Warning for Settings → Sounds and the title-bar badge when the global device is missing.
+    /// Warning for Settings → Alarm and the title-bar badge when the global device is missing.
     var globalFallback: Fallback? {
         guard let uid = settings.outputDeviceUID, !isConnected(uid) else { return nil }
         return Fallback(wanted: deviceName(uid), using: globalResolution.device?.name ?? "no output")

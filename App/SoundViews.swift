@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import SwiftUI
 
-// MARK: - Settings → Sounds: Alarm rows
+// MARK: - Settings → Alarm → General: alarm state rows
 
 /// Arm/Disarm, mute, Stop, the last sound message (PRD §5, §7). These act at once: they are the
 /// alarm's state (also in the menu bar), not settings.
-private struct AlarmRows: View {
+struct AlarmRows: View {
     @Environment(SoundController.self) private var sound
 
     var body: some View {
@@ -15,7 +15,7 @@ private struct AlarmRows: View {
                     .foregroundStyle(sound.armed ? Color.green : Color.secondary)
                     .font(.body.weight(.semibold))
                 Button(sound.armed ? "Disarm" : "Arm") { sound.setArmed(!sound.armed) }
-                    .help("Armed: zones play their sounds. Disarmed: detection keeps running, no sound. ⌘⇧A")
+                    .help("Armed: the zone and the line play their sounds. Disarmed: detection keeps running, no sound. ⌘⇧A")
                 if sound.isPlaying {
                     Button(role: .destructive) { sound.stopAll() } label: {
                         Label("Stop Sound", systemImage: "stop.fill")
@@ -30,7 +30,7 @@ private struct AlarmRows: View {
             }
             .fixedSize()
             .foregroundStyle(sound.isMuted ? Color.orange : Color.primary)
-            .help("Mute every zone for a while. Detection keeps running.")
+            .help("Mute the zone and the line for a while. Detection keeps running.")
         }
         if let m = sound.message {
             SettingsRow("") {
@@ -43,7 +43,7 @@ private struct AlarmRows: View {
     }
 }
 
-/// Shared by Settings → Sounds and the Alarm menu.
+/// Shared by Settings → Alarm and the Alarm menu.
 struct SnoozeMenuItems: View {
     @Environment(SoundController.self) private var sound
 
@@ -96,7 +96,7 @@ struct DevicePicker: View {
 
 // MARK: - Per zone
 
-/// The zone's or the line's sound controls as Settings rows, editing the Detection page's draft of it.
+/// The zone's or the line's sound controls as Settings rows, editing the Alarm page's draft of it.
 struct ZoneSoundRows<Source: AlarmSource>: View {
     @Environment(SoundController.self) private var sound
     @Binding var zone: Source
@@ -118,7 +118,7 @@ struct ZoneSoundRows<Source: AlarmSource>: View {
                     }
                 } else {
                     Button { sound.test(zone) } label: { Image(systemName: "speaker.wave.2.fill") }
-                        .help("Plays this \(Source.kindName)'s sound now, as set here, the way a trigger would (also when disarmed).")
+                        .help("Plays this \(zone.kindName)'s sound now, as set here, the way a trigger would (also when disarmed).")
                         .accessibilityLabel("Test Sound")
                 }
             }
@@ -144,7 +144,7 @@ struct ZoneSoundRows<Source: AlarmSource>: View {
         }
         SettingsRow("Output device") {
             VStack(alignment: .leading, spacing: 4) {
-                DevicePicker(title: "", selection: s.outputDeviceUID, defaultLabel: "Same as Sounds page") { uid in
+                DevicePicker(title: "", selection: s.outputDeviceUID, defaultLabel: "Same as General tab") { uid in
                     zone.sound.outputDeviceUID = uid
                 }
                 .labelsHidden()
@@ -157,7 +157,7 @@ struct ZoneSoundRows<Source: AlarmSource>: View {
         if sound.tapo.settings.enabled {
             SettingsRow("Tapo hub") {
                 Toggle("Also ring the hub's siren", isOn: $zone.sound.ringsHub)
-                    .help("Also ring the Tapo hub's siren when this \(Source.kindName) triggers (Settings → Tapo Hub).")
+                    .help("Also ring the Tapo hub's siren when this \(zone.kindName) triggers (Alarm → General).")
             }
         }
     }
@@ -171,7 +171,7 @@ enum LoopLimit {
 
 // MARK: - Over the preview
 
-/// Big Stop button while any zone's sound plays (PRD §5).
+/// Big Stop button while the zone's or the line's sound plays (PRD §5).
 struct StopSoundOverlay: View {
     @Environment(SoundController.self) private var sound
 
@@ -214,57 +214,5 @@ struct AlarmCommands: Commands {
             Divider()
             SnoozeMenuItems().environment(sound)
         }
-    }
-}
-
-// MARK: - Settings → Sounds
-
-struct SoundSettingsView: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        let sound = model.sound
-        let editor = model.settingsSession.sounds
-        @Bindable var e = editor
-        SettingsPage(editor: editor, help: Self.help) {
-            SettingsForm {
-                AlarmRows()
-                SettingsSectionHeader("Playback")
-                SettingsRow("Output device") {
-                    VStack(alignment: .leading, spacing: 4) {
-                        DevicePicker(title: "", selection: e.draft.value.outputDeviceUID, defaultLabel: systemDefaultLabel(sound)) {
-                            e.draft.value.outputDeviceUID = $0
-                        }
-                        .labelsHidden()
-                        .fixedSize()
-                        if let f = sound.globalFallback { FallbackWarning(fallback: f) }
-                    }
-                }
-                SettingsRow("Loop safety stop") {
-                    HStack(spacing: 6) {
-                        StepperValue($e.draft.value.loopMaxSeconds, in: SoundSettings.loopMaxRange, step: 30) { LoopLimit.text($0) }
-                        InfoButton("“Loop until Stop” sounds stop by themselves after this long.")
-                    }
-                }
-                SettingsRow("Several zones") {
-                    HStack(spacing: 6) {
-                        Toggle("One alarm at a time", isOn: $e.draft.value.oneAlarmAtATime)
-                        InfoButton("When on, a zone doesn't play while another zone's sound is still playing. When off, both play (mixed). A zone that triggers again while its own sound is still playing never starts a second copy.")
-                    }
-                }
-            }
-        }
-    }
-
-    static let help = """
-        Each zone picks its own sound, volume and speaker on the Zones page. This page sets the speaker \
-        zones use by default and the playback limits; they take effect when you press Save.
-
-        Arm, Disarm, Mute and Stop act at once, like the menu-bar shield. Imported sounds are added, \
-        renamed and deleted at once too.
-        """
-
-    private func systemDefaultLabel(_ sound: SoundController) -> String {
-        "System default" + (sound.systemDefault.map { " (\($0.name))" } ?? "")
     }
 }

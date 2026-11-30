@@ -23,6 +23,8 @@ struct MainView: View {
             .toolbar { MainToolbar(editing: editor.isEditing) }
             .onChange(of: liveRatio) { _, r in if let r { lastRatio = r } }
             .onChange(of: editor.isEditing) { was, now in if was, !now { openSettings() } }
+            // whatever started the edit, Settings comes back on the matching tab
+            .onChange(of: editor.target) { _, t in if let t { model.detectionTab = t.isLine ? .line : .zone } }
             .task {
                 // first run: the guide lives in Settings
                 if !model.camera.settings.onboardingCompleted {

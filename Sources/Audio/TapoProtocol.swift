@@ -218,7 +218,7 @@ enum TapoError: Error, Equatable, LocalizedError {
     var errorDescription: String? {
         switch self {
         case .notSetUp: "Enter the hub's IP address and your Tapo account first."
-        case .noPassword: "Enter your Tapo account password in Settings → Tapo Hub."
+        case .noPassword: "Enter your Tapo account password in Settings → Alarm → General."
         case .unreachable(let host): "The Tapo hub at \(host) didn't answer. Check that it is on and that the IP address is right."
         case .wrongPassword: "The Tapo hub didn't accept the email or password. Use the account you sign in to the Tapo app with. If they are right, turn on Tapo app → Me → Tapo Lab → Third-Party Compatibility."
         case .blocked(let s): "The hub is refusing logins for a while after wrong passwords" + (s.map { " (\($0) s)" } ?? "") + ". Wait, then try again."

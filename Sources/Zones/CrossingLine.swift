@@ -5,14 +5,14 @@ import Foundation
 /// Something that plays a sound when it fires: the zone or the line (PRD §5).
 protocol AlarmSource: Sendable {
     /// "zone" / "line", for help texts.
-    static var kindName: String { get }
+    var kindName: String { get }
     var id: UUID { get }
     var name: String { get }
     var sound: ZoneSound { get set }
 }
 
 extension Zone: AlarmSource {
-    static var kindName: String { "zone" }
+    var kindName: String { "zone" }
 }
 
 /// The crossing line (PRD §4): a segment `start` (P1) → `end` (P2), normalised. A person fires
@@ -52,7 +52,7 @@ struct CrossingLine: Codable, Equatable, Sendable, Identifiable, AlarmSource {
 
     /// Drawn in this colour on the preview and on snapshots.
     static let color = ZoneColor.blue
-    static var kindName: String { "line" }
+    var kindName: String { "line" }
     static let cooldownRange: ClosedRange<Double> = 0...600
     static let defaultCooldown = 10.0
     /// Shortest line that is kept (fraction of the frame).

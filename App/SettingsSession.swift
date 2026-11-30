@@ -69,8 +69,7 @@ final class SettingsSession {
     let general: GeneralSettingsEditor
     let camera: SliceEditor<CameraPage>
     let detection: SliceEditor<DetectionPage>
-    let sounds: SliceEditor<SoundPage>
-    let tapo: SliceEditor<TapoPage>
+    let alarm: SliceEditor<AlarmPage>
     let snapshots: SliceEditor<LibrarySettings>
     private let editors: [SettingsPane: any SettingsPageEditor]
     @ObservationIgnored weak var window: NSWindow? {
@@ -93,33 +92,24 @@ final class SettingsSession {
             if new.fps != old.fps { det.setFPS(new.fps) }
             if new.showDebugOverlay != old.showDebugOverlay { det.setShowDebugOverlay(new.showDebugOverlay) }
             if new.filters != old.filters { det.updateFilters { $0 = new.filters } }
-            if new.zone != old.zone {
-                let before = det.zone
-                det.updateZone { $0 = new.mergedZone(into: $0, keepSound: true) }
-                // the sound through the sound controller: it preloads a new sound and moves a playing alarm
-                if let z = new.zone, let live = before, live.id == z.id, live.sound != z.sound {
-                    snd.updateSound(z.id) { $0 = z.sound }
-                }
-            }
-            if new.line != old.line {
-                let before = det.line
-                det.updateLine { $0 = new.mergedLine(into: $0, keepSound: true) }
-                if let l = new.line, let live = before, live.id == l.id, live.sound != l.sound {
-                    snd.updateSound(l.id) { $0 = l.sound }
-                }
-            }
+            if new.zone != old.zone { det.updateZone { $0 = new.mergedZone(into: $0) } }
+            if new.line != old.line { det.updateLine { $0 = new.mergedLine(into: $0) } }
             return nil
         }
-        sounds = SliceEditor(read: { SoundPage(cam.settings) }) { new, old in
+        alarm = SliceEditor(read: { AlarmPage(cam.settings) }, reconcile: { $0.reconciled(with: $1) }) { new, old in
             if new.outputDeviceUID != old.outputDeviceUID { snd.setGlobalDevice(new.outputDeviceUID) }
             if new.loopMaxSeconds != old.loopMaxSeconds { snd.setLoopMax(new.loopMaxSeconds) }
             if new.oneAlarmAtATime != old.oneAlarmAtATime { snd.setOneAlarmAtATime(new.oneAlarmAtATime) }
-            return nil
-        }
-        tapo = SliceEditor(read: { TapoPage(cam.settings) }) { new, old in
-            let hub = snd.tapo
-            hub.update { $0.sound = new.sound; $0.volume = new.volume; $0.durationSeconds = new.durationSeconds }
-            if new.enabled != old.enabled { hub.setEnabled(new.enabled) }
+            // through the sound controller: it preloads a new sound and moves a playing alarm
+            for t in [new.zone, new.line].compactMap({ $0 })
+            where [old.zone, old.line].contains(where: { $0?.id == t.id && $0?.sound != t.sound }) {
+                snd.updateSound(t.id) { $0 = t.sound }
+            }
+            if new.hub != old.hub {
+                let hub = snd.tapo
+                hub.update { $0.sound = new.hub.sound; $0.volume = new.hub.volume; $0.durationSeconds = new.hub.durationSeconds }
+                if new.hub.enabled != old.hub.enabled { hub.setEnabled(new.hub.enabled) }
+            }
             return nil
         }
         snapshots = SliceEditor(read: { cam.settings.library }) { new, _ in
@@ -127,7 +117,7 @@ final class SettingsSession {
             return nil
         }
         editors = [.general: general, .camera: camera, .detection: detection,
-                   .sounds: sounds, .tapo: tapo, .snapshots: snapshots]
+                   .alarm: alarm, .snapshots: snapshots]
     }
 
     func refreshAll() {

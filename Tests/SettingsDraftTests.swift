@@ -97,12 +97,42 @@ struct SettingsPagesTests {
         #expect(saved?.points == redrawn.points)
     }
 
-    @Test func savingCanLeaveTheSoundToTheSoundController() {
-        let gate = zone("Gate")
+    @Test func theDetectionPageNeverWritesTheSound() {
+        var gate = zone("Gate")
+        gate.sound.volume = 0.3
         var page = DetectionPage(settings(zone: gate))
-        page.zone?.sound.volume = 0.2
-        #expect(page.mergedZone(into: gate, keepSound: true)?.sound == gate.sound)
-        #expect(page.mergedZone(into: gate)?.sound.volume == 0.2)
+        #expect(page.zone?.sound == ZoneSound()) // not shown, not compared
+        page.zone?.sound.volume = 0.9
+        page.zone?.name = "Front"
+        let saved = page.mergedZone(into: gate)
+        #expect(saved?.sound == gate.sound && saved?.name == "Front")
+    }
+
+    @Test func alarmPageHoldsBothSoundsTheDefaultsAndTheHub() {
+        var s = settings(zone: zone("Gate"))
+        s.line = CrossingLine(name: "Path", start: CGPoint(x: 0.1, y: 0.5), end: CGPoint(x: 0.9, y: 0.5))
+        s.line?.sound.mode = .loop
+        s.sound.loopMaxSeconds = 300
+        s.tapo.volume = 4
+        let page = AlarmPage(s)
+        #expect(page.zone?.name == "Gate" && page.zone?.kind == .zone && page.zone?.kindName == "zone")
+        #expect(page.line?.sound.mode == .loop && page.line?.kindName == "line")
+        #expect(page.loopMaxSeconds == 300 && page.hub.volume == 4)
+    }
+
+    @Test func alarmPageFollowsTriggersDrawnRenamedOrDeletedElsewhere() {
+        let a = zone("A")
+        var page = AlarmPage(settings(zone: a))
+        page.zone?.sound.volume = 0.1
+        // renamed on the Detection page: the name follows, the sound edit stays
+        var renamed = a
+        renamed.name = "A2"
+        let r = page.reconciled(with: AlarmPage(settings(zone: renamed)))
+        #expect(r.zone?.name == "A2" && r.zone?.sound.volume == 0.1)
+        // deleted or replaced: the live one wins
+        #expect(page.reconciled(with: AlarmPage(settings(zone: nil))).zone == nil)
+        let c = zone("C")
+        #expect(page.reconciled(with: AlarmPage(settings(zone: c))).zone?.id == c.id)
     }
 
     @Test func aZoneDeletedOrReplacedElsewhereFollowsTheLiveOne() {

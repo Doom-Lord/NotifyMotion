@@ -101,7 +101,7 @@ final class TapoController {
 
     // MARK: - Setup
 
-    /// Settings → Tapo Hub → Connect: log in with these details; on success keep them (and the password,
+    /// Settings → Alarm → General → Connect: log in with these details; on success keep them (and the password,
     /// in the Keychain when `remember`). Returns the error text, nil on success.
     func connect(host: String, email: String, password newPassword: String, remember: Bool) async -> String? {
         let host = TapoHubClient.normalizedHost(host)

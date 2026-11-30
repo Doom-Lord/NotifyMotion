@@ -308,7 +308,7 @@ struct LinePageTests {
         let saved = page.mergedLine(into: moved)
         #expect(saved?.direction == .aToB && saved?.cooldownSeconds == 20 && saved?.end == moved.end)
         page.line?.sound.volume = 0.1
-        #expect(page.mergedLine(into: live, keepSound: true)?.sound == live.sound)
+        #expect(page.mergedLine(into: live)?.sound == live.sound) // the sound is on the Alarm page
         // deleted meanwhile: saving never brings it back
         #expect(page.mergedLine(into: nil) == nil)
         s.line = nil
