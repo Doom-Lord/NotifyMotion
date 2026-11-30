@@ -259,37 +259,28 @@ struct AnnexBTests {
 struct SettingsTests {
     @Test func defaults() {
         let s = AppSettings()
-        #expect(s.source == .rtsp)
         #expect(s.rtsp.url == "rtsp://192.168.31.65:554/Streaming/Channels/101")
         #expect(s.rtsp.useSubStreamForDetection)
-        #expect(s.webcam.powerLineFrequency == .hz50)
     }
 
     @Test func roundTripsAndNeverStoresCredentials() throws {
         var s = AppSettings()
-        s.source = .webcam
         s.rtsp.url = "rtsp://admin:hunter2@192.168.31.65:554/Streaming/Channels/101"
         s.rtsp.detectStreamURL = "rtsp://admin:hunter2@192.168.31.65/Streaming/Channels/102"
-        s.webcam.deviceID = "0x3130000046d085c"
-        s.webcam.powerLineFrequency = .hz60
         let data = try SettingsStore.encode(s)
         let text = String(decoding: data, as: UTF8.self)
         #expect(!text.contains("hunter2"))
         #expect(!text.contains("admin"))
         let back = try SettingsStore.decode(data)
-        #expect(back.source == .webcam)
         #expect(back.rtsp.url == RTSPURL.defaultMain)
         #expect(back.rtsp.detectStreamURL == "rtsp://192.168.31.65/Streaming/Channels/102")
-        #expect(back.webcam == s.webcam)
     }
 
     @Test func missingAndUnknownKeysUseDefaults() throws {
         let json = #"{"schemaVersion":1,"source":"webcam","rtsp":{"transport":"udp","useSubStreamForDetection":false},"futureThing":42,"webcam":{"powerLineFrequency":"bogus"}}"#
         let s = try SettingsStore.decode(Data(json.utf8))
-        #expect(s.source == .webcam)
         #expect(!s.rtsp.useSubStreamForDetection)
         #expect(s.rtsp.url == RTSPURL.defaultMain)
-        #expect(s.webcam.powerLineFrequency == .hz50)
     }
 
     @Test func storeSavesAtomicallyAndLoads() throws {
@@ -317,11 +308,5 @@ struct SettingsTests {
         #expect(back.detection.showDebugOverlay)
         let partial = try SettingsStore.decode(Data(#"{"detection":{"fps":"fast"}}"#.utf8))
         #expect(partial.detection.fps == 5)
-    }
-
-    @Test func powerLineValues() {
-        #expect(PowerLineFrequency.allCases.map(\.uvcValue) == [0, 1, 2])
-        #expect(PowerLineFrequency(uvcValue: 1) == .hz50)
-        #expect(PowerLineFrequency(uvcValue: 7) == nil)
     }
 }

@@ -12,10 +12,8 @@ speaker I choose, when a **person** (not a pigeon) walks into one of two areas I
 - Auto-reconnect with back-off (1 s, 2 s, 5 s, 10 s, max 30 s) and a clear "Reconnecting…" banner. After 3 auth failures, stop and re-show the login sheet.
 - **Sub-stream auto-probe**: after login, try `/Streaming/Channels/102` (5 s timeout). If it works, offer "Use sub-stream for detection" (default ON) — detection runs on 102, preview shows 101, boxes mapped between the two by normalised coords. Snapshots are taken from the main stream frame nearest in time. If 102 fails, use 101 for both. Manual "Detect stream URL" override in Settings.
 
-### 2.2 Webcam (testing) — Logitech C922
-- Pick any AVFoundation video device; C922 recognised by USB VID/PID.
-- When a C922 (or any UVC camera exposing Power Line Frequency) is connected/selected, NotifyMotion **sets anti-flicker to 50 Hz automatically**, every time it connects (the camera forgets it on replug). Setting is visible and changeable: 50 Hz (default) / 60 Hz / Off.
-- Video only — never open the microphone.
+### 2.2 Webcam — removed
+- Webcam support (USB / AVFoundation, C922 anti-flicker) was removed on 2026-11-30 (owner request). The app watches IP cameras only, so it never needs the Camera permission.
 
 ## 3. Live preview
 - Shows the live feed, scaled to fit, aspect preserved.
@@ -27,7 +25,7 @@ speaker I choose, when a **person** (not a pigeon) walks into one of two areas I
 ## 4. Detection zones (max 2)
 - Draw as a polygon by clicking points on the preview (min 3, max ~12 points); drag points to edit; delete zone. Rectangle shortcut (drag) also fine.
 - Coordinates stored normalised (0–1) so they survive resolution changes.
-- **Each source has its own zones and ignore masks** (v1.1): the IP camera's and the webcam's pictures are different, so shapes drawn on one never apply to the other. The webcam starts with none (it never triggers until a zone is drawn on it). Switching source in Settings → Camera swaps them; learned "Not a person" boxes are per source too.
+- Each camera has one set of zones and ignore masks. (v1.1 to 2026-11-30 the webcam had its own; those are dropped when an old settings file loads.)
 - Per zone: name, colour, enabled, **sound**, volume, cooldown (default 30 s), min confidence, min object size, trigger mode (see DETECTION_AND_PIGEONS.md).
 - A person "is in" a zone when the **bottom-centre of their box** (where their feet are) is inside the polygon (same rule Frigate uses). Configurable to "any overlap".
 - If a person is in both zones, both zones may trigger (each has its own cooldown).

@@ -84,7 +84,7 @@ final class LibraryController {
     /// Called by `DetectionController` right after the zone's sound started (decision `.play`).
     func capture(_ e: TriggerEvent, frame: Frame) {
         guard let store else { return }
-        let zone = camera.settings.allZones.first { $0.id == e.zoneID }
+        let zone = camera.settings.zones.first { $0.id == e.zoneID }
         let req = SnapshotRequest(event: e, zoneColor: zone?.color ?? .orange, zonePoints: zone?.points ?? [],
                                   soundName: zone.map { soundName($0.sound.soundID) } ?? "", frame: frame)
         saving += 1
@@ -224,8 +224,7 @@ final class LibraryController {
         if on {
             guard !camera.settings.falsePositives.contains(where: { $0.snapshotID == s.id }) else { return }
             detection.addFalsePositive(LearnedFalsePositive(rect: s.box, added: Date(), snapshotID: s.id,
-                                                            zoneName: s.zoneName, snapshotDate: s.date,
-                                                            source: camera.settings.sourceKind(ofZone: s.zoneID) ?? camera.settings.source))
+                                                            zoneName: s.zoneName, snapshotDate: s.date))
             Log.library.notice("not a person: \(s.zoneName, privacy: .public) box \(String(format: "%.3f,%.3f %.3fx%.3f", s.box.minX, s.box.minY, s.box.width, s.box.height), privacy: .public) → learned false positives \(self.camera.settings.falsePositives.count, privacy: .public)")
         } else {
             detection.removeFalsePositives { $0.snapshotID == s.id }

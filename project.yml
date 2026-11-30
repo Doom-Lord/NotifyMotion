@@ -44,15 +44,12 @@ targets:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         LSApplicationCategoryType: public.app-category.utilities
         NSHumanReadableCopyright: "Copyright © 2026 NotifyMotion contributors. GPL-3.0-or-later."
-        NSCameraUsageDescription: "NotifyMotion uses your webcam only when you select it as the camera source, to detect people. Video never leaves your Mac."
         NSLocalNetworkUsageDescription: "NotifyMotion connects to your IP camera, and to your Tapo hub if you set one up, on your local network."
     entitlements:
       path: App/NotifyMotion.entitlements
       properties:
         com.apple.security.app-sandbox: true
         com.apple.security.network.client: true
-        com.apple.security.device.camera: true
-        com.apple.security.device.usb: true
         # read-write (not read-only): Export… writes to a folder the user picks in the panel (Phase 5, asked the owner)
         com.apple.security.files.user-selected.read-write: true
     settings:

@@ -387,7 +387,7 @@ func loadBGRA(_ name: String) throws -> CVPixelBuffer {
     return pb
 }
 
-/// BGRA → NV12 video range BT.709 (what VideoToolbox / the webcam deliver).
+/// BGRA → NV12 video range BT.709 (what VideoToolbox delivers).
 func toNV12(_ bgra: CVPixelBuffer) throws -> CVPixelBuffer {
     var session: VTPixelTransferSession?
     #expect(VTPixelTransferSessionCreate(allocator: nil, pixelTransferSessionOut: &session) == noErr)

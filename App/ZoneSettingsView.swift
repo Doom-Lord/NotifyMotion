@@ -138,7 +138,6 @@ struct ZonesSettingsView: View {
                         SettingsNote("Draw up to two zones on the ground where people walk. A person counts when their feet are inside.")
                     }
                 }
-                SettingsRow("") { SourceShapesNote(what: "zones") }
             }
         }
     }
@@ -351,7 +350,6 @@ struct MasksSettingsView: View {
                         MaskRow(mask: $mask, live: detection.masks.first { $0.id == mask.id })
                     }
                 }
-                SettingsRow("") { SourceShapesNote(what: "ignore masks") }
             }
         }
     }
@@ -360,17 +358,6 @@ struct MasksSettingsView: View {
         Add Ignore Mask… and Edit draw on the main window's picture; a shape is kept as soon as you finish it, \
         and Delete removes a mask at once. Names and on/off take effect when you press Save.
         """
-}
-
-/// Each source keeps its own shapes: say whose these are.
-private struct SourceShapesNote: View {
-    @Environment(CameraController.self) private var camera
-    let what: String
-
-    var body: some View {
-        let webcam = camera.settings.source == .webcam
-        SettingsNote("These \(what) are the \(webcam ? "webcam’s" : "IP camera’s"). The \(webcam ? "IP camera" : "webcam") keeps its own; switching in Settings → Camera swaps them.")
-    }
 }
 
 private struct MaskRow: View {

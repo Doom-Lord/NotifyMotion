@@ -3,7 +3,7 @@ import SwiftUI
 
 // Settings → Camera and Settings → Detection (SecuritySpy-style pages with a Save button).
 
-/// Settings → Camera: source, name, and the IP camera's streams or the webcam.
+/// Settings → Camera: name, streams and login.
 struct CameraSettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
@@ -12,18 +12,8 @@ struct CameraSettingsView: View {
         let camera = model.camera
         let editor = model.settingsSession.camera
         @Bindable var e = editor
-        let page = e.draft.value
         SettingsPage(editor: editor, help: Self.help) {
             SettingsForm {
-                SettingsRow("Source") {
-                    Picker("", selection: $e.draft.value.source) {
-                        Text("IP camera").tag(AppSettings.SourceKind.rtsp)
-                        Text("Webcam").tag(AppSettings.SourceKind.webcam)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
-                }
                 SettingsRow("Name") {
                     HStack(spacing: 6) {
                         TextField("", text: $e.draft.value.cameraName,
@@ -32,11 +22,7 @@ struct CameraSettingsView: View {
                         InfoButton("Shown in the window title and the menu bar. Leave it empty to show the camera's address.")
                     }
                 }
-                if page.source == .rtsp {
-                    IPCameraRows(editor: editor, sourceIsLive: camera.settings.source == .rtsp)
-                } else {
-                    WebcamRows(editor: editor, sourceIsLive: camera.settings.source == .webcam)
-                }
+                IPCameraRows(editor: editor)
             }
         }
         .onChange(of: camera.showLogin) { _, show in
@@ -45,10 +31,8 @@ struct CameraSettingsView: View {
     }
 
     static let help = """
-        Choose the camera NotifyMotion watches: an IP camera on your network (RTSP over TCP) or a USB webcam. \
-        Changes take effect when you press Save; switching to the IP camera asks for its login on the main window.
-
-        Each source keeps its own zones and ignore masks.
+        The IP camera NotifyMotion watches (RTSP over TCP), directly or through SecuritySpy. \
+        Changes take effect when you press Save.
         """
 }
 
@@ -56,32 +40,27 @@ private struct IPCameraRows: View {
     @Environment(CameraController.self) private var camera
     @Environment(\.openWindow) private var openWindow
     @Bindable var editor: SliceEditor<CameraPage>
-    let sourceIsLive: Bool
 
     var body: some View {
         SettingsSectionHeader("IP camera (RTSP over TCP)")
-        if sourceIsLive {
-            SettingsRow("Camera") { Text(RTSPURL.host(of: camera.settings.rtsp.url) ?? "—") }
-            if camera.previewStats.width > 0 {
-                SettingsRow("Main stream") { Text("\(camera.previewStats.width)×\(camera.previewStats.height)") }
-            }
-            SettingsRow("Detect stream") { Text(detectText).foregroundStyle(.secondary) }
-            SettingsRow("Login") {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Button("Log In Again…") {
-                            camera.showLoginSheet()
-                            openWindow(id: WindowID.main)   // the login sheet is on the main window
-                        }
-                        if camera.settings.rtsp.rememberLogin {
-                            Button("Forget Saved Login", role: .destructive) { camera.forgetRememberedLogin() }
-                            InfoButton("The camera login is saved in the Keychain. Forgetting it keeps this session connected; the login sheet asks again at the next launch.")
-                        }
+        SettingsRow("Camera") { Text(RTSPURL.host(of: camera.settings.rtsp.url) ?? "—") }
+        if camera.previewStats.width > 0 {
+            SettingsRow("Main stream") { Text("\(camera.previewStats.width)×\(camera.previewStats.height)") }
+        }
+        SettingsRow("Detect stream") { Text(detectText).foregroundStyle(.secondary) }
+        SettingsRow("Login") {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Button("Log In Again…") {
+                        camera.showLoginSheet()
+                        openWindow(id: WindowID.main)   // the login sheet is on the main window
+                    }
+                    if camera.settings.rtsp.rememberLogin {
+                        Button("Forget Saved Login", role: .destructive) { camera.forgetRememberedLogin() }
+                        InfoButton("The camera login is saved in the Keychain. Forgetting it keeps this session connected; the login sheet asks again at the next launch.")
                     }
                 }
             }
-        } else {
-            SettingsRow("") { SettingsNote("Press Save to switch to the IP camera. NotifyMotion then asks for its login on the main window.") }
         }
         SettingsRow("Main stream URL") {
             TextField("", text: $editor.draft.value.mainURL, prompt: Text(RTSPURL.defaultMain))
@@ -108,65 +87,6 @@ private struct IPCameraRows: View {
         case .separate(_, let w, let h): "sub-stream \(w)×\(h)"
         case .availableButOff(let w, let h): "main (sub-stream \(w)×\(h) available)"
         case .notFound(let why): "main stream (\(why.lowercased()))"
-        }
-    }
-}
-
-private struct WebcamRows: View {
-    @Environment(CameraController.self) private var camera
-    @Bindable var editor: SliceEditor<CameraPage>
-    let sourceIsLive: Bool
-
-    var body: some View {
-        SettingsSectionHeader("Webcam")
-        SettingsRow("Device") {
-            if camera.webcams.isEmpty {
-                Text("No webcam connected.").foregroundStyle(.secondary)
-            } else {
-                Picker("", selection: Binding(
-                    get: { editor.draft.value.webcamID ?? camera.webcams.first?.id ?? "" },
-                    set: { editor.draft.value.webcamID = $0 }
-                )) {
-                    ForEach(camera.webcams) { Text($0.name).tag($0.id) }
-                }
-                .labelsHidden()
-                .fixedSize()
-            }
-        }
-        SettingsRow("Anti-flicker") {
-            HStack(spacing: 6) {
-                Picker("", selection: $editor.draft.value.powerLineFrequency) {
-                    Text("50 Hz").tag(PowerLineFrequency.hz50)
-                    Text("60 Hz").tag(PowerLineFrequency.hz60)
-                    Text("Off").tag(PowerLineFrequency.off)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                InfoButton("Match your mains frequency so lights don't flicker in the picture (50 Hz in India and Europe).")
-            }
-        }
-        if sourceIsLive {
-            SettingsRow("Camera reports") {
-                Text(antiFlickerText).foregroundStyle(antiFlickerOK ? Color.secondary : Color.orange)
-            }
-        } else {
-            SettingsRow("") { SettingsNote("Press Save to switch to the webcam.") }
-        }
-    }
-
-    private var antiFlickerOK: Bool {
-        if case .applied(let req, let back) = camera.antiFlicker { return req == back }
-        return true
-    }
-
-    private var antiFlickerText: String {
-        switch camera.antiFlicker {
-        case .unknown: "—"
-        case .notApplicable: "not a USB camera"
-        case .unsupported(let why): why
-        case .applied(let req, let back): req == back ? back.label : "\(back.label) (asked for \(req.label))"
-        case .failed(let why): "failed: \(why)"
         }
     }
 }

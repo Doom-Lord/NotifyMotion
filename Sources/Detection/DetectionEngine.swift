@@ -17,7 +17,7 @@ struct EngineConfig: Sendable, Equatable {
     }
 
     init(_ s: AppSettings) {
-        self.init(filters: s.filters, zones: s.zones, masks: s.masks, falsePositives: s.activeFalsePositives.map(\.rect))
+        self.init(filters: s.filters, zones: s.zones, masks: s.masks, falsePositives: s.falsePositives.map(\.rect))
     }
 }
 

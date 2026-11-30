@@ -22,7 +22,7 @@ codesign --verify --deep --strict "$APP"
 FLAGS=$(codesign -dv "$APP" 2>&1 | sed -n 's/.*flags=\(0x[0-9a-f]*\)(\(.*\)).*/\2/p')
 [[ "$FLAGS" == *runtime* ]] || { echo "hardened runtime missing: $FLAGS"; exit 1; }
 ENTS=$(codesign -d --entitlements - --xml "$APP" 2>/dev/null | plutil -convert json -o - - | python3 -c 'import json,sys; print(" ".join(sorted(k for k,v in json.load(sys.stdin).items() if v)))')
-EXPECTED="com.apple.security.app-sandbox com.apple.security.device.camera com.apple.security.device.usb com.apple.security.files.user-selected.read-write com.apple.security.network.client"
+EXPECTED="com.apple.security.app-sandbox com.apple.security.files.user-selected.read-write com.apple.security.network.client"
 [[ "$ENTS" == "$EXPECTED" ]] || { echo "unexpected entitlements: $ENTS"; exit 1; }
 if strings "$APP/Contents/MacOS/NotifyMotion" | grep -q -E "NOTIFYMOTION_DEBUG|Simulate 100 Snapshot"; then
   echo "Debug-only code in the Release binary"; exit 1

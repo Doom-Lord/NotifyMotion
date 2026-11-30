@@ -7,23 +7,17 @@ import Foundation
 struct AppSettings: Codable, Equatable, Sendable {
     /// 1 = Phases 0–5. 2 = v1.0 (Phase 6): `onboardingCompleted`. 3 = v1.1: Sensitivity presets
     /// (files whose filters still match the old defaults move to Balanced). 4 = zones, masks and
-    /// learned boxes per source (an older file's belong to the source it was saved with).
+    /// learned boxes per source (IP camera / webcam; the webcam's are dropped since it was removed).
     static let currentSchemaVersion = 4
 
     var schemaVersion = AppSettings.currentSchemaVersion
-    var source: SourceKind = .rtsp
-    /// Shown in the window title and menu bar instead of the address / webcam name. Empty = not set.
+    /// Shown in the window title and menu bar instead of the address. Empty = not set.
     var cameraName = ""
     var rtsp = RTSPSettings()
-    var webcam = WebcamSettings()
     var detection = DetectionSettings()
-    /// Detection zones (max 2) and ignore masks (max 4) of each source, normalised coordinates (PRD §4).
-    /// The IP camera's keep the old `zones` / `masks` keys, so files from before v1.1 load unchanged;
-    /// the webcam starts with none (it never triggers until a zone is drawn on it).
-    var cameraZones: [Zone] = []
-    var cameraMasks: [IgnoreMask] = []
-    var webcamZones: [Zone] = []
-    var webcamMasks: [IgnoreMask] = []
+    /// Detection zones (max 2) and ignore masks (max 4), normalised coordinates (PRD §4).
+    var zones: [Zone] = []
+    var masks: [IgnoreMask] = []
     /// Pigeon-defence filters (DETECTION_AND_PIGEONS.md), shown in Settings → Advanced.
     var filters = FilterSettings()
     /// Layer 7 "Not a person" boxes.
@@ -34,71 +28,20 @@ struct AppSettings: Codable, Equatable, Sendable {
     var library = LibrarySettings()
     /// Tapo hub siren (H200) on the LAN.
     var tapo = TapoSettings()
-    /// The 3-step "Getting started" guide (source → zones → sounds) was finished or skipped.
+    /// The 3-step "Getting started" guide (camera → zones → sounds) was finished or skipped.
     var onboardingCompleted = false
 
-    enum SourceKind: String, Codable, Sendable, CaseIterable {
-        case rtsp
-        case webcam
-    }
-
+    // Older files may also hold `source`, `webcam`, `webcamZones`, `webcamMasks` (webcam support,
+    // removed 2026-11-30): ignored, except that the webcam's shapes and boxes are dropped (see init).
     enum CodingKeys: String, CodingKey {
-        case schemaVersion, source, cameraName, rtsp, webcam, detection
-        case cameraZones = "zones", cameraMasks = "masks", webcamZones, webcamMasks
+        case schemaVersion, cameraName, rtsp, detection, zones, masks
         case filters, falsePositives, sound, library, tapo, onboardingCompleted
     }
 
-    /// The live source's zones: everything that draws, edits or evaluates zones goes through these.
-    var zones: [Zone] {
-        get { zones(for: source) }
-        set { setZones(newValue, for: source) }
-    }
+    private enum LegacyKeys: String, CodingKey { case source }
 
-    var masks: [IgnoreMask] {
-        get { masks(for: source) }
-        set {
-            switch source {
-            case .rtsp: cameraMasks = newValue
-            case .webcam: webcamMasks = newValue
-            }
-        }
-    }
-
-    func zones(for kind: SourceKind) -> [Zone] {
-        switch kind {
-        case .rtsp: cameraZones
-        case .webcam: webcamZones
-        }
-    }
-
-    func masks(for kind: SourceKind) -> [IgnoreMask] {
-        switch kind {
-        case .rtsp: cameraMasks
-        case .webcam: webcamMasks
-        }
-    }
-
-    mutating func setZones(_ zones: [Zone], for kind: SourceKind) {
-        switch kind {
-        case .rtsp: cameraZones = zones
-        case .webcam: webcamZones = zones
-        }
-    }
-
-    /// Zones of both sources (a snapshot's zone may belong to the source that is not live).
-    var allZones: [Zone] { cameraZones + webcamZones }
-
-    /// The source a zone belongs to, nil if it's gone.
-    func sourceKind(ofZone id: UUID) -> SourceKind? {
-        if cameraZones.contains(where: { $0.id == id }) { return .rtsp }
-        if webcamZones.contains(where: { $0.id == id }) { return .webcam }
-        return nil
-    }
-
-    /// Learned "Not a person" boxes are positions in one source's picture: only the live source's apply.
-    var activeFalsePositives: [LearnedFalsePositive] {
-        falsePositives.filter { $0.source == source }
-    }
+    /// The `source` tag of an older file's learned box.
+    private struct LegacySourceTag: Decodable { var source: String? }
 
     struct RTSPSettings: Codable, Equatable, Sendable {
         /// Main stream (preview, snapshots).
@@ -113,12 +56,6 @@ struct AppSettings: Codable, Equatable, Sendable {
         /// The camera username + password are in the Keychain (login sheet "Remember", off by default;
         /// owner-approved 2026-11-29). The login itself is never in this file.
         var rememberLogin = false
-    }
-
-    struct WebcamSettings: Codable, Equatable, Sendable {
-        /// `AVCaptureDevice.uniqueID` of the chosen webcam. Nil = first available.
-        var deviceID: String?
-        var powerLineFrequency: PowerLineFrequency = .hz50
     }
 
     struct DetectionSettings: Codable, Equatable, Sendable {
@@ -138,21 +75,37 @@ struct AppSettings: Codable, Equatable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = AppSettings()
         schemaVersion = try c.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 1
-        source = c.value(.source, d.source)
         cameraName = c.value(.cameraName, d.cameraName)
         rtsp = c.value(.rtsp, d.rtsp)
-        webcam = c.value(.webcam, d.webcam)
         detection = c.value(.detection, d.detection)
-        cameraZones = c.value(.cameraZones, d.cameraZones)
-        cameraMasks = c.value(.cameraMasks, d.cameraMasks)
-        webcamZones = c.value(.webcamZones, d.webcamZones)
-        webcamMasks = c.value(.webcamMasks, d.webcamMasks)
+        zones = c.value(.zones, d.zones)
+        masks = c.value(.masks, d.masks)
         filters = c.value(.filters, d.filters)
         falsePositives = c.value(.falsePositives, d.falsePositives)
         sound = c.value(.sound, d.sound)
         library = c.value(.library, d.library)
         tapo = c.value(.tapo, d.tapo)
         onboardingCompleted = c.value(.onboardingCompleted, d.onboardingCompleted)
+        dropWebcamShapes(decoder)
+    }
+
+    /// Webcam support is gone (2026-11-30). Its zones, masks and learned boxes were drawn on the webcam's
+    /// picture, so they are dropped rather than given to the IP camera. Before schema 4 the top-level
+    /// `zones` / `masks` / boxes belonged to whichever source was live; from 4 on, each box has its own tag
+    /// and the webcam's shapes had their own keys (ignored by `CodingKeys`). Done here, not in `migrate`,
+    /// because the `source` keys are not kept.
+    private mutating func dropWebcamShapes(_ decoder: any Decoder) {
+        if schemaVersion < 4 {
+            let legacy = try? decoder.container(keyedBy: LegacyKeys.self)
+            if legacy.flatMap({ $0.optional(.source) as String? }) == "webcam" {
+                zones = []
+                masks = []
+                falsePositives = []
+            }
+        } else if let c = try? decoder.container(keyedBy: CodingKeys.self),
+                  let tags: [LegacySourceTag] = c.optional(.falsePositives), tags.count == falsePositives.count {
+            falsePositives = zip(falsePositives, tags).filter { $0.1.source != "webcam" }.map(\.0)
+        }
     }
 
     /// Makes sure nothing secret or invalid is ever persisted.
@@ -166,10 +119,8 @@ struct AppSettings: Codable, Equatable, Sendable {
         }
         s.detection.fps = min(max(s.detection.fps, DetectionSettings.fpsRange.lowerBound), DetectionSettings.fpsRange.upperBound)
         s.filters = s.filters.sanitized()
-        s.cameraZones = Self.sanitized(zones: s.cameraZones)
-        s.webcamZones = Self.sanitized(zones: s.webcamZones)
-        s.cameraMasks = Self.sanitized(masks: s.cameraMasks)
-        s.webcamMasks = Self.sanitized(masks: s.webcamMasks)
+        s.zones = Self.sanitized(zones: s.zones)
+        s.masks = Self.sanitized(masks: s.masks)
         s.falsePositives = Array(s.falsePositives.suffix(200))
         s.sound = s.sound.sanitized()
         s.library = s.library.sanitized()
@@ -221,56 +172,12 @@ extension AppSettings.RTSPSettings {
     }
 }
 
-extension AppSettings.WebcamSettings {
-    init(from decoder: any Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        let d = Self()
-        deviceID = c.optional(.deviceID)
-        powerLineFrequency = c.value(.powerLineFrequency, d.powerLineFrequency)
-    }
-}
-
 extension AppSettings.DetectionSettings {
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = Self()
         fps = c.value(.fps, d.fps)
         showDebugOverlay = c.value(.showDebugOverlay, d.showDebugOverlay)
-    }
-}
-
-/// UVC Processing Unit power-line-frequency (anti-flicker) values.
-enum PowerLineFrequency: String, Codable, Sendable, CaseIterable, Identifiable {
-    case off
-    case hz50
-    case hz60
-
-    var id: String { rawValue }
-
-    /// Value of `PU_POWER_LINE_FREQUENCY_CONTROL` (UVC 1.1 §4.2.2.3.6).
-    var uvcValue: UInt8 {
-        switch self {
-        case .off: 0
-        case .hz50: 1
-        case .hz60: 2
-        }
-    }
-
-    init?(uvcValue: UInt8) {
-        switch uvcValue {
-        case 0: self = .off
-        case 1: self = .hz50
-        case 2: self = .hz60
-        default: return nil
-        }
-    }
-
-    var label: String {
-        switch self {
-        case .off: "Off"
-        case .hz50: "50 Hz"
-        case .hz60: "60 Hz"
-        }
     }
 }
 
@@ -349,13 +256,8 @@ struct SettingsStore: Sendable {
             s.schemaVersion = 3
         }
         if s.schemaVersion < 4 {
-            // zones per source: there was one set of shapes for whichever source was live, drawn on
-            // that picture, so a file saved with the webcam live gives them to the webcam.
-            if s.source == .webcam {
-                (s.webcamZones, s.cameraZones) = (s.cameraZones, [])
-                (s.webcamMasks, s.cameraMasks) = (s.cameraMasks, [])
-                for i in s.falsePositives.indices { s.falsePositives[i].source = .webcam }
-            }
+            // zones per source (v1.1). Webcam support is gone: a file saved with the webcam live had the
+            // webcam's shapes at the top level, and the decoder already dropped them.
             s.schemaVersion = 4
         }
         return s

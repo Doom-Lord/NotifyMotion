@@ -5,10 +5,18 @@
 ## Current status
 - Phase: **6 — Hardening & v1.0 release: code done, release pending** (2026-11-29). Left: rebuild the DMG from `main` (it now includes the Tapo hub and the Keychain login), the owner's fresh-account test (docs/FRESH_INSTALL_TEST.md), then GitHub Release v1.0.0. Next after that: **Phase 7**.
 - Since v1.0 code: **UI redesign** (preview-only main window locked to the video's shape, Settings with a sidebar, zones/masks drawn in Settings) and **Sensitivity presets** (Balanced default: first frame in a zone + second look, no 70 % median gate). 214 tests pass (RTSP/Tapo integration suites skip without their test servers); not yet checked by eye in the app.
+- 2026-11-30: **webcam support removed** (3 entitlements now); next: SecuritySpy-only connection, then several saved cameras.
 - GitHub repo: https://github.com/Doom-Lord/NotifyMotion (public, GPL-3.0-or-later)
 - Last working build: `main` (214 tests locally; Release build last checked at 196 tests: OK, `adhoc,runtime`, exactly the five entitlements, no debug hooks, only system dylibs). Phase 5: 162 tests. Phase 4: 146 tests. Phase 3: 117 tests. Phase 2: 70 tests; RTSP integration + C922 hardware tests skip in CI). Phase 1: CI green. Phase 0: Xcode 27.2 / macOS 27.2 (Mac mini M4), CI on `macos-latest` (Xcode 26.6 / macOS 26.7, no ANE on the runner so it logs devices=GPU,CPU)
 
 ## Phase log
+
+### Webcam support removed (2026-11-30, owner request)
+- Owner's plan for the next changes: (1) remove the webcam, (2) connect only through SecuritySpy, (3) several saved SecuritySpy cameras, one viewed and detected at a time, each with its own zones (background detection of the others was considered and dropped by the owner). This entry is step 1.
+- **Removed**: `WebcamSource`, `UVCControl` (C922 anti-flicker), `PowerLineFrequency`, `AppSettings.source` / `webcam` / `webcamZones` / `webcamMasks` / `SourceKind`, `LearnedFalsePositive.source`, the Source picker and Webcam section in Settings → Camera, "Use webcam" / "Use webcam instead" / Getting Started's Webcam button, the camera-access and webcam-unplugged failure screens, USB device watching. `UVCTests`, `PerSourceZonesTests` and the test-host-webcam test are gone.
+- **Permissions shrink** (rule 1, docs/PERMISSIONS_AND_PRIVACY.md): `com.apple.security.device.camera`, `com.apple.security.device.usb` and `NSCameraUsageDescription` removed; 3 entitlements left (sandbox, network client, user-selected files). The app can no longer show a Camera prompt. `tools/release/make_release.sh` expects the 3. IOKit stays (power assertion).
+- **Old settings files** (no schema bump, tolerant decoding): the webcam keys are ignored and not written back. The webcam's shapes are dropped, never given to the IP camera: v4 files drop learned boxes tagged `webcam` (the webcam's zones/masks had their own keys); files before v4 saved with the webcam live drop the top-level zones, masks and boxes (they were drawn on the webcam's picture). Snapshots from the webcam stay in the library.
+- 226 tests pass (new `WebcamRemovalTests`: v4 file with either source live, pre-v4 file with the webcam live; migration fixtures v3/v4 updated). Not checked by eye in the app yet.
 
 ### Settings window in SecuritySpy's layout, phase 3: every page on the new shell (2026-11-30, owner request)
 - All pages now use the card + "Label:" columns + Save bar: Camera, Zones, Ignore Masks, Detection, Sounds, Tapo Hub, Snapshots, Advanced (5 tabs: Score & Tracking, Size & Birds, Second Look, Still & Cooldown, Region & Night), Getting Started (no Save, actions only). Switches became checkboxes, steppers became a number field + stepper (`StepperValue`), segmented pickers mostly became pop-up menus, most footers became ⓘ popovers.

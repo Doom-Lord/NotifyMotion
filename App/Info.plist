@@ -22,8 +22,6 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.utilities</string>
-	<key>NSCameraUsageDescription</key>
-	<string>NotifyMotion uses your webcam only when you select it as the camera source, to detect people. Video never leaves your Mac.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>Copyright © 2026 NotifyMotion contributors. GPL-3.0-or-later.</string>
 	<key>NSLocalNetworkUsageDescription</key>

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import AVFoundation
 import AppKit
 import Foundation
 import Observation
@@ -24,7 +23,7 @@ final class CameraController {
     private(set) var settings: AppSettings
     private(set) var state: SourceState = .idle
     private(set) var sourceName = "none"
-    /// The name the user gave the camera (Settings → Camera), else the address / webcam name.
+    /// The name the user gave the camera (Settings → Camera), else the address.
     var displayName: String {
         let name = AppSettings.sanitized(cameraName: settings.cameraName)
         return name.isEmpty ? sourceName : name
@@ -32,8 +31,6 @@ final class CameraController {
     private(set) var previewStats = FrameHub.Stats()
     private(set) var detectStats = FrameHub.Stats()
     private(set) var detectStream: DetectStream = .sameAsPreview
-    private(set) var antiFlicker: AntiFlickerStatus = .unknown
-    private(set) var webcams: [WebcamDevice] = []
 
     // Login sheet
     var showLogin = false
@@ -50,12 +47,11 @@ final class CameraController {
     @ObservationIgnored var onDetectHubChange: ((FrameHub) -> Void)?
 
     @ObservationIgnored private var credentials: RTSPCredentials?
-    @ObservationIgnored private var source: (any VideoSource)?
+    @ObservationIgnored private var source: RTSPSource?
     @ObservationIgnored private var detectSource: RTSPSource?
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var probeTask: Task<Void, Never>?
     @ObservationIgnored private var statsTask: Task<Void, Never>?
-    @ObservationIgnored private var deviceObservers: [NSObjectProtocol] = []
     @ObservationIgnored private let store: SettingsStore
     @ObservationIgnored private let saveQueue = DispatchQueue(label: "com.doomlord.NotifyMotion.settings", qos: .utility)
     /// Debug test URL only: the camera as settings.json had it. Saves write this back instead of the
@@ -63,13 +59,10 @@ final class CameraController {
     @ObservationIgnored private var savedCamera: SavedCamera?
 
     struct SavedCamera: Equatable {
-        var source: AppSettings.SourceKind
         var url: String
         var detectStreamURL: String?
     }
     @ObservationIgnored private let logins: PasswordStore
-    /// The source kind changed: each source has its own zones, masks and learned boxes (DetectionController).
-    @ObservationIgnored var onSourceChange: (() -> Void)?
 
     init(store: SettingsStore = SettingsStore(), logins: PasswordStore = KeychainPasswordStore.camera) {
         self.store = store
@@ -87,18 +80,15 @@ final class CameraController {
         credentials = embedded
         lastUsername = embedded?.username ?? ""
         if savedCamera == nil {
-            savedCamera = SavedCamera(source: settings.source, url: settings.rtsp.url, detectStreamURL: settings.rtsp.detectStreamURL)
+            savedCamera = SavedCamera(url: settings.rtsp.url, detectStreamURL: settings.rtsp.detectStreamURL)
         }
-        updateSettings { $0.source = .rtsp; $0.rtsp.url = clean; $0.rtsp.detectStreamURL = nil }
+        updateSettings { $0.rtsp.url = clean; $0.rtsp.detectStreamURL = nil }
         return true
     }
     #endif
 
     func startAtLaunch() {
-        refreshWebcams()
-        observeDevices()
         startStatsLoop()
-        Log.capture.notice("camera source at launch: \(self.settings.source.rawValue, privacy: .public)")
         #if DEBUG
         // Debug builds only (compiled out of Release): connect straight to a test stream, e.g.
         // NOTIFYMOTION_DEBUG_RTSP_URL=rtsp://testuser:testpass@127.0.0.1:8554/Streaming/Channels/101
@@ -107,19 +97,15 @@ final class CameraController {
             return
         }
         #endif
-        switch settings.source {
-        case .rtsp where !settings.onboardingCompleted:
-            break // first run: the Getting Started guide offers IP camera or webcam
-        case .rtsp where settings.rtsp.rememberLogin && !Bundle.isUnitTestHost:
+        if !settings.onboardingCompleted {
+            // first run: the Getting Started guide offers the camera choices
+        } else if settings.rtsp.rememberLogin && !Bundle.isUnitTestHost {
             // "Remember" was ticked: read the Keychain (off the main actor), else ask
             Task {
                 if await loadRememberedLogin() { startRTSP() } else { showLogin = true }
             }
-        case .rtsp: showLogin = true // login not remembered: ask every launch
-        case .webcam where Bundle.isUnitTestHost:
-            // tests must not run the owner's real webcam (its capture would also skew SteadyStateTests)
-            Log.capture.notice("unit-test host: webcam not started")
-        case .webcam: startWebcam()
+        } else {
+            showLogin = true // login not remembered: ask every launch
         }
     }
 
@@ -175,7 +161,7 @@ final class CameraController {
         if newCredentials?.kind != .urlKey { lastUsername = newCredentials?.username ?? "" }   // keep the camera user for the camera form
         let keep = remember && credentials != nil
         savedCamera = nil   // the user picked this camera: keep it
-        updateSettings { $0.source = .rtsp; $0.rtsp.url = clean; $0.rtsp.rememberLogin = keep }
+        updateSettings { $0.rtsp.url = clean; $0.rtsp.rememberLogin = keep }
         saveRememberedLogin(keep ? credentials : nil)
         loginError = nil
         showLogin = false
@@ -204,17 +190,8 @@ final class CameraController {
         if c == nil { Log.capture.notice("camera login not remembered") } else { Log.capture.notice("camera login saved in the Keychain") }
     }
 
-    /// Login sheet "Use webcam instead", or the source picker.
-    func useWebcam() {
-        showLogin = false
-        loginError = nil
-        savedCamera = nil
-        updateSettings { $0.source = .webcam }
-        startWebcam()
-    }
-
+    /// "Connect to IP camera…": connects with this session's login, else asks for it.
     func useIPCamera() {
-        updateSettings { $0.source = .rtsp }
         if credentials != nil { startRTSP() } else { stopSources(); showLogin = true }
     }
 
@@ -233,7 +210,6 @@ final class CameraController {
     /// "SecuritySpy…": watch a camera through SecuritySpy's re-stream (one connection to the camera).
     /// Always asks, since it is a new URL + key.
     func useSecuritySpy() {
-        updateSettings { $0.source = .rtsp }
         stopSources()
         loginError = nil
         requestedLoginStyle = .securitySpy
@@ -248,25 +224,12 @@ final class CameraController {
     }
 
     func retry() {
-        switch settings.source {
-        case .rtsp: credentials == nil ? showLoginSheet() : startRTSP()
-        case .webcam: startWebcam()
-        }
-    }
-
-    func selectWebcam(_ id: String) {
-        updateSettings { $0.webcam.deviceID = id }
-        if settings.source == .webcam { startWebcam() }
-    }
-
-    func setPowerLineFrequency(_ f: PowerLineFrequency) {
-        updateSettings { $0.webcam.powerLineFrequency = f }
-        (source as? WebcamSource)?.setPowerLineFrequency(f)
+        credentials == nil ? showLoginSheet() : startRTSP()
     }
 
     func setUseSubStream(_ on: Bool) {
         updateSettings { $0.rtsp.useSubStreamForDetection = on }
-        if settings.source == .rtsp, state.isLive { configureDetectStream() }
+        if state.isLive { configureDetectStream() }
     }
 
     /// Settings → Camera: new main/detect URLs. Reconnects if the IP camera is active.
@@ -278,7 +241,7 @@ final class CameraController {
         if let embedded, credentials == nil || embedded.kind == .urlKey { credentials = embedded }
         savedCamera = nil   // the user picked these URLs: keep them
         updateSettings { $0.rtsp.url = clean; $0.rtsp.detectStreamURL = cleanDetect }
-        if settings.source == .rtsp, credentials != nil { startRTSP() }
+        if credentials != nil { startRTSP() }
     }
 
     // MARK: - Sources
@@ -296,26 +259,6 @@ final class CameraController {
         }
     }
 
-    private func startWebcam() {
-        stopSources()
-        refreshWebcams()
-        let gen = generation
-        let id = settings.webcam.deviceID ?? webcams.first?.id
-        if settings.webcam.deviceID == nil, let id { updateSettings { $0.webcam.deviceID = id } }
-        let cam = WebcamSource(deviceID: id, powerLine: settings.webcam.powerLineFrequency, hub: previewHub) { [weak self] status in
-            Task { @MainActor in
-                guard let self, self.generation == gen else { return }
-                self.antiFlicker = status
-            }
-        }
-        source = cam
-        sourceName = webcams.first { $0.id == id }?.name ?? "Webcam"
-        detectStream = .sameAsPreview
-        cam.start { [weak self] state in
-            Task { @MainActor in self?.mainStateChanged(state, generation: gen) }
-        }
-    }
-
     /// Stops the camera and the detect stream (also used by tests).
     func stopSources() {
         generation += 1
@@ -324,7 +267,6 @@ final class CameraController {
         source = nil
         previewHub.reset()
         state = .idle
-        antiFlicker = .unknown
         detectStream = .sameAsPreview
     }
 
@@ -334,7 +276,7 @@ final class CameraController {
         state = newState
         switch newState {
         case .live:
-            if !wasLive, settings.source == .rtsp, detectSource == nil, probeTask == nil { configureDetectStream() }
+            if !wasLive, detectSource == nil, probeTask == nil { configureDetectStream() }
         case .failed(.authenticationFailed):
             loginError = "The camera rejected the username or password."
             stopDetectSource()
@@ -421,13 +363,10 @@ final class CameraController {
         var s = settings
         change(&s)
         guard s != settings else { return }
-        let sourceChanged = s.source != settings.source
         settings = s
-        if sourceChanged { onSourceChange?() }
         let store = self.store
         var snapshot = s
         if let saved = savedCamera {
-            snapshot.source = saved.source
             snapshot.rtsp.url = saved.url
             snapshot.rtsp.detectStreamURL = saved.detectStreamURL
         }
@@ -437,19 +376,6 @@ final class CameraController {
             do { try store.save(file) } catch {
                 Log.app.error("saving settings failed: \(error.localizedDescription, privacy: .public)")
             }
-        }
-    }
-
-    func refreshWebcams() {
-        webcams = WebcamDevices.list()
-    }
-
-    private func observeDevices() {
-        guard deviceObservers.isEmpty else { return }
-        for name in [AVCaptureDevice.wasConnectedNotification, AVCaptureDevice.wasDisconnectedNotification] {
-            deviceObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.refreshWebcams() }
-            })
         }
     }
 
@@ -471,7 +397,6 @@ final class CameraController {
     // MARK: - System Settings links
 
     static let localNetworkSettingsURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork")!
-    static let cameraSettingsURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera")!
 
     func openSystemSettings(_ url: URL) {
         NSWorkspace.shared.open(url)

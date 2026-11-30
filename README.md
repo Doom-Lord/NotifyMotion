@@ -1,6 +1,6 @@
 # NotifyMotion
 
-A small, private macOS app that watches **one camera** (an RTSP IP camera, or a USB webcam),
+A small, private macOS app that watches **one camera** (an RTSP IP camera),
 runs a bundled **YOLOv9** person detector fully on your Mac, and plays a sound you choose, on the
 speaker you choose, when a **person** (not a pigeon) walks into one of two zones you draw. It keeps
 still JPEG snapshots of the events that played a sound.
@@ -21,7 +21,7 @@ No video recording. No cloud. No account. No telemetry. It works with the intern
 ## Requirements
 - A Mac with Apple silicon (M1 or later), macOS 15 Sequoia or later.
 - An IP camera that streams RTSP over TCP (H.264 or H.265), e.g. Hikvision-style
-  `rtsp://<camera>:554/Streaming/Channels/101`, or any USB webcam.
+  `rtsp://<camera>:554/Streaming/Channels/101`.
 
 ## Install
 1. Download `NotifyMotion-1.0.0.dmg` from the [latest release](https://github.com/Doom-Lord/NotifyMotion/releases/latest),
@@ -54,8 +54,6 @@ later in **Settings → General**.
      **Local Network** access: click **Allow** (if you clicked "Don't Allow", turn NotifyMotion on in
      System Settings → Privacy & Security → Local Network). If the camera has a sub-stream (`…/102`),
      NotifyMotion finds it and uses it for detection, which saves CPU.
-   - **Webcam**: macOS asks for **Camera** access the first time (only then). UVC webcams such as the
-     Logitech C922 get anti-flicker set to 50 Hz automatically (50 / 60 Hz / Off in Settings → Camera).
 2. **Draw a zone** from **Settings → Zones**: **Add Zone…** (or **Edit Shape**) brings the main
    window forward and you draw on its big picture; its title bar shows the hint and Cancel / Done,
    and finishing goes back to Settings. Click points on the ground where people walk and click the first point again
@@ -108,9 +106,9 @@ NotifyMotion is built to know as little as possible and to keep all of it on you
 - **No recording.** Only still JPEG snapshots of events that played a sound, with no location or
   other metadata. They stay in the app's own folder until retention deletes them, you delete them,
   or you export them.
-- **Least permissions.** App Sandbox and Hardened Runtime with five entitlements (network client,
-  camera, USB, files you pick in a panel). The prompts you can see are **Local Network** (IP camera)
-  and **Camera** (only if you use a webcam). The microphone is never used.
+- **Least permissions.** App Sandbox and Hardened Runtime with three entitlements (sandbox, network client,
+  files you pick in a panel). The only permission prompt is **Local Network** (IP camera). The camera
+  and microphone permissions are never used.
   Details: [docs/PERMISSIONS_AND_PRIVACY.md](docs/PERMISSIONS_AND_PRIVACY.md).
 - **Help → Export Diagnostics…** writes a text file with your settings and this run's log, for a bug
   report. It contains your camera's address and zones, never the password. It is only written

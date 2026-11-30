@@ -29,10 +29,6 @@ enum SourceFailure: Error, Equatable, Sendable {
     case authenticationFailed
     /// macOS Local Network privacy blocks us from reaching a LAN host.
     case localNetworkDenied(host: String)
-    /// The user denied camera access in Privacy & Security.
-    case cameraAccessDenied
-    /// Webcam missing / unplugged.
-    case deviceUnavailable(String)
     /// The sub-stream probe or a one-shot open failed.
     case unreachable(String)
     case other(String)

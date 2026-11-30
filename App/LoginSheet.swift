@@ -42,7 +42,6 @@ struct LoginSheet: View {
             }
 
             HStack {
-                Button("Use webcam instead") { camera.useWebcam() }
                 Button(isSecuritySpy ? "Use camera login" : "Use SecuritySpy…") { switchStyle() }
                     .help(isSecuritySpy ? "Log in to the camera directly" : "Watch a camera SecuritySpy already has, using its URL Generator link")
                 Spacer()

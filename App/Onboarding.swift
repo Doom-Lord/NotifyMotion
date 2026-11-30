@@ -47,7 +47,7 @@ struct GettingStartedSection: View {
         VStack(alignment: .leading, spacing: 16) {
             Label("Getting started", systemImage: "sparkles").font(.headline)
             step(.camera, steps, title: "Choose your camera",
-                 detail: "An IP camera on your network (RTSP), a camera SecuritySpy already has, or a USB webcam to try things out.") {
+                 detail: "An IP camera on your network (RTSP), or a camera SecuritySpy already has.") {
                 HStack {
                     Button("IP Camera…") {
                         camera.useIPCamera()
@@ -57,7 +57,6 @@ struct GettingStartedSection: View {
                         camera.useSecuritySpy()
                         openWindow(id: WindowID.main)
                     }
-                    Button("Webcam") { camera.useWebcam() }
                 }
             }
             step(.zones, steps, title: "Draw a zone",

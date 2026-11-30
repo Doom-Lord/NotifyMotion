@@ -50,7 +50,7 @@ import Testing
         #expect(logins.password(account: CameraLoginItem.account) == nil)
         #expect(!again.settings.rtsp.rememberLogin)
         #expect(await !again.loadRememberedLogin())
-        camera.stopSources(); again.stopSources() // stop the RTSP attempts (never start a real webcam here)
+        camera.stopSources(); again.stopSources() // stop the RTSP attempts (never connect to a real camera here)
     }
 
     @Test func securitySpyKeyItemRoundTrips() {
@@ -140,15 +140,6 @@ import Testing
         let s = try SettingsStore.decode(Data(#"{"schemaVersion":2,"rtsp":{"url":"rtsp://10.0.0.2:554/Streaming/Channels/101"}}"#.utf8))
         #expect(!s.rtsp.rememberLogin)
     }
-
-    @Test func testHostDoesNotStartTheWebcam() {
-        // the owner's settings may say webcam; the app as test host must not open it
-        let (camera, _) = makeCamera(MemoryPasswordStore())
-        camera.updateSettings { $0.source = .webcam; $0.onboardingCompleted = true }
-        camera.startAtLaunch()
-        #expect(camera.sourceName == "none")
-        #expect(camera.state == .idle)
-    }
 }
 
 /// NOTIFYMOTION_DEBUG_RTSP_URL must not replace the real camera in settings.json (it did once).
@@ -158,7 +149,7 @@ import Testing
             .appending(path: "debugurl-\(UUID().uuidString)", directoryHint: .isDirectory).appending(path: "settings.json")
         let real = "rtsp://192.0.2.10:554/Streaming/Channels/101"
         let first = CameraController(store: SettingsStore(fileURL: file), logins: MemoryPasswordStore())
-        first.updateSettings { $0.source = .rtsp; $0.rtsp.url = real }
+        first.updateSettings { $0.rtsp.url = real }
         try await waitForFile(file) { $0.rtsp.url == real }
 
         let camera = CameraController(store: SettingsStore(fileURL: file), logins: MemoryPasswordStore())

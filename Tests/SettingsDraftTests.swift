@@ -71,7 +71,6 @@ struct SettingsPagesTests {
 
     func settings(zones: [Zone], masks: [IgnoreMask] = []) -> AppSettings {
         var s = AppSettings()
-        s.source = .rtsp
         s.zones = zones
         s.masks = masks
         return s

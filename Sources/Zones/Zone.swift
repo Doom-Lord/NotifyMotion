@@ -86,8 +86,6 @@ struct LearnedFalsePositive: Codable, Equatable, Sendable, Identifiable {
     var snapshotID: UUID?
     var zoneName: String?
     var snapshotDate: Date?
-    /// The picture the box is in (v1.1). Older boxes were all learned on the IP camera.
-    var source: AppSettings.SourceKind = .rtsp
 }
 
 extension Zone {
@@ -118,7 +116,6 @@ extension LearnedFalsePositive {
         snapshotID = c.optional(.snapshotID)
         zoneName = c.optional(.zoneName)
         snapshotDate = c.optional(.snapshotDate)
-        source = c.value(.source, .rtsp)
     }
 }
 

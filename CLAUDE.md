@@ -10,7 +10,7 @@ detections that fired a sound. No video recording. No cloud. No account.
 - Deployment target **macOS 15**, arm64 only. Dev/test machine: **Mac mini M4, macOS 27.2**. GitHub: `Doom-Lord/NotifyMotion` (the `doomlord` login belongs to someone else), bundle id `com.doomlord.NotifyMotion`.
 - `samples/` holds the owner's private camera snapshots for tuning — read them, never commit them (git-ignored).
 - Project generated with **XcodeGen** (`project.yml` is the source of truth; never hand-edit `.xcodeproj`, it is git-ignored and regenerated).
-- Video: AVFoundation (webcam), FFmpeg `libavformat` (RTSP demux only, **statically linked** — ad-hoc builds can't load embedded dylibs under library validation) + VideoToolbox (hardware decode). RTSP over TCP only (UDP would need `network.server`).
+- Video: FFmpeg `libavformat` (RTSP demux only, **statically linked** — ad-hoc builds can't load embedded dylibs under library validation) + VideoToolbox (hardware decode). RTSP over TCP only (UDP would need `network.server`).
 - ML: Core ML (`.mlpackage`, FP16) run via Core ML directly; post-processing (decode + NMS) in Swift with Accelerate.
 - Audio: AVAudioEngine/AVAudioPlayerNode with the output AudioUnit pointed at the chosen CoreAudio device.
 - Persistence: settings in a JSON file in Application Support (Codable); snapshot index in SwiftData (or SQLite) + JPEG files.
@@ -18,7 +18,7 @@ detections that fired a sound. No video recording. No cloud. No account.
 
 ## Hard rules
 1. **Least permissions.** Follow docs/PERMISSIONS_AND_PRIVACY.md. Never add an entitlement, Info.plist usage string or framework that triggers a new permission prompt without asking me first and recording why in PROGRESS.md.
-2. **Credentials: memory by default, Keychain only when the user opts in, never in settings.json or logs.** The camera login (RTSP username/password) lives in memory for the app session unless the login sheet's "Remember" is ticked (off by default); the Tapo hub account password likewise unless "Remember the password in the Keychain" is on (on by default; owner-approved 2026-11-29). Remembered credentials go only into the macOS login Keychain (`KeychainPasswordStore`), are deleted by Forget / turning Remember off, and never appear in settings.json, diagnostics, crash reports or logs. Never print a URL containing credentials; log with `user:***@`. Tests must not touch the real Keychain items (inject `MemoryPasswordStore`; the app as test host skips the remembered camera login, the hub and starting the webcam, `Bundle.isUnitTestHost`).
+2. **Credentials: memory by default, Keychain only when the user opts in, never in settings.json or logs.** The camera login (RTSP username/password) lives in memory for the app session unless the login sheet's "Remember" is ticked (off by default); the Tapo hub account password likewise unless "Remember the password in the Keychain" is on (on by default; owner-approved 2026-11-29). Remembered credentials go only into the macOS login Keychain (`KeychainPasswordStore`), are deleted by Forget / turning Remember off, and never appear in settings.json, diagnostics, crash reports or logs. Never print a URL containing credentials; log with `user:***@`. Tests must not touch the real Keychain items (inject `MemoryPasswordStore`; the app as test host skips the remembered camera login, and the hub, `Bundle.isUnitTestHost`).
 3. **Everything bundled.** The model ships inside the app bundle. The app must work with the network cable to the internet unplugged (LAN only).
 4. **Licence compliance.** Follow docs/LICENSING.md. Every third-party file or binary gets an entry in `THIRD_PARTY_NOTICES.md`.
 5. **No recording.** Only still JPEG snapshots of events that played a sound.
@@ -62,7 +62,7 @@ CPU numbers: Debug is -Onone, so keep per-pixel/per-anchor loops in vImage/vDSP 
 NotifyMotion/
   project.yml
   App/                      # SwiftUI app, windows, views
-  Sources/Capture/          # VideoSource protocol, RTSPSource, WebcamSource, UVCControl
+  Sources/Capture/          # VideoSource protocol, RTSPSource, VideoDecoder, FrameHub
   Sources/Detection/        # ModelRunner, YOLOPostprocess, Tracker, Filters
   Sources/Zones/            # Zone model, polygon geometry, ZoneEngine
   Sources/Audio/            # AudioDeviceList, SoundPlayer, SoundLibrary, TapoProtocol + TapoHubClient (hub siren)

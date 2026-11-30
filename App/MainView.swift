@@ -101,11 +101,10 @@ private struct StateOverlay: View {
             ContentUnavailableView {
                 Label("No camera", systemImage: "video.slash")
             } description: {
-                Text("Connect to your IP camera or use a webcam.")
+                Text("Connect to your IP camera, directly or through SecuritySpy.")
             } actions: {
                 Button("Connect to IP camera…") { camera.useIPCamera() }
                 Button("Use SecuritySpy…") { camera.useSecuritySpy() }
-                Button("Use webcam") { camera.useWebcam() }
             }
             .foregroundStyle(.secondary)
         case .connecting:
@@ -146,9 +145,6 @@ private struct FailureView: View {
             case .localNetworkDenied:
                 Button("Open Local Network Settings") { camera.openSystemSettings(CameraController.localNetworkSettingsURL) }
                 Button("Try Again") { camera.retry() }
-            case .cameraAccessDenied:
-                Button("Open Camera Settings") { camera.openSystemSettings(CameraController.cameraSettingsURL) }
-                Button("Try Again") { camera.retry() }
             case .authenticationFailed:
                 Button("Log In…") { camera.showLoginSheet() }
             default:
@@ -162,8 +158,6 @@ private struct FailureView: View {
         switch failure {
         case .authenticationFailed: "Login rejected"
         case .localNetworkDenied: "Local Network access is off"
-        case .cameraAccessDenied: "Camera access is off"
-        case .deviceUnavailable: "Webcam not available"
         case .unreachable, .other: "Can't show the camera"
         }
     }
@@ -171,7 +165,6 @@ private struct FailureView: View {
     private var icon: String {
         switch failure {
         case .localNetworkDenied: "network.slash"
-        case .cameraAccessDenied: "video.slash"
         case .authenticationFailed: "lock"
         default: "exclamationmark.triangle"
         }
@@ -183,9 +176,7 @@ private struct FailureView: View {
             "The camera rejected the username or password."
         case .localNetworkDenied(let host):
             "macOS is blocking NotifyMotion from reaching \(host) on your network. Turn NotifyMotion on in System Settings → Privacy & Security → Local Network, then click Try Again."
-        case .cameraAccessDenied:
-            "NotifyMotion needs camera access only for the webcam source. Turn it on in System Settings → Privacy & Security → Camera."
-        case .deviceUnavailable(let text), .unreachable(let text), .other(let text):
+        case .unreachable(let text), .other(let text):
             text
         }
     }

@@ -1,7 +1,7 @@
 # Fresh-account install test (v1.0 acceptance)
 
 Goal: a clean install on a **new macOS user account** works end to end, and **only the expected
-prompts** appear (Local Network; Camera only if the webcam is used). The table of expected prompts is
+prompts** appear (Local Network only). The table of expected prompts is
 in [PERMISSIONS_AND_PRIVACY.md](PERMISSIONS_AND_PRIVACY.md).
 
 Claude can't create or log into a macOS account, so the owner runs this list; Claude prepares the DMG
@@ -42,11 +42,7 @@ message, something that didn't work) next to the step.
 - [ ] Close the main window (red button). Walk into the zone again: the sound still plays.
       Menu-bar shield → **Open NotifyMotion** brings the window back.
 
-## 5. Webcam (only if a USB webcam is plugged in)
-- [ ] Settings → Camera → **Webcam** → **Camera** prompt → **Allow**. (Expected, only now.) Picture shows.
-- [ ] Switch back to **IP camera** (login again).
-
-## 6. Settings and restart
+## 5. Settings and restart
 - [ ] Settings (⌘,) → General → **Start NotifyMotion at login** on → a "Login Items added" notice
       (a notice, not a question). Turn it off again.
 - [ ] Help → **Export Diagnostics…** → save to Desktop. Open it: no password anywhere.
@@ -57,7 +53,7 @@ message, something that didn't work) next to the step.
 - [ ] Optional (Tapo H200): Settings → Tapo Hub → Connect → Test Hub Alarm. No prompt besides Local Network.
 - [ ] Any prompt in sections 3–6 besides Local Network (and Camera in 5)? ____
 
-## 7. After
+## 6. After
 - [ ] Log out of the test account, back to yours; tell Claude the time you finished: ____
 - [ ] Claude checks the TCC and app logs for the test account (prompts asked, permissions used).
 - [ ] Then delete the test account (Users & Groups → ⓘ → Delete User, "Delete the home folder").

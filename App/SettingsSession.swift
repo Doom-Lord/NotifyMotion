@@ -91,11 +91,6 @@ final class SettingsSession {
                 do { try cam.applyStreamURLs(main: new.mainURL, detect: new.detectURL) } catch { return error.localizedDescription }
             }
             if new.useSubStream != old.useSubStream { cam.setUseSubStream(new.useSubStream) }
-            if new.powerLineFrequency != old.powerLineFrequency { cam.setPowerLineFrequency(new.powerLineFrequency) }
-            if new.webcamID != old.webcamID, let id = new.webcamID { cam.selectWebcam(id) }
-            if new.source != old.source {
-                if new.source == .rtsp { cam.useIPCamera() } else { cam.useWebcam() }
-            }
             return nil
         }
         zones = SliceEditor(read: { ZonesPage(cam.settings) }, reconcile: { $0.reconciled(with: $1) }) { new, _ in

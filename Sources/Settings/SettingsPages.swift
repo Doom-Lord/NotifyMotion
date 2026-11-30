@@ -7,22 +7,16 @@ import Foundation
 
 /// Settings → Camera.
 struct CameraPage: Equatable, Sendable {
-    var source: AppSettings.SourceKind
     var cameraName: String
     var mainURL: String
     var detectURL: String
     var useSubStream: Bool
-    var webcamID: String?
-    var powerLineFrequency: PowerLineFrequency
 
     init(_ s: AppSettings) {
-        source = s.source
         cameraName = s.cameraName
         mainURL = s.rtsp.url
         detectURL = s.rtsp.detectStreamURL ?? ""
         useSubStream = s.rtsp.useSubStreamForDetection
-        webcamID = s.webcam.deviceID
-        powerLineFrequency = s.webcam.powerLineFrequency
     }
 }
 

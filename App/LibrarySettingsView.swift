@@ -46,7 +46,7 @@ struct LibrarySettingsView: View {
                     SettingsRow("") {
                         HStack(spacing: 6) {
                             Button("Clear All", role: .destructive) { lib.clearFalsePositives() }
-                            InfoButton("A person box at one of these spots that hasn’t moved is ignored. People walking through still count. Boxes only apply to the source they were learned on (IP camera or webcam). Matching rules are in Advanced.")
+                            InfoButton("A person box at one of these spots that hasn’t moved is ignored. People walking through still count. Matching rules are in Advanced.")
                         }
                     }
                 }
@@ -89,7 +89,6 @@ private struct FalsePositiveRow: View {
     private var detail: String {
         let size = String(format: "%.0f × %.0f %% of the frame at %.0f, %.0f %%", fp.rect.width * 100, fp.rect.height * 100, fp.rect.minX * 100, fp.rect.minY * 100)
         let when = (fp.snapshotDate ?? fp.added).formatted(date: .abbreviated, time: .shortened)
-        let where_ = fp.source == .webcam ? " · webcam" : ""
-        return "\(when)\(where_) · \(size)\(fp.snapshotID != nil && model.library.snapshot(fp.snapshotID) == nil ? " · snapshot deleted" : "")"
+        return "\(when) · \(size)\(fp.snapshotID != nil && model.library.snapshot(fp.snapshotID) == nil ? " · snapshot deleted" : "")"
     }
 }
