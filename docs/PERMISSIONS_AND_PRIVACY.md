@@ -1,6 +1,6 @@
 # Permissions & privacy (least privilege)
 
-App Sandbox, hardened runtime (Release). **Exactly two entitlements** (CI and `tools/release/make_release.sh` check):
+App Sandbox, hardened runtime (Release). **Exactly two entitlements** (the CI workflow checks):
 
 | Entitlement | Why | Prompt |
 |---|---|---|
@@ -23,7 +23,6 @@ added" notice), a `PreventUserIdleSystemSleep` power assertion while armed (`pms
 ## Prompts a user can see
 | When | Prompt |
 |---|---|
-| First launch of a downloaded build | Gatekeeper "could not verify" → System Settings → Open Anyway (ad-hoc, not notarised) |
 | First connection to SecuritySpy on another Mac | Local Network (none for localhost) |
 | After an app update, with a remembered key or Tapo password | possibly a Keychain "wants to use your confidential information" (ad-hoc signature changed) → Always Allow |
 | Start at login switched on | "Login Items added" notice |
@@ -41,4 +40,4 @@ Nothing else. (A system framework makes a silent Accessibility TCC preflight at 
 
 ## Data on disk
 - `~/Library/Containers/com.doomlord.NotifyMotion/Data/Library/Application Support/NotifyMotion/`: `settings.json`, `Sounds/` (only older versions' imports and spoken alerts, unused), `Snapshots/<yyyy-MM-dd>/*.jpg` + `index.store`. JPEGs carry no EXIF/GPS. They leave only by a drag to Finder (or the user copying them from the folder Show in Finder opens). Retention deletes the oldest (30 days / 2,000 by default).
-- Signing: ad-hoc (no Developer ID); README explains Open Anyway.
+- Signing: ad-hoc (no Developer ID); built and copied locally, so no Gatekeeper quarantine step.

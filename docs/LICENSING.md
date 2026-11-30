@@ -8,7 +8,7 @@ The app is **GPL-3.0-or-later** (`LICENSE`), because it bundles a GPL-3.0 model.
 | COCO-80 label names (`coco80.txt`) | CC BY 4.0 (dataset) | Attributed. |
 | FFmpeg (libavformat/libavcodec/libavutil, minimal) | LGPL-2.1+ | Built without `--enable-gpl` / `--enable-nonfree`, **statically linked** (see DECISIONS.md). Relinking is possible from the public source + `Vendor/FFmpeg/build.sh` (pinned version and source link in `Vendor/FFmpeg/README.md`). |
 | Built-in tones (`tools/make_sounds`) | CC0, own work | The only sounds (no spoken alerts or imports since 2026-11-30). |
-| App icon (`tools/make_icon`) | CC0, own work | |
+| App icon (`App/Assets.xcassets/AppIcon.appiconset`) | CC0, own work | Committed PNGs. |
 | Test fixture photos | CC0 (Wikimedia) | `Tests/Fixtures/images/SOURCES.md`. Never the owner's `samples/`. |
 
 Don't add: Ultralytics models (YOLOv8/11/…, AGPL-3.0), YOLO-NAS / Frigate+ weights (non-redistributable).

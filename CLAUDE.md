@@ -48,7 +48,7 @@ Settings picture.
 3. Small commits, build + tests green, push.
 4. Update docs **only where the task changed something**: PRD.md (behaviour), ARCHITECTURE.md (structure), DECISIONS.md (a new non-obvious choice), PROGRESS.md (status, known issues, backlog, one line under Recent changes — keep the last 10).
 5. Say what you could not check by eye in the app (the owner often runs his own Debug build on the real camera — don't start a second instance against it without asking).
-6. Releases (DMG / GitHub release) only when the owner asks: `tools/release/README.md`.
+6. No releases or DMGs (personal use): the owner builds Release and copies it to /Applications (README).
 
 ## Docs map — read only when relevant
 | Doc | Read when |
@@ -89,7 +89,6 @@ tools/bench_model/run.sh Resources/Models/yolov9-s.mlpackage --fps 5
 tools/convert_model/convert.sh                            # only to regenerate the model + test fixtures (python3.12)
 Vendor/FFmpeg/build.sh                                    # only to rebuild the static FFmpeg.xcframework
 swift tools/make_sounds/make_sounds.swift Resources/Sounds   # only to regenerate the 7 built-in tones
-tools/release/make_release.sh                             # only when the owner asks for a release
 ```
 Debug extras: ⌥⌘⇧E = simulate 100 snapshot events; `NOTIFYMOTION_DEBUG_HANGS=1` logs main-thread stalls > 100 ms.
 Snapshots live in `~/Library/Containers/com.doomlord.NotifyMotion/Data/Library/Application Support/NotifyMotion/Snapshots/`.
@@ -109,6 +108,6 @@ Sources/Support/     Log, PasswordStore (Keychain), PowerAssertion, ThirdPartyCo
 Resources/           Models/ (yolov9-s.mlpackage, coco80.txt), Sounds/ (7 tones)
 Vendor/FFmpeg/       static LGPL xcframework + build script
 Tests/               Swift Testing suites + Fixtures/ (CC0 images, model outputs, settings files per schema)
-tools/               convert_model, bench_model, replay, rtsp_test_server, tapo_test_hub, fake_speaker, make_sounds, make_icon, release
+tools/               convert_model, bench_model, replay, rtsp_test_server, tapo_test_hub, fake_speaker, make_sounds
 docs/                PRD, ARCHITECTURE, DETECTION_AND_PIGEONS, DECISIONS, PERMISSIONS_AND_PRIVACY, LICENSING, images/
 ```
