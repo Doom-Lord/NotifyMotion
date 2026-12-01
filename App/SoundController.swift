@@ -35,10 +35,14 @@ final class SoundController {
     @ObservationIgnored private var tokens: [UUID: UInt64] = [:]
     @ObservationIgnored private var nextToken: UInt64 = 0
     @ObservationIgnored private var snoozeTask: Task<Void, Never>?
+    /// Where play requests go; tests pass a recorder so nothing sounds (nil = the player).
+    @ObservationIgnored private let sendPlay: ((SoundPlayer.Request) -> Void)?
 
-    init(camera: CameraController, library: SoundLibrary = SoundLibrary()) {
+    init(camera: CameraController, library: SoundLibrary = SoundLibrary(),
+         sendPlay: ((SoundPlayer.Request) -> Void)? = nil) {
         self.camera = camera
         self.library = library
+        self.sendPlay = sendPlay
         player = SoundPlayer { [weak self] event in
             Task { @MainActor in self?.handle(event) }
         }
@@ -154,7 +158,7 @@ final class SoundController {
         tokens[zone.id] = nextToken
         playing.insert(zone.id)
         let name = library.name(of: sound.soundID) ?? sound.soundID
-        player.play(SoundPlayer.Request(
+        (sendPlay ?? player.play)(SoundPlayer.Request(
             key: zone.id, token: nextToken, url: url, volume: Float(sound.volume),
             schedule: PlaybackSchedule(sound, loopMax: settings.loopMaxSeconds),
             wantedDeviceUID: OutputRouting.wantedUID(zone: sound.outputDeviceUID, global: settings.outputDeviceUID),

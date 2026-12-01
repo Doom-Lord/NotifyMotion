@@ -305,4 +305,15 @@ struct LinePageTests {
         s.line = nil
         #expect(page.reconciled(with: DetectionPage(s)).line == nil)
     }
+
+    @Test func aLineReplacedElsewhereOrNotOnThePageStaysAsItIsLive() {
+        var s = AppSettings()
+        s.line = midLine()
+        var page = DetectionPage(s)
+        page.line?.direction = .bToA
+        let replaced = midLine(.aToB, cooldown: 30) // drawn anew on the main window: a new id
+        #expect(page.mergedLine(into: replaced) == replaced)
+        s.line = nil
+        #expect(DetectionPage(s).mergedLine(into: replaced) == replaced) // the page had no line
+    }
 }
