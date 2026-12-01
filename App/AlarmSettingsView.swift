@@ -26,13 +26,13 @@ struct AlarmSettingsView: View {
                 switch model.alarmTab {
                 case .zone:
                     if let zone = Binding($e.draft.value.zone) {
-                        TriggerSoundRows(trigger: zone, color: Zone.color)
+                        TriggerSoundRows(trigger: zone, color: Zone.color, page: e.draft.value)
                     } else {
                         MissingTriggerRow(what: "zone", tab: .zone)
                     }
                 case .line:
                     if let line = Binding($e.draft.value.line) {
-                        TriggerSoundRows(trigger: line, color: CrossingLine.color)
+                        TriggerSoundRows(trigger: line, color: CrossingLine.color, page: e.draft.value)
                     } else {
                         MissingTriggerRow(what: "line", tab: .line)
                     }
@@ -56,6 +56,8 @@ struct AlarmSettingsView: View {
 private struct TriggerSoundRows: View {
     @Binding var trigger: TriggerSound
     let color: ZoneColor
+    /// The page's draft: its General tab's output and loop limit, before Save.
+    let page: AlarmPage
 
     var body: some View {
         SettingsRow(trigger.kind == .zone ? "Zone" : "Line") {
@@ -64,7 +66,7 @@ private struct TriggerSoundRows: View {
                 Text(trigger.name)
             }
         }
-        ZoneSoundRows(zone: $trigger)
+        ZoneSoundRows(zone: $trigger, globalOutputUID: page.outputDeviceUID, loopMaxSeconds: page.loopMaxSeconds)
     }
 }
 
@@ -102,7 +104,7 @@ private struct GeneralAlarmRows: View {
                 }
                 .labelsHidden()
                 .fixedSize()
-                if let f = sound.globalFallback { FallbackWarning(fallback: f) }
+                if let f = sound.fallback(for: page.outputDeviceUID) { FallbackWarning(fallback: f) }
             }
         }
         SettingsRow("Loop safety stop") {

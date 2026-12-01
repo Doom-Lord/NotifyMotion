@@ -81,7 +81,7 @@ final class SettingsSession {
         general = GeneralSettingsEditor(login: loginItem)
         camera = SliceEditor(read: { CameraPage(cam.settings) }) { new, old in
             if new.cameraName != old.cameraName {
-                cam.updateSettings { $0.cameraName = String(new.cameraName.prefix(AppSettings.cameraNameMaxLength)) }
+                cam.updateSettings { $0.cameraName = AppSettings.sanitized(cameraName: new.cameraName) }
             }
             if new.mainURL != old.mainURL {
                 do { try cam.applyStreamURL(new.mainURL) } catch { return error.localizedDescription }

@@ -234,24 +234,17 @@ final class SoundController {
         player.updateRouting(wanted)
     }
 
-    var globalResolution: OutputRouting.Resolution {
-        OutputRouting.resolve(wanted: settings.outputDeviceUID, devices: devices, systemDefault: systemDefault)
-    }
-
-    func resolution(for zone: some AlarmSource) -> OutputRouting.Resolution {
-        OutputRouting.resolve(wanted: OutputRouting.wantedUID(zone: zone.sound.outputDeviceUID, global: settings.outputDeviceUID),
-                              devices: devices, systemDefault: systemDefault)
-    }
-
     /// Warning for Settings → Alarm and the title-bar badge when the global device is missing.
-    var globalFallback: Fallback? {
-        guard let uid = settings.outputDeviceUID, !isConnected(uid) else { return nil }
-        return Fallback(wanted: deviceName(uid), using: globalResolution.device?.name ?? "no output")
-    }
+    var globalFallback: Fallback? { fallback(for: settings.outputDeviceUID) }
 
-    func zoneFallback(_ zone: some AlarmSource) -> Fallback? {
-        guard let uid = zone.sound.outputDeviceUID, !isConnected(uid) else { return nil }
-        return Fallback(wanted: deviceName(uid), using: resolution(for: zone).device?.name ?? "no output")
+    func zoneFallback(_ zone: some AlarmSource) -> Fallback? { fallback(for: zone.sound.outputDeviceUID) }
+
+    /// A chosen output (`uid`, nil = system default) that isn't connected, and what plays instead (the
+    /// system default). Settings → Alarm passes its draft's choices, so the warning follows the edit.
+    func fallback(for uid: String?) -> Fallback? {
+        guard let uid, !isConnected(uid) else { return nil }
+        let using = OutputRouting.resolve(wanted: uid, devices: devices, systemDefault: systemDefault).device
+        return Fallback(wanted: deviceName(uid), using: using?.name ?? "no output")
     }
 
     /// Any chosen device (global or a zone's) is missing.

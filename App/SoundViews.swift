@@ -100,6 +100,9 @@ struct DevicePicker: View {
 struct ZoneSoundRows<Source: AlarmSource>: View {
     @Environment(SoundController.self) private var sound
     @Binding var zone: Source
+    /// Settings → Alarm → General's draft values (not yet saved).
+    let globalOutputUID: String?
+    let loopMaxSeconds: Double
 
     var body: some View {
         let s = zone.sound
@@ -138,7 +141,7 @@ struct ZoneSoundRows<Source: AlarmSource>: View {
                 .labelsHidden()
                 .fixedSize()
                 if s.mode == .loop {
-                    SettingsNote("Plays with a 1 s gap until you press Stop (⌘.), or for at most \(LoopLimit.text(sound.settings.loopMaxSeconds)).")
+                    SettingsNote("Plays with a 1 s gap until you press Stop (⌘.), or for at most \(LoopLimit.text(loopMaxSeconds)).")
                 }
             }
         }
@@ -149,7 +152,7 @@ struct ZoneSoundRows<Source: AlarmSource>: View {
                 }
                 .labelsHidden()
                 .fixedSize()
-                if let f = sound.zoneFallback(zone), zone.sound.outputDeviceUID != sound.settings.outputDeviceUID {
+                if let f = sound.fallback(for: s.outputDeviceUID), s.outputDeviceUID != globalOutputUID {
                     FallbackWarning(fallback: f)
                 }
             }

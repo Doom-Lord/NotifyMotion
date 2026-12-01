@@ -36,10 +36,7 @@ struct SettingsView: View {
         let session = model.settingsSession
         HStack(spacing: 0) {
             SettingsSidebar(panes: SettingsPane.allCases, selection: model.settingsPane,
-                            unsaved: { session.hasUnsavedChanges($0) }) { pane in
-                guard pane != model.settingsPane else { return }
-                session.confirmLeaving(model.settingsPane) { model.settingsPane = pane }
-            }
+                            unsaved: { session.hasUnsavedChanges($0) }) { model.goToSettings($0) }
             Divider()
             page(model.settingsPane)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

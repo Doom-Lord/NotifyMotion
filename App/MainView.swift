@@ -71,9 +71,10 @@ private struct PreviewContextMenu: View {
                                                 set: { model.detection.setShowDebugOverlay($0) }))
     }
 
+    /// Opens Settings first so the "unsaved changes" sheet has a window, then asks before leaving an edited page.
     private func open(_ pane: SettingsPane) {
-        model.settingsPane = pane
         openSettings()
+        model.goToSettings(pane)
     }
 }
 

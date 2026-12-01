@@ -7,10 +7,9 @@ import SwiftUI
 
 /// A page: the card (content + bottom bar), pinned to the top; scrolls only when taller than the window.
 struct SettingsPage<Content: View>: View {
-    /// nil = no Save button (the page acts immediately).
-    var editor: (any SettingsPageEditor)?
-    /// Shown by the 📖 button; nil hides it.
-    var help: String?
+    var editor: any SettingsPageEditor
+    /// Shown by the 📖 button.
+    var help: String
     @ViewBuilder var content: Content
 
     var body: some View {
@@ -85,57 +84,51 @@ struct InfoButton: View {
     }
 }
 
-/// Centred Revert + Save (when the page has a draft), 📖 help at the trailing edge.
+/// Centred Revert + Save, 📖 help at the trailing edge.
 private struct SettingsBottomBar: View {
-    let editor: (any SettingsPageEditor)?
-    let help: String?
+    let editor: any SettingsPageEditor
+    let help: String
     @State private var helpShown = false
 
     var body: some View {
-        if editor != nil || help != nil {
-            VStack(spacing: 0) {
-                Divider()
-                ZStack {
-                    if let editor {
-                        VStack(spacing: 6) {
-                            HStack(spacing: 12) {
-                                Button("Revert") { editor.revert() }
-                                    .disabled(!editor.hasUnsavedChanges)
-                                Button { editor.save() } label: {
-                                    Text("Save").frame(minWidth: 100)
-                                }
-                                .buttonStyle(.borderedProminent)
-                                .keyboardShortcut("s", modifiers: .command)
-                                .disabled(!editor.hasUnsavedChanges)
-                            }
-                            .controlSize(.large)
-                            if let error = editor.saveError {
-                                Text(error).font(.callout).foregroundStyle(.red)
-                                    .multilineTextAlignment(.center)
-                            }
+        VStack(spacing: 0) {
+            Divider()
+            ZStack {
+                VStack(spacing: 6) {
+                    HStack(spacing: 12) {
+                        Button("Revert") { editor.revert() }
+                            .disabled(!editor.hasUnsavedChanges)
+                        Button { editor.save() } label: {
+                            Text("Save").frame(minWidth: 100)
                         }
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut("s", modifiers: .command)
+                        .disabled(!editor.hasUnsavedChanges)
                     }
-                    if let help {
-                        HStack {
-                            Spacer()
-                            Button { helpShown.toggle() } label: {
-                                Image(systemName: "book")
-                            }
-                            .help("Help for this page")
-                            .accessibilityLabel("Help")
-                            .popover(isPresented: $helpShown, arrowEdge: .top) {
-                                Text(help)
-                                    .font(.callout)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .frame(width: 340, alignment: .leading)
-                                    .padding(14)
-                            }
-                        }
+                    .controlSize(.large)
+                    if let error = editor.saveError {
+                        Text(error).font(.callout).foregroundStyle(.red)
+                            .multilineTextAlignment(.center)
                     }
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
+                HStack {
+                    Spacer()
+                    Button { helpShown.toggle() } label: {
+                        Image(systemName: "book")
+                    }
+                    .help("Help for this page")
+                    .accessibilityLabel("Help")
+                    .popover(isPresented: $helpShown, arrowEdge: .top) {
+                        Text(help)
+                            .font(.callout)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(width: 340, alignment: .leading)
+                            .padding(14)
+                    }
+                }
             }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
         }
     }
 }
@@ -147,7 +140,6 @@ struct SettingsSidebar: View {
     let selection: SettingsPane
     let unsaved: (SettingsPane) -> Bool
     let select: (SettingsPane) -> Void
-    @FocusState private var focused: Bool
 
     var body: some View {
         ScrollView {
@@ -161,7 +153,6 @@ struct SettingsSidebar: View {
         .frame(width: 220)
         .background(SettingsColors.sidebar)
         .focusable()
-        .focused($focused)
         .focusEffectDisabled()
         .onMoveCommand { direction in
             guard let i = panes.firstIndex(of: selection) else { return }
