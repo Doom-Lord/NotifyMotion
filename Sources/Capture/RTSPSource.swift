@@ -16,8 +16,6 @@ final class RTSPSource: @unchecked Sendable {
         var openTimeout: Double = 5
         /// Max silence while streaming before we call the stream dead.
         var readTimeout: Double = 5
-        /// For logs and the thread name.
-        var role = "main"
     }
 
     let hub: FrameHub
@@ -38,7 +36,7 @@ final class RTSPSource: @unchecked Sendable {
     func start(onState: @escaping @Sendable (SourceState) -> Void) {
         guard !startedOnce.exchange(true, ordering: .relaxed) else { return }
         let thread = Thread { [self] in run(onState: onState) }
-        thread.name = "NotifyMotion.rtsp.\(options.role)"
+        thread.name = "NotifyMotion.rtsp"
         thread.qualityOfService = .userInitiated
         thread.start()
     }
@@ -69,7 +67,7 @@ final class RTSPSource: @unchecked Sendable {
         var everLive = false
         emit(.connecting)
         while !isStopped {
-            Log.capture.notice("rtsp[\(self.options.role, privacy: .public)]: connecting to \(redactedURL, privacy: .public) (attempt \(attempt + 1, privacy: .public))")
+            Log.capture.notice("rtsp: connecting to \(redactedURL, privacy: .public) (attempt \(attempt + 1, privacy: .public))")
             let end = session(emit: emit, onLive: { everLive = true })
             guard case let .failed(code, reason, wasLive) = end, !isStopped else { break }
             hub.reset()
@@ -77,7 +75,7 @@ final class RTSPSource: @unchecked Sendable {
                 attempt = 0
                 authFailures = 0
             }
-            Log.capture.error("rtsp[\(self.options.role, privacy: .public)]: \(reason, privacy: .public) (code \(code, privacy: .public))")
+            Log.capture.error("rtsp: \(reason, privacy: .public) (code \(code, privacy: .public))")
 
             if code == AVErr.httpUnauthorized || code == AVErr.httpForbidden {
                 authFailures += 1
@@ -98,7 +96,7 @@ final class RTSPSource: @unchecked Sendable {
             emit(.reconnecting(attempt: attempt, retryIn: delay, reason: reason))
             sleep(seconds: delay)
         }
-        Log.capture.notice("rtsp[\(self.options.role, privacy: .public)]: stopped")
+        Log.capture.notice("rtsp: stopped")
     }
 
     private var port: UInt16 {
@@ -166,7 +164,7 @@ final class RTSPSource: @unchecked Sendable {
                 for r in AnnexB.nalUnits(in: bytes) { parameterSets.ingest(bytes[r]) }
             }
         }
-        Log.capture.notice("rtsp[\(self.options.role, privacy: .public)]: opened in \(String(format: "%.2f", openTime), privacy: .public)s, \(codec.rawValue, privacy: .public), SDP parameter sets \(parameterSets.isComplete ? "yes" : "no", privacy: .public)")
+        Log.capture.notice("rtsp: opened in \(String(format: "%.2f", openTime), privacy: .public)s, \(codec.rawValue, privacy: .public), SDP parameter sets \(parameterSets.isComplete ? "yes" : "no", privacy: .public)")
 
         let decoder = VideoDecoder()
         var needKeyframe = true
@@ -208,7 +206,7 @@ final class RTSPSource: @unchecked Sendable {
                 do {
                     try decoder.configure(parameterSets)
                     if let d = decoder.dimensions {
-                        Log.capture.notice("rtsp[\(self.options.role, privacy: .public)]: decoder \(codec.rawValue, privacy: .public) \(d.width, privacy: .public)x\(d.height, privacy: .public)")
+                        Log.capture.notice("rtsp: decoder \(codec.rawValue, privacy: .public) \(d.width, privacy: .public)x\(d.height, privacy: .public)")
                     }
                 } catch {
                     Log.capture.error("rtsp: decoder setup failed: \(error.localizedDescription, privacy: .public)")
@@ -230,7 +228,7 @@ final class RTSPSource: @unchecked Sendable {
                 if !live, hub.latest != nil {
                     live = true
                     onLive()
-                    Log.capture.notice("rtsp[\(self.options.role, privacy: .public)]: live after \(String(format: "%.2f", (ContinuousClock.now - openStart).seconds), privacy: .public)s")
+                    Log.capture.notice("rtsp: live after \(String(format: "%.2f", (ContinuousClock.now - openStart).seconds), privacy: .public)s")
                     emit(.live)
                 }
             } catch {

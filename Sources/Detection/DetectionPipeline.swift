@@ -99,7 +99,7 @@ actor DetectionPipeline {
         task?.cancel()
         self.hub = hub
         throttle.reset()
-        Log.detect.notice("detection running on \(hub.name, privacy: .public) stream at \(self.stats.targetFPS, privacy: .public) fps")
+        Log.detect.notice("detection running at \(self.stats.targetFPS, privacy: .public) fps")
         let frames = hub.frames()
         task = Task { [weak self] in
             for await frame in frames {

@@ -27,7 +27,7 @@ final class CameraController {
     private(set) var loginError: String?
 
     /// The one stream: preview, detection, crops and snapshots all read it.
-    let previewHub = FrameHub(name: "main")
+    let previewHub = FrameHub()
 
     @ObservationIgnored private var source: RTSPSource?
     #if DEBUG
@@ -152,7 +152,7 @@ final class CameraController {
     private func startRTSP() {
         stopSources()
         let gen = generation
-        let options = RTSPSource.Options(url: settings.rtsp.url, key: settings.rtsp.key, role: "main")
+        let options = RTSPSource.Options(url: settings.rtsp.url, key: settings.rtsp.key)
         let rtsp = RTSPSource(options: options, hub: previewHub)
         source = rtsp
         sourceName = rtsp.displayName

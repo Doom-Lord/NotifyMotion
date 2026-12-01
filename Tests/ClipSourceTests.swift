@@ -35,7 +35,7 @@ struct ClipSourceTests {
     @Test func playsInRealTimeAsNV12ThenLoopsAfterAGap() async throws {
         let url = try await Self.makeClip()
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
-        let hub = FrameHub(name: "clip")
+        let hub = FrameHub()
         let times = Mutex<[ContinuousClock.Instant]>([])
         let formats = Mutex<Set<OSType>>([])
         hub.observe { f in
@@ -72,7 +72,7 @@ struct ClipSourceTests {
         let url = dir.appendingPathComponent("bad.mov")
         try Data("not a movie".utf8).write(to: url)
         let states = Mutex<[SourceState]>([])
-        let clip = ClipSource(url: url, hub: FrameHub(name: "bad"))
+        let clip = ClipSource(url: url, hub: FrameHub())
         clip.start { s in states.withLock { $0.append(s) } }
         for _ in 0..<50 where states.withLock({ $0.count }) < 2 { try await Task.sleep(for: .milliseconds(20)) }
         clip.stop()

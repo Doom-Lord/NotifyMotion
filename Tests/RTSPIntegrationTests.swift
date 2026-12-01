@@ -58,7 +58,7 @@ final class StateLog: Sendable {
 @Suite("RTSP against local test server", .serialized, .enabled(if: TestRTSPServer.isRunning))
 struct RTSPIntegrationTests {
     func makeSource(_ url: String = TestRTSPServer.main, key: RTSPKey? = TestRTSPServer.key) -> (RTSPSource, FrameHub, StateLog) {
-        let hub = FrameHub(name: "test")
+        let hub = FrameHub()
         let source = RTSPSource(options: .init(url: url, key: key), hub: hub)
         let log = StateLog()
         source.start { log.append($0) }

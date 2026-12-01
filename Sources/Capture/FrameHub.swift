@@ -29,12 +29,9 @@ final class FrameHub: Sendable {
         var streams: [ObserverID: AsyncStream<Frame>.Continuation] = [:]
     }
 
-    let name: String
     private let state = Mutex(State())
 
-    init(name: String) {
-        self.name = name
-    }
+    init() {}
 
     func publish(_ frame: Frame) {
         let (observers, streams) = state.withLock { s in

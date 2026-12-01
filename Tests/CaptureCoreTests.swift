@@ -15,7 +15,7 @@ func makePixelBuffer(width: Int = 64, height: Int = 36) -> CVPixelBuffer {
 @Suite("FrameHub")
 struct FrameHubTests {
     @Test func keepsOnlyLatestFrameAndCounts() {
-        let hub = FrameHub(name: "t")
+        let hub = FrameHub()
         #expect(hub.latest == nil)
         let t0 = ContinuousClock.now
         for i in 0..<5 {
@@ -31,7 +31,7 @@ struct FrameHubTests {
     /// The 2 Hz stats loop republishes only when something shown changes: fps is rounded to 0.1, so a
     /// steady stream with a little jitter gives equal stats.
     @Test func statsRoundFPSSoSteadyStreamsCompareEqual() {
-        let hub = FrameHub(name: "t")
+        let hub = FrameHub()
         let t0 = ContinuousClock.now
         for i in 0..<20 { hub.publish(Frame(pixelBuffer: makePixelBuffer(width: 20), receivedAt: t0 + .milliseconds(67 * i))) }
         let a = hub.stats(now: t0 + .milliseconds(67 * 19 + 10))
@@ -42,7 +42,7 @@ struct FrameHubTests {
     }
 
     @Test func streamDropsOlderFramesWhenConsumerIsBusy() async {
-        let hub = FrameHub(name: "t")
+        let hub = FrameHub()
         let stream = hub.frames()
         for i in 0..<10 { hub.publish(Frame(pixelBuffer: makePixelBuffer(width: 100 + i))) }
         var iterator = stream.makeAsyncIterator()
@@ -53,7 +53,7 @@ struct FrameHubTests {
     }
 
     @Test func observersRunPerFrameAndCanBeRemoved() {
-        let hub = FrameHub(name: "t")
+        let hub = FrameHub()
         let count = Counter()
         let id = hub.observe { _ in count.increment() }
         hub.publish(Frame(pixelBuffer: makePixelBuffer()))
@@ -64,7 +64,7 @@ struct FrameHubTests {
     }
 
     @Test func resetClearsLatest() {
-        let hub = FrameHub(name: "t")
+        let hub = FrameHub()
         hub.publish(Frame(pixelBuffer: makePixelBuffer()))
         hub.reset()
         #expect(hub.latest == nil)
