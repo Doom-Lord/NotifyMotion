@@ -10,12 +10,12 @@ import Synchronization
 /// - `frames()` streams buffer at most one frame: a busy consumer (detection) only ever sees
 ///   the newest frame when it asks for the next one; the frames in between are counted as dropped.
 final class FrameHub: Sendable {
+    /// What the UI shows. Only the shown fields, `fps` rounded to 0.1, so equal stats compare equal and
+    /// the 2 Hz stats loop only republishes on a visible change.
     struct Stats: Equatable, Sendable {
-        var published: UInt64 = 0
         var fps: Double = 0
         var width = 0
         var height = 0
-        var secondsSinceLastFrame: Double?
     }
 
     typealias ObserverID = UInt64
@@ -52,14 +52,15 @@ final class FrameHub: Sendable {
     func stats(now: ContinuousClock.Instant = .now) -> Stats {
         state.withLock { s in
             Stats(
-                published: s.published,
-                fps: s.meter.rate(now: now),
+                fps: (s.meter.rate(now: now) * 10).rounded() / 10,
                 width: s.latest?.width ?? 0,
-                height: s.latest?.height ?? 0,
-                secondsSinceLastFrame: s.latest.map { (now - $0.receivedAt).seconds }
+                height: s.latest?.height ?? 0
             )
         }
     }
+
+    /// Frames published since this hub was made (tests).
+    var publishedCount: UInt64 { state.withLock { $0.published } }
 
     /// Forget the last frame and the FPS history (source switched or stopped).
     func reset() {

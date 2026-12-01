@@ -23,9 +23,22 @@ struct FrameHubTests {
         }
         #expect(hub.latest?.width == 14)
         let stats = hub.stats(now: t0 + .milliseconds(170))
-        #expect(stats.published == 5)
-        #expect(abs(stats.fps - 25) < 0.01)
+        #expect(hub.publishedCount == 5)
+        #expect(stats.fps == 25)
         #expect(stats.width == 14 && stats.height == 36)
+    }
+
+    /// The 2 Hz stats loop republishes only when something shown changes: fps is rounded to 0.1, so a
+    /// steady stream with a little jitter gives equal stats.
+    @Test func statsRoundFPSSoSteadyStreamsCompareEqual() {
+        let hub = FrameHub(name: "t")
+        let t0 = ContinuousClock.now
+        for i in 0..<20 { hub.publish(Frame(pixelBuffer: makePixelBuffer(width: 20), receivedAt: t0 + .milliseconds(67 * i))) }
+        let a = hub.stats(now: t0 + .milliseconds(67 * 19 + 10))
+        #expect(a.fps == 14.9) // 1 / 0.067 s = 14.925…
+        hub.publish(Frame(pixelBuffer: makePixelBuffer(width: 20), receivedAt: t0 + .milliseconds(67 * 20 + 1)))
+        let b = hub.stats(now: t0 + .milliseconds(67 * 20 + 10))
+        #expect(a == b)
     }
 
     @Test func streamDropsOlderFramesWhenConsumerIsBusy() async {
