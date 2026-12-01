@@ -58,7 +58,7 @@ One line each; history is in git.
 - **No file entitlement** (owner, 2026-11-30): snapshot Export, sound import and Export Diagnostics were the only users of `files.user-selected.read-write`, so all three went with it. Show in Finder (`NSWorkspace.activateFileViewerSelecting` on the container) and drag-out need no entitlement.
 - **Render off the main actor; write files before the index**; `reconcile` at launch cleans either half.
 - **JPEG 0.8, no metadata**. Retention: either limit can be off, never both.
-- **SwiftData `SnapshotRecord` keeps `notPerson` and `isNight`** (always false now; `zoneID`/`zoneName`/`zoneColor` name the zone or the line): dropping them would need a store migration for no gain.
+- **SwiftData `SnapshotRecord` keeps `notPerson` and `isNight`** (always false for new snapshots; neither is read or shown since 2026-12-01, when the Library dropped the "· night" label on old snapshots at the owner's request; `zoneID`/`zoneName`/`zoneColor` name the zone or the line): dropping them would need a store migration for no gain.
 - Large view is a sheet (accepted ~250 ms animation pause).
 
 ## Settings / app

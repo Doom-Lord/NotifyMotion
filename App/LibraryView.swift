@@ -390,7 +390,7 @@ struct SnapshotDetails: View {
             row("Box", String(format: "%.0f × %.0f px at %.0f, %.0f", s.box.width * Double(s.width), s.box.height * Double(s.height),
                               s.box.minX * Double(s.width), s.box.minY * Double(s.height)))
             row("Sound", s.soundName.isEmpty ? "–" : s.soundName)
-            row("Frame", "\(s.width) × \(s.height)\(s.isNight ? " · night" : "")")
+            row("Frame", "\(s.width) × \(s.height)")
         }
         .font(.callout)
     }

@@ -44,7 +44,7 @@ actor SnapshotStore: ModelActor {
         let info = SnapshotInfo(id: id, date: date, day: SnapshotInfo.dayFolder(for: date), zoneID: r.event.zoneID,
                                 zoneName: r.event.zoneName, zoneColor: r.zoneColor, score: score,
                                 secondLookScore: Double(r.event.secondLookScore), box: r.event.rect,
-                                soundName: r.soundName, isNight: false, width: out.width, height: out.height,
+                                soundName: r.soundName, width: out.width, height: out.height,
                                 bytes: out.annotated.count + out.crop.count)
         return Prepared(info: info, annotated: out.annotated, crop: out.crop)
     }

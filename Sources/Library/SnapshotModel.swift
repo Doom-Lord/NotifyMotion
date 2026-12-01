@@ -24,6 +24,8 @@ final class SnapshotRecord {
     var boxW: Double
     var boxH: Double
     var soundName: String
+    /// Unused since the night profile was removed (2026-11-30) and no longer shown (2026-12-01); kept
+    /// (false for new snapshots) so the store needs no migration.
     var isNight: Bool
     var width: Int
     var height: Int
@@ -46,7 +48,7 @@ final class SnapshotRecord {
         boxW = s.box.width
         boxH = s.box.height
         soundName = s.soundName
-        isNight = s.isNight
+        isNight = false
         width = s.width
         height = s.height
         bytes = s.bytes
@@ -56,7 +58,7 @@ final class SnapshotRecord {
     var info: SnapshotInfo {
         SnapshotInfo(id: id, date: date, day: day, zoneID: zoneID, zoneName: zoneName,
                      zoneColor: ZoneColor(rawValue: zoneColor) ?? .orange, score: score, secondLookScore: secondLookScore,
-                     box: CGRect(x: boxX, y: boxY, width: boxW, height: boxH), soundName: soundName, isNight: isNight,
+                     box: CGRect(x: boxX, y: boxY, width: boxW, height: boxH), soundName: soundName,
                      width: width, height: height, bytes: bytes)
     }
 }
@@ -74,7 +76,6 @@ struct SnapshotInfo: Sendable, Identifiable, Hashable {
     /// Normalised person box (top-left origin).
     var box: CGRect
     var soundName: String
-    var isNight: Bool
     var width: Int
     var height: Int
     var bytes: Int
