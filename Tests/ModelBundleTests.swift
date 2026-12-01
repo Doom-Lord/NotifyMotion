@@ -49,6 +49,13 @@ struct NoticesTests {
         #expect(Bundle.main.url(forResource: "THIRD_PARTY_NOTICES", withExtension: "md") != nil)
     }
 
+    /// What About's disclosure groups show (read when first opened).
+    @Test func aboutReadsTheBundledTexts() {
+        #expect(AboutView.bundledText("LICENSE", ext: nil).contains("GNU GENERAL PUBLIC LICENSE"))
+        #expect(AboutView.bundledText("THIRD_PARTY_NOTICES", ext: "md").contains("FFmpeg"))
+        #expect(AboutView.bundledText("NOPE", ext: nil) == "NOPE not found in app bundle.")
+    }
+
     @Test func aboutListsTheModelLicence() {
         #expect(ThirdPartyComponents.all.contains { $0.license == "GPL-3.0" && $0.name.contains("YOLOv9") })
     }

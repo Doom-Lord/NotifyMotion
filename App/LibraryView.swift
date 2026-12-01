@@ -52,9 +52,10 @@ struct LibraryView: View {
         }
     }
 
-    private var groups: [(day: String, items: [SnapshotInfo])] {
+    /// `items` (already filtered, newest first) by day.
+    private func groups(_ items: [SnapshotInfo]) -> [(day: String, items: [SnapshotInfo])] {
         var out: [(String, [SnapshotInfo])] = []
-        for s in filtered {
+        for s in items {
             if out.last?.0 == s.day { out[out.count - 1].1.append(s) } else { out.append((s.day, [s])) }
         }
         return out
@@ -129,7 +130,7 @@ struct LibraryView: View {
                 ScrollView {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.cellWidth), spacing: Self.spacing)],
                               alignment: .leading, spacing: Self.spacing, pinnedViews: [.sectionHeaders]) {
-                        ForEach(groups, id: \.day) { g in
+                        ForEach(groups(items), id: \.day) { g in
                             Section {
                                 ForEach(g.items) { s in
                                     SnapshotCell(snapshot: s, selected: selection.contains(s.id))
@@ -315,7 +316,7 @@ private struct SnapshotCell: View {
                 .clipShape(RoundedRectangle(cornerRadius: 6))
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 3))
             HStack(spacing: 5) {
-                Circle().fill(s.zoneColor.color).frame(width: 8, height: 8)
+                Circle().fill(Color(s.zoneColor)).frame(width: 8, height: 8)
                 Text(s.zoneName).lineLimit(1)
                 Spacer(minLength: 4)
                 Text(s.date.formatted(date: .omitted, time: .standard)).monospacedDigit()
@@ -382,10 +383,10 @@ struct SnapshotDetails: View {
             row("Time", s.date.formatted(date: .abbreviated, time: .standard))
             GridRow {
                 Text("Trigger").foregroundStyle(.secondary)
-                HStack(spacing: 5) { Circle().fill(s.zoneColor.color).frame(width: 8, height: 8); Text(s.zoneName) }
+                HStack(spacing: 5) { Circle().fill(Color(s.zoneColor)).frame(width: 8, height: 8); Text(s.zoneName) }
             }
-            row("Confidence", "\(Int((s.score * 100).rounded())) %")
-            if let sl = s.secondLookScore { row("Second look", "\(Int((sl * 100).rounded())) %") }
+            row("Confidence", percentText(s.score))
+            if let sl = s.secondLookScore { row("Second look", percentText(sl)) }
             row("Box", String(format: "%.0f × %.0f px at %.0f, %.0f", s.box.width * Double(s.width), s.box.height * Double(s.height),
                               s.box.minX * Double(s.width), s.box.minY * Double(s.height)))
             row("Sound", s.soundName.isEmpty ? "–" : s.soundName)
@@ -476,8 +477,4 @@ struct FileImage: View {
             }.value?.image
         }
     }
-}
-
-extension ZoneColor {
-    var color: Color { Color(.sRGB, red: rgb.r, green: rgb.g, blue: rgb.b) }
 }

@@ -64,10 +64,9 @@ private struct SecuritySpyRows: View {
     }
 
     private var server: String {
-        let url = camera.settings.rtsp.url
-        guard let host = RTSPURL.host(of: url) else { return "—" }
-        let port = URLComponents(string: url)?.port.map { ":\($0)" } ?? ""
-        let number = URLComponents(string: url)?.queryItems?.first { $0.name.lowercased() == "cameranum" }?.value
+        guard let parts = URLComponents(string: camera.settings.rtsp.url), let host = parts.host else { return "—" }
+        let port = parts.port.map { ":\($0)" } ?? ""
+        let number = parts.queryItems?.first { $0.name.lowercased() == "cameranum" }?.value
         return "\(host)\(port)" + (number.map { ", camera \($0)" } ?? "")
     }
 }

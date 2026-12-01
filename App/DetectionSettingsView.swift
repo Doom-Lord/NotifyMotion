@@ -43,8 +43,6 @@ struct DetectionSettingsView: View {
         }
     }
 
-    static func percent(_ v: Double) -> String { "\(Int((v * 100).rounded())) %" }
-
     static let help = """
         Draw Zone…, Draw Line…, Edit Shape and Edit Line draw on the main window's picture; a shape is kept \
         as soon as you finish it, and Delete Zone / Delete Line remove it at once.
@@ -153,13 +151,13 @@ private struct DetectorRows: View {
     var body: some View {
         SettingsRow("Min confidence") {
             HStack(spacing: 6) {
-                StepperValue($page.filters.minScore, in: FilterSettings.scoreRange, step: 0.05) { DetectionSettingsView.percent($0) }
+                StepperValue($page.filters.minScore, in: FilterSettings.scoreRange, step: 0.05) { percentText($0) }
                 InfoButton("Score a person box needs to count (the zone and the line can set their own).")
             }
         }
         SettingsRow("Second look") {
             HStack(spacing: 6) {
-                StepperValue($page.filters.secondLookScore, in: FilterSettings.scoreRange, step: 0.05) { DetectionSettingsView.percent($0) }
+                StepperValue($page.filters.secondLookScore, in: FilterSettings.scoreRange, step: 0.05) { percentText($0) }
                 InfoButton("Before the zone or the line fires, the person is checked again on a sharper crop of the full picture. It must score at least this and beat every other kind of object there (a pigeon, a dog). A failed check in the zone is retried after 3 s while someone is still inside; a failed crossing doesn't fire.")
             }
         }
@@ -272,7 +270,7 @@ private struct MinScoreRow: View {
             HStack(spacing: 6) {
                 StepperValue(Binding(get: { minScore ?? global },
                                      set: { minScore = FilterSettings.clampScore($0) }),
-                             in: FilterSettings.scoreRange, step: 0.05) { DetectionSettingsView.percent($0) }
+                             in: FilterSettings.scoreRange, step: 0.05) { percentText($0) }
                 if minScore != nil {
                     Text("custom")
                         .font(.caption2.weight(.medium))

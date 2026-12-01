@@ -2,8 +2,6 @@
 import SwiftUI
 
 struct AboutView: View {
-    @State private var showingLicense = false
-    @State private var showingNotices = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -44,34 +42,42 @@ struct AboutView: View {
                 .font(.callout).foregroundStyle(.secondary)
 
             Divider()
-            DisclosureGroup("Third-party notices (full text)", isExpanded: $showingNotices) {
-                ScrollView {
-                    Text(Self.bundledText("THIRD_PARTY_NOTICES", ext: "md"))
-                        .font(.caption.monospaced())
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .frame(height: 220)
-            }
-            DisclosureGroup("GNU General Public License v3", isExpanded: $showingLicense) {
-                ScrollView {
-                    Text(Self.bundledText("LICENSE", ext: nil))
-                        .font(.caption.monospaced())
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .frame(height: 220)
-            }
+            BundledTextDisclosure(title: "Third-party notices (full text)", name: "THIRD_PARTY_NOTICES", ext: "md")
+            BundledTextDisclosure(title: "GNU General Public License v3", name: "LICENSE", ext: nil)
         }
         .padding(20)
         .frame(width: 480)
     }
 
-    static func bundledText(_ name: String, ext: String?) -> String {
+    nonisolated static func bundledText(_ name: String, ext: String?) -> String {
         guard let url = Bundle.main.url(forResource: name, withExtension: ext),
               let text = try? String(contentsOf: url, encoding: .utf8) else {
             return "\(name) not found in app bundle."
         }
         return text
+    }
+}
+
+/// A bundled text file behind a disclosure triangle: read once, when first opened.
+private struct BundledTextDisclosure: View {
+    let title: String
+    let name: String
+    let ext: String?
+    @State private var expanded = false
+    @State private var text: String?
+
+    var body: some View {
+        DisclosureGroup(title, isExpanded: $expanded) {
+            ScrollView {
+                Text(text ?? "")
+                    .font(.caption.monospaced())
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(height: 220)
+        }
+        .onChange(of: expanded) { _, open in
+            if open, text == nil { text = AboutView.bundledText(name, ext: ext) }
+        }
     }
 }

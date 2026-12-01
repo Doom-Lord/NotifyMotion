@@ -130,7 +130,7 @@ struct ZoneSoundRows<Source: AlarmSource>: View {
             HStack(spacing: 6) {
                 Slider(value: Binding(get: { s.volume }, set: { v in zone.sound.volume = (v * 100).rounded() / 100 }), in: 0...1)
                     .frame(width: 220)
-                Text("\(Int((s.volume * 100).rounded())) %").monospacedDigit().frame(width: 42, alignment: .trailing)
+                Text(percentText(s.volume)).monospacedDigit().frame(width: 42, alignment: .trailing)
             }
         }
         SettingsRow("Play") {

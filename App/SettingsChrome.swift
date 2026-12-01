@@ -287,3 +287,6 @@ struct SettingsNote: View {
             .frame(maxWidth: 400, alignment: .leading)
     }
 }
+
+/// "87 %": scores, confidences and volumes (0–1) in Settings and the Library.
+func percentText(_ v: Double) -> String { "\(Int((v * 100).rounded())) %" }
