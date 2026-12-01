@@ -64,7 +64,8 @@ struct ClipSourceTests {
         #expect(times.withLock { $0.count } == after)   // stopped: no more frames
     }
 
-    @Test func notAVideoGoesToReconnectingWithAReason() async throws {
+    /// A bad clip stops with a failure (the preview shows "Can't play this clip"), not a "retrying in 0 s" spinner.
+    @Test func notAVideoFailsWithAReason() async throws {
         let dir = tempDir("clip")
         defer { try? FileManager.default.removeItem(at: dir) }
         let url = dir.appendingPathComponent("bad.mov")
@@ -76,10 +77,10 @@ struct ClipSourceTests {
         clip.stop()
         let s = states.withLock { $0 }
         #expect(s.first == .connecting)
-        guard s.count == 2, case .reconnecting(_, _, let reason) = s[1] else {
-            Issue.record("expected connecting → reconnecting, got \(s)"); return
+        guard s.count == 2, case .failed(.clipUnplayable(let reason)) = s[1] else {
+            Issue.record("expected connecting → failed(clipUnplayable), got \(s)"); return
         }
-        #expect(reason.hasPrefix("can't play the clip"))
+        #expect(!reason.isEmpty)
     }
 }
 #endif

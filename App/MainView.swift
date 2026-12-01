@@ -152,6 +152,10 @@ private struct FailureView: View {
                 Button("Try Again") { camera.retry() }
             case .authenticationFailed:
                 Button("Paste a New URL…") { camera.showLoginSheet() }
+            #if DEBUG
+            case .clipUnplayable:
+                Button("Back to Camera") { camera.retry() }
+            #endif
             }
         }
         .foregroundStyle(.secondary)
@@ -161,6 +165,9 @@ private struct FailureView: View {
         switch failure {
         case .authenticationFailed: "Token rejected"
         case .localNetworkDenied: "Local Network access is off"
+        #if DEBUG
+        case .clipUnplayable: "Can't play this clip"
+        #endif
         }
     }
 
@@ -168,6 +175,9 @@ private struct FailureView: View {
         switch failure {
         case .localNetworkDenied: "network.slash"
         case .authenticationFailed: "lock"
+        #if DEBUG
+        case .clipUnplayable: "film"
+        #endif
         }
     }
 
@@ -177,6 +187,10 @@ private struct FailureView: View {
             "SecuritySpy rejected the URL's token (auth=)."
         case .localNetworkDenied(let host):
             "macOS is blocking NotifyMotion from reaching \(host) on your network. Turn NotifyMotion on in System Settings → Privacy & Security → Local Network, then click Try Again."
+        #if DEBUG
+        case .clipUnplayable(let reason):
+            "\(reason.prefix(1).uppercased() + reason.dropFirst()). Drop another video file on this window, or go back to the camera."
+        #endif
         }
     }
 }

@@ -25,6 +25,10 @@ enum SourceFailure: Error, Equatable, Sendable {
     case authenticationFailed
     /// macOS Local Network privacy blocks us from reaching a LAN host.
     case localNetworkDenied(host: String)
+    #if DEBUG
+    /// Debug only: a dropped clip that can't be played (not a video, no frames). Not retried.
+    case clipUnplayable(reason: String)
+    #endif
 }
 
 enum SourceState: Equatable, Sendable {

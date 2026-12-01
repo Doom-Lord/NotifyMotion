@@ -57,7 +57,7 @@ final class ClipSource: @unchecked Sendable {
             } catch {
                 guard !isStopped else { return }
                 Log.capture.error("clip \(self.displayName, privacy: .public): \(error.localizedDescription, privacy: .public)")
-                onState(.reconnecting(attempt: loops + 1, retryIn: 0, reason: "can't play the clip: \(error.localizedDescription)"))
+                onState(.failed(.clipUnplayable(reason: error.localizedDescription)))
                 return
             }
             pause(Self.loopGap)
