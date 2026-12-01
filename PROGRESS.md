@@ -69,10 +69,11 @@ Product:
 - Per-zone Test from the Alarm menu; volume preview while dragging.
 Engineering:
 - Re-convert the model with an FP16 multi-array input (skip Core ML's CPU BGRA→float).
-- Remaining review cleanup: Regions crop dedup. External review 2026-12-01 still open: `isNight` in the Library info (owner to decide), Debug `ClipSource` spinning on "retrying in 0 s" after a bad clip (owner to decide).
+- Remaining review cleanup: Regions crop dedup.
 - 24 h soak on the current build.
 
 ## Recent changes (last 10, newest first)
+- 2026-12-01 Owner's calls on the review: the Library info no longer shows "· night" on old snapshots (the SwiftData column stays); Debug: a dropped clip that can't be played shows "Can't play this clip" with Back to Camera instead of spinning on "retrying in 0 s".
 - 2026-12-01 External review, Batch C (duplication): a NaN/∞ loop limit falls back to 120 s (was NaN / a range end); one `Color(ZoneColor)`, `percentText`, `Geometry.nearestIndex`, CoreAudio `uint32` helper; Library filters once per render; About reads each text file once, when opened; settings schema header read once; `Zone.defaultCooldown`; shared test helpers. Replay unchanged.
 - 2026-12-01 External review, Batch B (dead code): one-time Keychain migration removed after checking the owner's settings.json (no Keychain/Security code left; an old `rememberLogin` just shows the login sheet); RTSPURL keeps only the SecuritySpy `auth=` key (`RTSPKey`, one parse; `user:pass@` still stripped and redacted); no stream role / hub name (log prefix `rtsp:`); ZoneEditorModel simplified (+ first tests); unused methods/parameters gone; `Duration.seconds` in Support. Replay unchanged.
 - 2026-12-01 External review, Batch A (user-visible): second-look crops keep person + COCO animals (a dog can veto, a bicycle/backpack can't; replay unchanged); Settings context menu asks about unsaved edits; Alarm warnings / loop note follow the draft; stale copy (Detector tab, "zone and line", About licences); menu-bar label says muted; removed-output log names the device; FrameHub stats republish only on visible change.
@@ -82,4 +83,3 @@ Engineering:
 - 2026-11-30 Crossing line back (the removal was reverted the same hour: replay showed it is what catches people at the gate); detection now always runs on the whole frame (no ROI crop or "detect region" box): a zone-only crop had hidden everyone at the gate and on the street.
 - 2026-11-30 Zone "Counts when" rule (Settings → Detection → Zone): Feet inside (default, as before) / Legs inside (bottom 40 % of the box overlaps) / Any overlap.
 - 2026-11-30 Zone "Re-arm when empty" setting (Settings → Detection → Zone, 0–60 s, default 5 s as before, Off = full cooldown); old files read as 5 s.
-- 2026-11-30 Preview: zone and line names removed (they hid the camera clock); after a trigger the title bar shows "Zone N s" / "Line N s" cooldown badges until each can fire again; the debug overlay's boxes no longer say "cooldown"; box tags and new snapshots read "Human 87%".
