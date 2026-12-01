@@ -169,9 +169,7 @@ struct CooldownTextTests {
 /// The preview's zone / line editor: new shapes get the default name and sound, edits keep the id.
 @MainActor @Suite struct ZoneEditorModelTests {
     func controller() -> DetectionController {
-        let file = FileManager.default.temporaryDirectory
-            .appending(path: "editor-\(UUID().uuidString)", directoryHint: .isDirectory).appending(path: "settings.json")
-        return DetectionController(camera: CameraController(store: SettingsStore(fileURL: file)), runner: ModelRunner())
+        DetectionController(camera: CameraController(store: SettingsStore(fileURL: tempSettingsFile("editor"))), runner: ModelRunner())
     }
 
     let square = [CGPoint(x: 0.1, y: 0.1), CGPoint(x: 0.5, y: 0.1), CGPoint(x: 0.5, y: 0.5), CGPoint(x: 0.1, y: 0.5)]

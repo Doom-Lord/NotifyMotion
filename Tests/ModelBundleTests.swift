@@ -32,7 +32,7 @@ struct ModelBundleTests {
     }
 
     @Test func fixturesAreBundledWithTests() throws {
-        let bundle = Bundle(for: BundleToken.self)
+        let bundle = testBundle
         let url = try #require(bundle.url(forResource: "yolov9-s_expected", withExtension: "json"))
         let json = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
         #expect((json["images"] as? [Any])?.count == 3)
@@ -70,4 +70,3 @@ struct NoticesTests {
     }
 }
 
-private final class BundleToken {}

@@ -41,12 +41,11 @@ struct YOLOFixture: Decodable {
     let images: [Image]
 
     static func load() throws -> YOLOFixture {
-        let url = try #require(Bundle(for: FixtureToken.self).url(forResource: "yolov9-s_expected", withExtension: "json"))
+        let url = try #require(testBundle.url(forResource: "yolov9-s_expected", withExtension: "json"))
         return try JSONDecoder().decode(YOLOFixture.self, from: Data(contentsOf: url))
     }
 }
 
-private final class FixtureToken {}
 
 extension YOLOFixture.Image {
     /// Rebuilds the `[84, 8400]` output tensor: every column whose best score ≥ 0.25 is in the
@@ -75,7 +74,7 @@ struct DetectionMatch {
             let scored = remaining.enumerated().filter { $0.element.classID == e.class }.map { (i, d) -> (Int, Double, CGRect) in
                 let r = CGRect(x: d.rect.minX * Double(width), y: d.rect.minY * Double(height),
                                width: d.rect.width * Double(width), height: d.rect.height * Double(height))
-                return (i, iou(r, er), r)
+                return (i, Geometry.iou(r, er), r)
             }
             guard let best = scored.max(by: { $0.1 < $1.1 }), best.1 >= minIoU else { unmatchedExpected.append(e); continue }
             let r = best.2
@@ -88,13 +87,6 @@ struct DetectionMatch {
 
     var maxBoxDev: Double { pairs.map(\.boxDevPx).max() ?? 0 }
     var maxScoreDev: Float { pairs.map(\.scoreDev).max() ?? 0 }
-}
-
-func iou(_ a: CGRect, _ b: CGRect) -> Double {
-    let i = a.intersection(b)
-    guard !i.isNull, i.width > 0, i.height > 0 else { return 0 }
-    let inter = i.width * i.height
-    return inter / (a.width * a.height + b.width * b.height - inter)
 }
 
 // MARK: - Letterbox geometry
@@ -417,7 +409,7 @@ func pixel(_ pb: CVPixelBuffer, _ x: Int, _ y: Int) -> [UInt8] {
 
 /// JPEG from the test bundle → BGRA (sRGB, as decoded by ImageIO).
 func loadBGRA(_ name: String) throws -> CVPixelBuffer {
-    let url = try #require(Bundle(for: FixtureToken.self).url(forResource: name, withExtension: nil))
+    let url = try #require(testBundle.url(forResource: name, withExtension: nil))
     let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
     let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
     let pb = makeIOSurfaceBGRA(width: image.width, height: image.height)

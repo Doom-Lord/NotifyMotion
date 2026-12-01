@@ -3,7 +3,6 @@ import Foundation
 import Testing
 @testable import NotifyMotion
 
-private final class SettingsFixtureToken {}
 
 /// Older settings files (schema 4 and before) load into the current schema
 /// (`AppSettings.currentSchemaVersion`): their first enabled zone becomes the zone, everything else that
@@ -11,7 +10,7 @@ private final class SettingsFixtureToken {}
 @Suite("Settings conversion")
 struct SettingsMigrationTests {
     func fixture(_ name: String) throws -> Data {
-        let url = try #require(Bundle(for: SettingsFixtureToken.self).url(forResource: name, withExtension: "json"))
+        let url = try #require(testBundle.url(forResource: name, withExtension: "json"))
         return try Data(contentsOf: url)
     }
 
@@ -109,8 +108,7 @@ struct SettingsMigrationTests {
     }
 
     @Test func anOlderFileIsBackedUpOnceBeforeConversion() throws {
-        let dir = FileManager.default.temporaryDirectory.appending(path: "nm-old-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let dir = tempDir("old")
         defer { try? FileManager.default.removeItem(at: dir) }
         let url = dir.appending(path: "settings.json")
         try Data(Self.twoZonesV4.utf8).write(to: url)
@@ -136,7 +134,7 @@ struct SettingsMigrationTests {
     }
 
     @Test func aFreshInstallStartsDisarmedWithoutAZone() throws {
-        let dir = FileManager.default.temporaryDirectory.appending(path: "nm-fresh-\(UUID().uuidString)")
+        let dir = tempDir("fresh")
         defer { try? FileManager.default.removeItem(at: dir) }
         let store = SettingsStore(fileURL: dir.appending(path: "settings.json"))
         let s = store.load() // no file
@@ -147,8 +145,7 @@ struct SettingsMigrationTests {
     }
 
     @Test func anUnreadableFileIsKeptAsACopy() throws {
-        let dir = FileManager.default.temporaryDirectory.appending(path: "nm-bad-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let dir = tempDir("bad")
         defer { try? FileManager.default.removeItem(at: dir) }
         let url = dir.appending(path: "settings.json")
         try Data("{ not json".utf8).write(to: url)
@@ -159,8 +156,7 @@ struct SettingsMigrationTests {
     }
 
     @Test func aFileFromANewerVersionIsKeptAsACopyAndStillLoads() throws {
-        let dir = FileManager.default.temporaryDirectory.appending(path: "nm-new-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let dir = tempDir("new")
         defer { try? FileManager.default.removeItem(at: dir) }
         let url = dir.appending(path: "settings.json")
         let json = #"{"schemaVersion":9,"onboardingCompleted":true,"futureThing":{"x":1},"detection":{"fps":9}}"#

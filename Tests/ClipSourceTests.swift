@@ -11,8 +11,7 @@ import Testing
 struct ClipSourceTests {
     /// A 1 s, 10 fps, 320×180 H.264 clip in a temp folder.
     static func makeClip(frames: Int = 10, fps: Int32 = 10) async throws -> URL {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("clip-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let dir = tempDir("clip")
         let url = dir.appendingPathComponent("test.mov")
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
@@ -66,8 +65,7 @@ struct ClipSourceTests {
     }
 
     @Test func notAVideoGoesToReconnectingWithAReason() async throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("clip-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let dir = tempDir("clip")
         defer { try? FileManager.default.removeItem(at: dir) }
         let url = dir.appendingPathComponent("bad.mov")
         try Data("not a movie".utf8).write(to: url)

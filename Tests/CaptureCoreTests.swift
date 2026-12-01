@@ -317,7 +317,7 @@ struct SettingsTests {
     }
 
     @Test func storeSavesAtomicallyAndLoads() throws {
-        let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        let dir = tempDir("store")
         defer { try? FileManager.default.removeItem(at: dir) }
         let store = SettingsStore(fileURL: dir.appending(path: "settings.json"))
         #expect(store.load() == AppSettings()) // missing file → defaults

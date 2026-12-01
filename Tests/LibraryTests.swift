@@ -6,12 +6,6 @@ import ImageIO
 import Testing
 @testable import NotifyMotion
 
-func tempDir(_ name: String = "lib") -> URL {
-    let url = FileManager.default.temporaryDirectory.appending(path: "nm-\(name)-\(UUID().uuidString)", directoryHint: .isDirectory)
-    try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-    return url
-}
-
 func event(zone: Zone, rect: CGRect = CGRect(x: 0.4, y: 0.3, width: 0.08, height: 0.3), date: Date = Date(), score: Float = 0.87) -> TriggerEvent {
     TriggerEvent(zoneID: zone.id, zoneName: zone.name, at: .now, date: date, rect: rect,
                  score: score, secondLookScore: 0.91)
