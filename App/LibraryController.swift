@@ -24,14 +24,11 @@ final class LibraryController {
     @ObservationIgnored let thumbnails = ThumbnailCache()
     @ObservationIgnored private let store: SnapshotStore?
     @ObservationIgnored private let camera: CameraController
-    @ObservationIgnored private let detection: DetectionController
     @ObservationIgnored private let soundName: (String) -> String
     @ObservationIgnored private var started = false
 
-    init(camera: CameraController, detection: DetectionController, soundName: @escaping (String) -> String,
-         store: SnapshotStore? = nil) {
+    init(camera: CameraController, soundName: @escaping (String) -> String, store: SnapshotStore? = nil) {
         self.camera = camera
-        self.detection = detection
         self.soundName = soundName
         if let store {
             self.store = store

@@ -93,7 +93,7 @@ final class ZoneEditorModel {
         if let id {
             detection.updateLine { if $0?.id == id { $0?.start = a; $0?.end = b } }
         } else {
-            let line = detection.newLine(start: a, end: b)
+            let line = CrossingLine(name: "Line", start: a, end: b)   // both ways, the doorbell
             detection.updateLine { $0 = line }
             Log.zone.notice("line added")
         }

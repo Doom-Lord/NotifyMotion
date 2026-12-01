@@ -45,7 +45,8 @@ final class DetectionController {
     private(set) var activity: [UUID: ZoneActivity] = [:]
     /// The zone and / or line flashing right now (fired in the last 3 s).
     private(set) var flashing: Set<UUID> = []
-    private(set) var recentEvents: [TriggerEvent] = []
+    /// The last trigger this session (title bar and status popover).
+    private(set) var lastEvent: TriggerEvent?
     /// Per zone / line in cooldown: when it ends (the preview shows a countdown). Assigned only when it changes.
     private(set) var cooldownUntil: [UUID: ContinuousClock.Instant] = [:]
 
@@ -124,19 +125,6 @@ final class DetectionController {
         pushConfig()
     }
 
-    /// A new line, both ways, with the default name and the doorbell sound.
-    func newLine(start: CGPoint, end: CGPoint) -> CrossingLine {
-        var line = CrossingLine(name: "Line", start: start, end: end)
-        line.sound = ZoneSound(soundID: "builtin:doorbell")
-        return line
-    }
-
-    /// A new zone with the default name and the doorbell sound.
-    func newZone(points: [CGPoint]) -> Zone {
-        var zone = Zone(name: "Zone", points: points)
-        zone.sound = ZoneSound(soundID: "builtin:doorbell")
-        return zone
-    }
 
     private func pushConfig() {
         let config = EngineConfig(camera.settings)
@@ -172,8 +160,7 @@ final class DetectionController {
         a.lastEvent = e.date
         a.count += 1
         activity[e.zoneID] = a
-        recentEvents.insert(e, at: 0)
-        if recentEvents.count > 20 { recentEvents.removeLast() }
+        lastEvent = e
         flashing.insert(e.zoneID)
         flashTasks[e.zoneID]?.cancel()
         flashTasks[e.zoneID] = Task { [weak self] in

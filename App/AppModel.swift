@@ -41,7 +41,7 @@ final class AppModel {
         self.runner = runner
         let detection = DetectionController(camera: camera, runner: runner)
         let sound = SoundController(camera: camera)
-        let library = LibraryController(camera: camera, detection: detection) { [weak sound] id in
+        let library = LibraryController(camera: camera) { [weak sound] id in
             sound?.library.name(of: id) ?? id
         }
         detection.onTrigger = { [weak sound] e in sound?.trigger(e) ?? .noSound }

@@ -384,12 +384,6 @@ struct DetectionEndToEndTests {
     }
 }
 
-extension Result where Failure == any Error {
-    init(catching body: () async throws -> Success) async {
-        do { self = .success(try await body()) } catch { self = .failure(error) }
-    }
-}
-
 // MARK: - Pixel helpers
 
 func solidBGRA(width: Int, height: Int, b: UInt8, g: UInt8, r: UInt8) -> CVPixelBuffer {

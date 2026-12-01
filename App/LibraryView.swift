@@ -304,18 +304,16 @@ private struct SnapshotCell: View {
     var body: some View {
         let s = snapshot
         VStack(alignment: .leading, spacing: 4) {
-            ZStack(alignment: .topTrailing) {
-                Rectangle().fill(.quaternary)
-                    .aspectRatio(16 / 9, contentMode: .fit)
-                    .overlay {
-                        if let image {
-                            Image(decorative: image, scale: 1).resizable().aspectRatio(contentMode: .fill)
-                        }
+            Rectangle().fill(.quaternary)
+                .aspectRatio(16 / 9, contentMode: .fit)
+                .overlay {
+                    if let image {
+                        Image(decorative: image, scale: 1).resizable().aspectRatio(contentMode: .fill)
                     }
-                    .clipped()
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 3))
+                }
+                .clipped()
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 3))
             HStack(spacing: 5) {
                 Circle().fill(s.zoneColor.color).frame(width: 8, height: 8)
                 Text(s.zoneName).lineLimit(1)

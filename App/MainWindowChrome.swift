@@ -151,7 +151,7 @@ private struct StatusBadges: View {
                 Image(systemName: "speaker.slash.fill").foregroundStyle(.orange)
                     .help(muted)
             }
-            if let e = model.detection.recentEvents.first {
+            if let e = model.detection.lastEvent {
                 Button { openWindow(id: WindowID.library) } label: {
                     Label(e.date.formatted(date: .omitted, time: .shortened), systemImage: "bell.fill")
                         .labelStyle(.titleAndIcon)
@@ -278,7 +278,7 @@ private struct StatusDetails: View {
             if camera.state.isLive, detection.stats.processed > 0 {
                 row("Detecting", "\(String(format: "%.1f", detection.stats.fps)) fps · \(Int(detection.stats.totalMS.rounded())) ms per frame")
             }
-            if let e = detection.recentEvents.first {
+            if let e = detection.lastEvent {
                 row("Last trigger", "\(e.zoneName), \(e.date.formatted(date: .abbreviated, time: .standard))")
             }
         }

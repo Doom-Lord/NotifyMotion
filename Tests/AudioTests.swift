@@ -64,13 +64,13 @@ private func dev(_ uid: String, _ id: AudioDeviceID = 1, transport: UInt32 = kAu
 
 @Suite struct PlaybackScheduleTests {
     @Test func onceStopsAfterOnePlay() {
-        #expect(PlaybackSchedule(mode: .once).next(completed: 1, elapsed: 1) == .done)
+        #expect(PlaybackSchedule(mode: .once).next(elapsed: 1) == .done)
     }
 
     @Test func loopRunsUntilTheSafetyLimit() {
         let s = PlaybackSchedule(mode: .loop, gap: 0.5, maxDuration: 120)
-        #expect(s.next(completed: 50, elapsed: 100) == .again(after: 0.5))
-        #expect(s.next(completed: 60, elapsed: 119.6) == .done)
+        #expect(s.next(elapsed: 100) == .again(after: 0.5))
+        #expect(s.next(elapsed: 119.6) == .done)
         #expect(s.hardStopAfter == 120)
     }
 
@@ -79,7 +79,7 @@ private func dev(_ uid: String, _ id: AudioDeviceID = 1, transport: UInt32 = kAu
         z.mode = .loop
         let s = PlaybackSchedule(z, loopMax: 60)
         #expect(s == PlaybackSchedule(mode: .loop, gap: 1, maxDuration: 60))
-        #expect(s.next(completed: 1, elapsed: 2) == .again(after: 1))
+        #expect(s.next(elapsed: 2) == .again(after: 1))
         #expect(PlaybackSchedule(mode: .once).hardStopAfter == nil)
     }
 }

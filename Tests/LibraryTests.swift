@@ -268,7 +268,7 @@ struct LibraryWiringTests {
         let camera = CameraController(store: SettingsStore(fileURL: dir.appending(path: "settings.json")))
         camera.updateSettings { $0.zone = zone }
         let detection = DetectionController(camera: camera, runner: ModelRunner())
-        let library = LibraryController(camera: camera, detection: detection, soundName: { _ in "Two-tone doorbell" },
+        let library = LibraryController(camera: camera, soundName: { _ in "Two-tone doorbell" },
                                         store: try SnapshotStore(root: dir.appending(path: "Snapshots")))
         detection.onSnapshot = { [weak library] e, f in library?.capture(e, frame: f) }
         return Setup(camera: camera, detection: detection, library: library)

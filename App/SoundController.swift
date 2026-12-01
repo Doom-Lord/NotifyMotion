@@ -124,13 +124,8 @@ final class SoundController {
         return decision
     }
 
-    /// Plays the zone's sound with its own mode, volume and device, armed or not.
-    func test(_ zoneID: UUID) {
-        guard let zone = sources.first(where: { $0.id == zoneID }) else { return }
-        play(zone, label: "test")
-    }
-
-    /// Settings → Detection: plays the zone or line as shown on the page (unsaved edits included).
+    /// Settings → Alarm's speaker button: plays the zone's or the line's sound as shown on the page (unsaved
+    /// edits included) with its own mode, volume and device, armed or not.
     func test(_ source: some AlarmSource) {
         play(source, label: "test")
     }

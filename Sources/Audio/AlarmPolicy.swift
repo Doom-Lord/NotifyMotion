@@ -27,8 +27,8 @@ struct PlaybackSchedule: Equatable, Sendable {
         self.init(mode: sound.mode, maxDuration: loopMax)
     }
 
-    /// After `completed` plays, `elapsed` seconds since the first one started.
-    func next(completed: Int, elapsed: Double) -> Next {
+    /// After a play ended, `elapsed` seconds since the first one started.
+    func next(elapsed: Double) -> Next {
         switch mode {
         case .once:
             return .done
