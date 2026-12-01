@@ -10,9 +10,9 @@ import Synchronization
 /// `SourceState` through `onState` on that thread; reconnects with back-off (PRD §2.1).
 final class RTSPSource: @unchecked Sendable {
     struct Options: Sendable {
-        /// URL **without** credentials (as stored in settings).
+        /// URL **without** its `auth=` key (as kept in memory).
         var url: String
-        var credentials: RTSPCredentials?
+        var key: RTSPKey?
         var openTimeout: Double = 5
         /// Max silence while streaming before we call the stream dead.
         var readTimeout: Double = 5
@@ -63,7 +63,7 @@ final class RTSPSource: @unchecked Sendable {
             guard let self, !self.isStopped else { return }
             onState(state)
         }
-        let redactedURL = RTSPURL.redacted(options.url, options.credentials)
+        let redactedURL = RTSPURL.redacted(options.url, options.key)
         var attempt = 0
         var authFailures = 0
         var everLive = false
@@ -129,7 +129,7 @@ final class RTSPSource: @unchecked Sendable {
         av_dict_set(&opts, "max_delay", "500000", 0)
         av_dict_set(&opts, "user_agent", "NotifyMotion", 0)
 
-        let fullURL = RTSPURL.withCredentials(options.url, options.credentials)
+        let fullURL = RTSPURL.withKey(options.url, options.key)
         interrupt.arm(seconds: options.openTimeout)
         let openStart = ContinuousClock.now
         var ret = avformat_open_input(&ctx, fullURL, nil, &opts)

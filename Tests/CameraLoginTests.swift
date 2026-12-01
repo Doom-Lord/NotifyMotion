@@ -26,7 +26,7 @@ import Testing
 
     // 127.0.0.1:9 (discard): nothing answers, so nothing ever connects to a real camera here
     let ssURL = "rtsp://127.0.0.1:9/stream?cameraNum=0&vcodec=h264"
-    let token = RTSPCredentials(username: "", password: "API_SeCrEt", kind: .urlKey)
+    let token = RTSPKey("API_SeCrEt")
 
     /// No Getting Started guide (simplification Batch 5): a first launch asks for the camera at once.
     @Test func aFirstLaunchShowsTheLoginSheet() {
@@ -108,7 +108,7 @@ import Testing
         #expect(camera.settings.rtsp.key == token)
 
         try camera.applyStreamURL("rtsp://127.0.0.1:9/stream?cameraNum=3&auth=NewToken42")
-        #expect(camera.settings.rtsp.key?.password == "NewToken42")
+        #expect(camera.settings.rtsp.key?.token == "NewToken42")
         try await eventually { json(file).contains("cameraNum=3&auth=NewToken42") }
         #expect(!json(file).contains("SeCrEt"))
         camera.stopSources()
@@ -165,7 +165,7 @@ import Testing
         let file = FileManager.default.temporaryDirectory
             .appending(path: "debugurl-\(UUID().uuidString)", directoryHint: .isDirectory).appending(path: "settings.json")
         let real = "rtsp://192.0.2.10:8000/stream?cameraNum=3"
-        let realKey = RTSPCredentials(username: "", password: "RealToken", kind: .urlKey)
+        let realKey = RTSPKey("RealToken")
         let first = CameraController(store: SettingsStore(fileURL: file))
         first.updateSettings { $0.rtsp.url = real; $0.rtsp.key = realKey }
         try await waitForFile(file) { $0.rtsp.url == real }

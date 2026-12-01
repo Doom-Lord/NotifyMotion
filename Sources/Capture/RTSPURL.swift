@@ -1,22 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import Foundation
 
-/// RTSP login. Never Codable, and every textual representation hides the password (CLAUDE.md rule 2: never
-/// in logs, About or error text).
-/// `.urlKey` is a SecuritySpy resource token or API key: the URL Generator puts it in the URL as `auth=<key>`.
-/// It is kept apart from the URL in memory (username empty) so the URL can be shown and logged as it is; it
-/// goes back into the URL only to save settings.json (`RTSPSettings.encode`) and at connect time, just before
-/// the URL is handed to FFmpeg.
-struct RTSPCredentials: Sendable, Equatable, CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
-    enum Kind: String, Sendable, Equatable { case login, urlKey }
+/// The SecuritySpy `auth=` value (a resource token or an API key: the URL Generator puts it in the URL as
+/// `auth=<token>`). Never Codable, and every textual representation hides it (CLAUDE.md rule 2: never in
+/// logs, About or error text). It is kept apart from the URL in memory so the URL can be shown and logged as
+/// it is; it goes back into the URL only to save settings.json (`RTSPSettings.encode`) and at connect time,
+/// just before the URL is handed to FFmpeg.
+struct RTSPKey: Sendable, Equatable, CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    var token: String
 
-    var username: String
-    var password: String
-    var kind: Kind = .login
+    init(_ token: String) { self.token = token }
 
-    var description: String { kind == .urlKey ? "auth=***" : "\(username):***" }
+    var description: String { "auth=***" }
     var debugDescription: String { description }
-    var customMirror: Mirror { Mirror(self, children: ["username": username, "password": "***", "kind": kind.rawValue]) }
+    var customMirror: Mirror { Mirror(self, children: ["token": "***"]) }
 }
 
 enum RTSPURLError: Error, Equatable, LocalizedError {
@@ -35,8 +32,9 @@ enum RTSPURLError: Error, Equatable, LocalizedError {
     }
 }
 
-/// Helpers for camera URLs. Displayed and logged URLs never contain credentials; the form with the key
-/// is built only for settings.json and at connect time (passed straight to FFmpeg).
+/// Helpers for camera URLs. Displayed and logged URLs never contain the key; the form with it is built
+/// only for settings.json and at connect time (passed straight to FFmpeg). A `user:pass@` part is still
+/// stripped on input and redacted in logs (defence in depth: FFmpeg may print a URL it was given).
 enum RTSPURL {
     /// SecuritySpy on this Mac, its first camera (the URL Generator's H.264 RTSP form, no audio).
     static let defaultMain = "rtsp://localhost:8000/stream?cameraNum=0&vcodec=h264&acodec=none"
@@ -48,60 +46,41 @@ enum RTSPURL {
     /// Settings → Camera show it that way) means "keep the current key".
     static let hiddenKey = "***"
 
-    /// Validates a user-typed URL and removes any `user:pass@` part and any `auth=<key>` query
-    /// parameter (so it can be saved). Returns the clean URL and, if the user typed them, the
-    /// credentials it contained (`user:pass@` wins when both are present).
-    static func sanitize(_ raw: String) throws(RTSPURLError) -> (url: String, embedded: RTSPCredentials?) {
+    /// Validates a user-typed URL for the only kind the app connects to, a SecuritySpy re-stream
+    /// (`cameraNum=`), in one parse: removes any `user:pass@` part (never used, never stored) and the `auth=`
+    /// parameter, which comes back as the key (the last non-empty one).
+    static func sanitizeSecuritySpy(_ raw: String) throws(RTSPURLError) -> (url: String, key: RTSPKey?) {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw .empty }
         guard var parts = URLComponents(string: trimmed),
               let scheme = parts.scheme?.lowercased(), scheme == "rtsp" else { throw .notRTSP }
         guard let host = parts.host, !host.isEmpty else { throw .missingHost }
-        var embedded: RTSPCredentials?
-        if let items = parts.percentEncodedQueryItems {
-            let isKey = { (item: URLQueryItem) in item.name.lowercased() == keyParameter }
-            if let key = items.last(where: isKey)?.value?.removingPercentEncoding, !key.isEmpty {
-                embedded = RTSPCredentials(username: "", password: key, kind: .urlKey)
-            }
-            let rest = items.filter { !isKey($0) }
-            parts.percentEncodedQueryItems = rest.isEmpty ? nil : rest
+        var key: RTSPKey?
+        let items = parts.percentEncodedQueryItems ?? []
+        let isKey = { (item: URLQueryItem) in item.name.lowercased() == keyParameter }
+        if let token = items.last(where: isKey)?.value?.removingPercentEncoding, !token.isEmpty {
+            key = RTSPKey(token)
         }
-        if let user = parts.user, !user.isEmpty {
-            embedded = RTSPCredentials(username: user, password: parts.password ?? "")
-        }
+        let rest = items.filter { !isKey($0) }
+        guard rest.contains(where: { $0.name.lowercased() == "cameranum" }) else { throw .notSecuritySpy }
+        parts.percentEncodedQueryItems = rest
         parts.user = nil
         parts.password = nil
         parts.scheme = "rtsp"
         guard let clean = parts.string else { throw .notRTSP }
-        return (clean, embedded)
+        return (clean, key)
     }
 
-    /// `rtsp://user:pass@host/...` with user and password percent-encoded (FFmpeg URL-decodes them).
-    /// A `.urlKey` is appended as `auth=<key>` instead.
-    static func withCredentials(_ url: String, _ credentials: RTSPCredentials?) -> String {
-        guard let credentials else { return url }
-        switch credentials.kind {
-        case .urlKey:
-            guard !credentials.password.isEmpty else { return url }
-            return appendingKey(url, encodeQueryValue(credentials.password))
-        case .login:
-            guard !credentials.username.isEmpty else { return url }
-            return replacingUserInfo(url, user: encodeUserInfo(credentials.username), pass: encodeUserInfo(credentials.password))
-        }
+    /// `url` + `auth=<key>` (percent-encoded): the form saved in settings.json and handed to FFmpeg.
+    static func withKey(_ url: String, _ key: RTSPKey?) -> String {
+        guard let key, !key.token.isEmpty else { return url }
+        return appendingKey(url, encodeQueryValue(key.token))
     }
 
-    /// What `redacted(withCredentials(url, credentials))` gives, without ever building a string that
-    /// holds the password.
-    static func redacted(_ url: String, _ credentials: RTSPCredentials?) -> String {
-        guard let credentials else { return redacted(url) }
-        switch credentials.kind {
-        case .urlKey:
-            guard !credentials.password.isEmpty else { return redacted(url) }
-            return redacted(appendingKey(url, hiddenKey))
-        case .login:
-            guard !credentials.username.isEmpty else { return redacted(url) }
-            return replacingUserInfo(url, user: encodeUserInfo(credentials.username), pass: "***")
-        }
+    /// What `redacted(withKey(url, key))` gives, without ever building a string that holds the token.
+    static func redacted(_ url: String, _ key: RTSPKey?) -> String {
+        guard let key, !key.token.isEmpty else { return redacted(url) }
+        return redacted(appendingKey(url, hiddenKey))
     }
 
     /// `url` + `?auth=` or `&auth=` + `encodedKey` (inserted as given, before any `#fragment`).
@@ -118,19 +97,6 @@ enum RTSPURL {
         return s.addingPercentEncoding(withAllowedCharacters: allowed) ?? s
     }
 
-    /// `scheme://user:pass@authority/rest`, any userinfo already in `url` dropped. `user` and `pass` are
-    /// inserted as given (already encoded).
-    private static func replacingUserInfo(_ url: String, user: String, pass: String) -> String {
-        guard let schemeEnd = url.range(of: "://") else { return url }
-        let afterScheme = url[schemeEnd.upperBound...]
-        // Drop any userinfo already present.
-        let hostPart = afterScheme.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
-        var authority = String(hostPart.first ?? "")
-        if let at = authority.lastIndex(of: "@") { authority = String(authority[authority.index(after: at)...]) }
-        let rest = hostPart.count > 1 ? "/" + hostPart[1] : ""
-        return url[..<schemeEnd.upperBound] + "\(user):\(pass)@" + authority + rest
-    }
-
     /// For logs and UI: `rtsp://user:***@host/...` (or the URL unchanged if it has no credentials).
     static func redacted(_ url: String) -> String {
         LogRedaction.redactCredentials(in: url)
@@ -139,20 +105,6 @@ enum RTSPURL {
     /// SecuritySpy's re-stream URLs carry `cameraNum=` (`/stream?cameraNum=0…`, `/++stream?cameraNum=0…`).
     static func looksLikeSecuritySpy(_ url: String) -> Bool {
         URLComponents(string: url)?.queryItems?.contains { $0.name.lowercased() == "cameranum" } ?? false
-    }
-
-    /// `sanitize`, for the only kind of URL the app connects to: a SecuritySpy re-stream (`cameraNum=`).
-    /// The embedded secret, if any, is the `auth=` key; a `user:pass@` part is removed and ignored.
-    static func sanitizeSecuritySpy(_ raw: String) throws(RTSPURLError) -> (url: String, key: RTSPCredentials?) {
-        let (clean, embedded) = try sanitize(raw)
-        guard looksLikeSecuritySpy(clean) else { throw .notSecuritySpy }
-        let key = keyParameterValue(raw).map { RTSPCredentials(username: "", password: $0, kind: .urlKey) }
-        return (clean, key ?? (embedded?.kind == .urlKey ? embedded : nil))
-    }
-
-    private static func keyParameterValue(_ raw: String) -> String? {
-        URLComponents(string: raw.trimmingCharacters(in: .whitespacesAndNewlines))?.percentEncodedQueryItems?
-            .last { $0.name.lowercased() == keyParameter }?.value?.removingPercentEncoding.flatMap { $0.isEmpty ? nil : $0 }
     }
 
     static func host(of url: String) -> String? {
@@ -169,12 +121,6 @@ enum RTSPURL {
         case (172, let b) where (16...31).contains(b): return true
         default: return false
         }
-    }
-
-    private static func encodeUserInfo(_ s: String) -> String {
-        var allowed = CharacterSet.alphanumerics
-        allowed.insert(charactersIn: "-._~")
-        return s.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
     }
 }
 

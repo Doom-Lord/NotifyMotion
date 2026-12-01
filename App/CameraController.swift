@@ -142,8 +142,8 @@ final class CameraController {
 
     /// A pasted `auth=<token>` replaces the current one; `auth=***` (the redacted URL typed back) or no
     /// `auth=` keeps it.
-    private func resolvedKey(_ embedded: RTSPCredentials?) -> RTSPCredentials? {
-        guard let embedded, embedded.password != RTSPURL.hiddenKey else { return settings.rtsp.key }
+    private func resolvedKey(_ embedded: RTSPKey?) -> RTSPKey? {
+        guard let embedded, embedded.token != RTSPURL.hiddenKey else { return settings.rtsp.key }
         return embedded
     }
 
@@ -152,11 +152,11 @@ final class CameraController {
     private func startRTSP() {
         stopSources()
         let gen = generation
-        let options = RTSPSource.Options(url: settings.rtsp.url, credentials: settings.rtsp.key, role: "main")
+        let options = RTSPSource.Options(url: settings.rtsp.url, key: settings.rtsp.key, role: "main")
         let rtsp = RTSPSource(options: options, hub: previewHub)
         source = rtsp
         sourceName = rtsp.displayName
-        Log.capture.notice("source: SecuritySpy \(RTSPURL.redacted(options.url, options.credentials), privacy: .public)")
+        Log.capture.notice("source: SecuritySpy \(RTSPURL.redacted(options.url, options.key), privacy: .public)")
         rtsp.start { [weak self] state in
             Task { @MainActor in self?.mainStateChanged(state, generation: gen) }
         }

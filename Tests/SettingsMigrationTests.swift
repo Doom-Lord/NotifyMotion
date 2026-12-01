@@ -176,7 +176,7 @@ struct SettingsMigrationTests {
     @Test func loginsInAnOldFileAreStrippedOnLoad() throws {
         let json = #"{"schemaVersion":4,"rtsp":{"url":"rtsp://admin:secret@192.168.1.20:8000/stream?cameraNum=0&auth=API_tok","detectStreamURL":"rtsp://admin:secret@192.168.1.20:8000/stream?cameraNum=0&width=640"}}"#
         let s = try SettingsStore.decode(Data(json.utf8))
-        #expect(s.rtsp.url == "rtsp://192.168.1.20:8000/stream?cameraNum=0" && s.rtsp.key?.password == "API_tok")
+        #expect(s.rtsp.url == "rtsp://192.168.1.20:8000/stream?cameraNum=0" && s.rtsp.key?.token == "API_tok")
         let out = try #require(String(data: SettingsStore.encode(s), encoding: .utf8))
         #expect(!out.contains("secret") && !out.contains("admin") && !out.contains("detectStreamURL"))
     }

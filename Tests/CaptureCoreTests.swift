@@ -100,38 +100,20 @@ struct RateMeterTests {
     }
 }
 
-@Suite("RTSP URLs and credentials")
+@Suite("RTSP URLs and the SecuritySpy key")
 struct RTSPURLTests {
-    /// A plain RTSP URL (capture layer; the app itself connects only to SecuritySpy re-streams).
+    /// A camera's own URL, not a SecuritySpy re-stream (the app refuses it).
     let plain = "rtsp://192.168.31.65:554/Streaming/Channels/101"
 
-    @Test func injectsPercentEncodedCredentials() {
-        let url = RTSPURL.withCredentials(plain, RTSPCredentials(username: "admin", password: "p@ss:w/rd%1"))
-        #expect(url == "rtsp://admin:p%40ss%3Aw%2Frd%251@192.168.31.65:554/Streaming/Channels/101")
+    @Test func noKeyLeavesURLUnchanged() {
+        #expect(RTSPURL.withKey(plain, nil) == plain)
+        #expect(RTSPURL.withKey(plain, RTSPKey("")) == plain)
     }
 
-    @Test func replacesExistingUserInfo() {
-        let url = RTSPURL.withCredentials("rtsp://old:secret@cam.local/live", RTSPCredentials(username: "u", password: "p"))
-        #expect(url == "rtsp://u:p@cam.local/live")
-    }
-
-    @Test func noCredentialsLeavesURLUnchanged() {
-        #expect(RTSPURL.withCredentials(plain, nil) == plain)
-    }
-
-    @Test func redactsPasswordButKeepsUser() {
-        let url = RTSPURL.withCredentials(plain, RTSPCredentials(username: "admin", password: "hunter2!"))
-        let red = RTSPURL.redacted(url)
-        #expect(red == "rtsp://admin:***@192.168.31.65:554/Streaming/Channels/101")
-        #expect(!red.contains("hunter2"))
-    }
-
-    /// The redacted log form straight from URL + login matches redacting the full URL.
-    @Test func redactsWithoutBuildingThePasswordURL() {
-        let c = RTSPCredentials(username: "ad min", password: "p@ss:w/rd%1")
-        for url in [plain, "rtsp://old:secret@cam.local/live"] {
-            #expect(RTSPURL.redacted(url, c) == RTSPURL.redacted(RTSPURL.withCredentials(url, c)))
-        }
+    /// `user:pass@` is never used any more, but a log line could still carry one (FFmpeg prints the URLs it
+    /// is given): redacted to `user:***@`.
+    @Test func redactsUserInfoInLogs() {
+        #expect(RTSPURL.redacted("rtsp://admin:hunter2!@192.168.31.65:554/x") == "rtsp://admin:***@192.168.31.65:554/x")
         #expect(RTSPURL.redacted("rtsp://old:secret@cam.local/live", nil) == "rtsp://old:***@cam.local/live")
     }
 
@@ -141,50 +123,45 @@ struct RTSPURLTests {
         #expect(red == "Could not open rtsp://admin:***@10.0.0.2/x and http://a:***@host")
     }
 
-    @Test func credentialsNeverPrintPassword() {
-        let c = RTSPCredentials(username: "admin", password: "topsecret")
-        #expect(!"\(c)".contains("topsecret"))
-        #expect(!String(reflecting: c).contains("topsecret"))
+    @Test func keyNeverPrintsItsToken() {
+        let k = RTSPKey("topsecret")
+        #expect(!"\(k)".contains("topsecret"))
+        #expect(!String(reflecting: k).contains("topsecret"))
         var dumped = ""
-        dump(c, to: &dumped)
+        dump(k, to: &dumped)
         #expect(!dumped.contains("topsecret"))
     }
 
-    @Test func sanitizeStripsCredentials() throws {
-        let (url, embedded) = try RTSPURL.sanitize("  rtsp://admin:pw@192.168.31.65:554/Streaming/Channels/101 ")
-        #expect(url == plain)
-        #expect(embedded == RTSPCredentials(username: "admin", password: "pw"))
-    }
-
-    /// SecuritySpy URL Generator output: the `auth=` key leaves the saved URL and becomes a `.urlKey` login.
+    /// SecuritySpy URL Generator output: the `auth=` key leaves the saved URL and becomes the key.
     @Test func sanitizeTakesTheSecuritySpyKeyOut() throws {
         let pasted = "rtsp://localhost:8000/stream?cameraNum=0&width=1920&fps=15&vcodec=h264&acodec=none&auth=API_Abc123xyz"
-        let (url, embedded) = try RTSPURL.sanitize(pasted)
+        let (url, key) = try RTSPURL.sanitizeSecuritySpy(pasted)
         #expect(url == "rtsp://localhost:8000/stream?cameraNum=0&width=1920&fps=15&vcodec=h264&acodec=none")
-        #expect(embedded == RTSPCredentials(username: "", password: "API_Abc123xyz", kind: .urlKey))
+        #expect(key == RTSPKey("API_Abc123xyz"))
         #expect(!url.contains("API_"))
 
-        // key first / only parameter / upper case; user:pass@ wins over the key
-        #expect(try RTSPURL.sanitize("rtsp://h:8000/++stream?AUTH=k1&cameraNum=2").url == "rtsp://h:8000/++stream?cameraNum=2")
-        #expect(try RTSPURL.sanitize("rtsp://h:8000/stream?auth=k1") == ("rtsp://h:8000/stream", RTSPCredentials(username: "", password: "k1", kind: .urlKey)))
-        #expect(try RTSPURL.sanitize("rtsp://u:p@h/s?auth=k1").embedded == RTSPCredentials(username: "u", password: "p"))
-        #expect(try RTSPURL.sanitize("rtsp://u:p@h/s?auth=k1").url == "rtsp://h/s")
-        // empty key: stripped, no login
-        #expect(try RTSPURL.sanitize("rtsp://h/s?a=1&auth=") == ("rtsp://h/s?a=1", nil))
+        // key first / upper case / percent-encoded; the last one wins
+        #expect(try RTSPURL.sanitizeSecuritySpy("rtsp://h:8000/++stream?AUTH=k1&cameraNum=2") == ("rtsp://h:8000/++stream?cameraNum=2", RTSPKey("k1")))
+        #expect(try RTSPURL.sanitizeSecuritySpy("rtsp://h/s?cameraNum=0&auth=a%26b") == ("rtsp://h/s?cameraNum=0", RTSPKey("a&b")))
+        #expect(try RTSPURL.sanitizeSecuritySpy("rtsp://h/s?auth=k1&cameraNum=0&auth=k2").key == RTSPKey("k2"))
+        // empty key: stripped, no key
+        #expect(try RTSPURL.sanitizeSecuritySpy("rtsp://h/s?cameraNum=0&auth=") == ("rtsp://h/s?cameraNum=0", nil))
+        // only `auth=` is not enough: cameraNum= is what makes it SecuritySpy
+        #expect(throws: RTSPURLError.notSecuritySpy) { try RTSPURL.sanitizeSecuritySpy("rtsp://h:8000/stream?auth=k1") }
     }
 
     @Test func keyGoesBackOnlyAtConnectTime() {
-        let key = RTSPCredentials(username: "", password: "API_k&y=1", kind: .urlKey)
+        let key = RTSPKey("API_k&y=1")
         let url = "rtsp://127.0.0.1:8000/stream?cameraNum=0&vcodec=h264"
-        #expect(RTSPURL.withCredentials(url, key) == url + "&auth=API_k%26y%3D1")
-        #expect(RTSPURL.withCredentials("rtsp://h/s", key) == "rtsp://h/s?auth=API_k%26y%3D1")
-        #expect(RTSPURL.withCredentials("rtsp://h/s?", key) == "rtsp://h/s?auth=API_k%26y%3D1")
+        #expect(RTSPURL.withKey(url, key) == url + "&auth=API_k%26y%3D1")
+        #expect(RTSPURL.withKey("rtsp://h/s", key) == "rtsp://h/s?auth=API_k%26y%3D1")
+        #expect(RTSPURL.withKey("rtsp://h/s?", key) == "rtsp://h/s?auth=API_k%26y%3D1")
         // the full URL's own query parses back to the same key
-        let back = URLComponents(string: RTSPURL.withCredentials(url, key))?.queryItems?.first { $0.name == "auth" }?.value
+        let back = URLComponents(string: RTSPURL.withKey(url, key))?.queryItems?.first { $0.name == "auth" }?.value
         #expect(back == "API_k&y=1")
         // logs: never the key
         #expect(RTSPURL.redacted(url, key) == url + "&auth=***")
-        #expect(RTSPURL.redacted(url, key) == RTSPURL.redacted(RTSPURL.withCredentials(url, key)))
+        #expect(RTSPURL.redacted(url, key) == RTSPURL.redacted(RTSPURL.withKey(url, key)))
         #expect(!String(describing: key).contains("API_"))
         #expect(!String(reflecting: key).contains("API_"))
         #expect(!"\(Mirror(reflecting: key).children.map { "\($0.value)" })".contains("API_"))
@@ -193,9 +170,9 @@ struct RTSPURLTests {
     }
 
     @Test func sanitizeRejectsBadInput() {
-        #expect(throws: RTSPURLError.empty) { try RTSPURL.sanitize(" ") }
-        #expect(throws: RTSPURLError.notRTSP) { try RTSPURL.sanitize("http://cam/") }
-        #expect(throws: RTSPURLError.missingHost) { try RTSPURL.sanitize("rtsp:///path") }
+        #expect(throws: RTSPURLError.empty) { try RTSPURL.sanitizeSecuritySpy(" ") }
+        #expect(throws: RTSPURLError.notRTSP) { try RTSPURL.sanitizeSecuritySpy("http://cam/?cameraNum=0") }
+        #expect(throws: RTSPURLError.missingHost) { try RTSPURL.sanitizeSecuritySpy("rtsp:///path?cameraNum=0") }
     }
 
     /// The app's own check: SecuritySpy re-streams only, the secret is the `auth=` key, a `user:pass@` is dropped.
@@ -204,7 +181,7 @@ struct RTSPURLTests {
         #expect(throws: RTSPURLError.notRTSP) { try RTSPURL.sanitizeSecuritySpy("http://h:8000/stream?cameraNum=0") }
         let (url, key) = try RTSPURL.sanitizeSecuritySpy(" rtsp://u:p@h:8000/stream?cameraNum=1&auth=API_k1 ")
         #expect(url == "rtsp://h:8000/stream?cameraNum=1")
-        #expect(key == RTSPCredentials(username: "", password: "API_k1", kind: .urlKey))
+        #expect(key == RTSPKey("API_k1"))
         #expect(try RTSPURL.sanitizeSecuritySpy("rtsp://u:p@h:8000/stream?cameraNum=1").key == nil)
         #expect(try RTSPURL.sanitizeSecuritySpy(RTSPURL.defaultMain) == (RTSPURL.defaultMain, nil))
     }
@@ -220,7 +197,7 @@ struct RTSPURLTests {
         let shown = clean + "&auth=***"
         let (url, key) = try RTSPURL.sanitizeSecuritySpy(pasted)
         #expect(url == clean, "\(kind)")
-        #expect(key == RTSPCredentials(username: "", password: secret, kind: .urlKey), "\(kind)")
+        #expect(key == RTSPKey(secret), "\(kind)")
 
         // logs, About, error text: never the secret
         #expect(RTSPURL.redacted(pasted) == shown)
@@ -241,7 +218,7 @@ struct RTSPURLTests {
         #expect(json.contains(pasted.replacingOccurrences(of: "/", with: "\\/")))
         let back = try SettingsStore.decode(Data(json.utf8))
         #expect(back.rtsp.url == clean && back.rtsp.key == key)
-        #expect(RTSPURL.withCredentials(back.rtsp.url, back.rtsp.key) == pasted)   // what FFmpeg gets
+        #expect(RTSPURL.withKey(back.rtsp.url, back.rtsp.key) == pasted)   // what FFmpeg gets
     }
 
     @Test func localNetworkHosts() {
@@ -328,7 +305,7 @@ struct SettingsTests {
         #expect(text.contains(#""url" : "rtsp:\/\/192.168.31.65:8000\/stream?cameraNum=2&auth=API_SeCrEt""#))
         let back = try SettingsStore.decode(data)
         #expect(back.rtsp.url == "rtsp://192.168.31.65:8000/stream?cameraNum=2")
-        #expect(back.rtsp.key == RTSPCredentials(username: "", password: "API_SeCrEt", kind: .urlKey))
+        #expect(back.rtsp.key == RTSPKey("API_SeCrEt"))
         #expect(try SettingsStore.decode(SettingsStore.encode(back)) == back)
     }
 
@@ -345,7 +322,7 @@ struct SettingsTests {
         let store = SettingsStore(fileURL: dir.appending(path: "settings.json"))
         #expect(store.load() == AppSettings()) // missing file → defaults
         var s = AppSettings()
-        s.rtsp.key = RTSPCredentials(username: "", password: "tok", kind: .urlKey)
+        s.rtsp.key = RTSPKey("tok")
         try store.save(s)
         #expect(store.load() == s)
     }

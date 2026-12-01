@@ -39,9 +39,8 @@ struct AppSettings: Codable, Equatable, Sendable {
         /// The one stream (preview, detection, snapshots): a SecuritySpy re-stream URL (`cameraNum=`), without
         /// its `auth=` parameter (that is `key`). settings.json holds the two as one URL.
         var url = RTSPURL.defaultMain
-        /// The `auth=` value (SecuritySpy resource token or API key; `.urlKey`). nil = none yet: the login
-        /// sheet asks.
-        var key: RTSPCredentials?
+        /// The `auth=` value (SecuritySpy resource token or API key). nil = none yet: the login sheet asks.
+        var key: RTSPKey?
         // No transport setting: RTP over the RTSP TCP connection only. UDP would need the
         // app to bind receive ports, which the sandbox allows only with network.server
         // (not used, docs/PERMISSIONS_AND_PRIVACY.md). TCP is also more reliable over Wi-Fi.
@@ -57,7 +56,7 @@ struct AppSettings: Codable, Equatable, Sendable {
 
         func encode(to encoder: any Encoder) throws {
             var c = encoder.container(keyedBy: CodingKeys.self)
-            try c.encode(RTSPURL.withCredentials(url, key), forKey: .url)
+            try c.encode(RTSPURL.withKey(url, key), forKey: .url)
         }
 
         /// `url` without `user:pass@` and with its `auth=` value moved into `key`. A URL that isn't a
@@ -71,7 +70,7 @@ struct AppSettings: Codable, Equatable, Sendable {
                 s.url = RTSPURL.defaultMain
                 s.key = nil
             }
-            if let k = s.key, k.kind != .urlKey || k.password.isEmpty { s.key = nil }
+            if s.key?.token.isEmpty == true { s.key = nil }
             return s
         }
     }

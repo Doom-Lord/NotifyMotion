@@ -53,7 +53,7 @@
 - **LibraryController** (App): newest-first `[SnapshotInfo]`, delete, Show in Finder (and drag out from the view), thumbnails (`CGImageSourceCreateThumbnailAtIndex` 480 px, `NSCache`), retention job.
 
 ## Settings (`Sources/Settings`)
-- `AppSettings: Codable`, `settings.json`, atomic writes through one serial save queue. `rtsp.url` is saved whole with `auth=<token>`; decoding splits it into `RTSPSettings.url` (clean) + `key` (`RTSPCredentials`, `.urlKey`, never Codable itself) and `encode` joins them, so everything else sees the clean URL. An old file's `rememberLogin` is ignored (no Keychain code at all since 2026-12-01).
+- `AppSettings: Codable`, `settings.json`, atomic writes through one serial save queue. `rtsp.url` is saved whole with `auth=<token>`; decoding splits it into `RTSPSettings.url` (clean) + `key` (`RTSPKey`, never Codable itself; `RTSPURL.sanitizeSecuritySpy` parses once: strips `user:pass@`, takes `auth=` out, requires `cameraNum=`) and `encode` joins them, so everything else sees the clean URL. An old file's `rememberLogin` is ignored (no Keychain code at all since 2026-12-01).
 - **Tolerant per-field decoding** (`TolerantDecoding.swift`: `c.value` / `c.optional`), unknown keys dropped; `sanitized()` clamps and drops an invalid zone. Unreadable file → kept as `settings.unreadable.json`; newer schema → `settings.v<N>.json` before defaults; older schema → `settings.v<N>.json`, then converted while decoding.
 
 | Schema | Change |

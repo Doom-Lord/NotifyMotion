@@ -11,7 +11,7 @@ import Testing
 /// SecuritySpy-style URLs with the server's throwaway TEST key, like the app connects.
 enum TestRTSPServer {
     static let main = "rtsp://127.0.0.1:8554/stream?cameraNum=0"
-    static let credentials = RTSPCredentials(username: "", password: "TESTKEY123", kind: .urlKey)
+    static let key = RTSPKey("TESTKEY123")
 
     static var isRunning: Bool { tcpConnect(port: 8554, send: nil) }
     /// Second instance: H.265, parameter sets only in-band
@@ -57,9 +57,9 @@ final class StateLog: Sendable {
 
 @Suite("RTSP against local test server", .serialized, .enabled(if: TestRTSPServer.isRunning))
 struct RTSPIntegrationTests {
-    func makeSource(_ url: String = TestRTSPServer.main, credentials: RTSPCredentials? = TestRTSPServer.credentials) -> (RTSPSource, FrameHub, StateLog) {
+    func makeSource(_ url: String = TestRTSPServer.main, key: RTSPKey? = TestRTSPServer.key) -> (RTSPSource, FrameHub, StateLog) {
         let hub = FrameHub(name: "test")
-        let source = RTSPSource(options: .init(url: url, credentials: credentials), hub: hub)
+        let source = RTSPSource(options: .init(url: url, key: key), hub: hub)
         let log = StateLog()
         source.start { log.append($0) }
         return (source, hub, log)
@@ -89,14 +89,14 @@ struct RTSPIntegrationTests {
     }
 
     @Test func wrongKeyFailsAtOnceWithoutRetrying() async {
-        let (source, _, log) = makeSource(credentials: RTSPCredentials(username: "", password: "WRONG", kind: .urlKey))
+        let (source, _, log) = makeSource(key: RTSPKey("WRONG"))
         defer { source.stop() }
         #expect(await log.wait(timeout: 4) { $0 == .failed(.authenticationFailed) })
         #expect(!log.all.contains { if case .reconnecting = $0 { true } else { false } })
     }
 
     @Test func missingKeyIsAnAuthFailure() async {
-        let (source, _, log) = makeSource(credentials: nil)
+        let (source, _, log) = makeSource(key: nil)
         defer { source.stop() }
         #expect(await log.wait(timeout: 4) { $0 == .failed(.authenticationFailed) })
     }
