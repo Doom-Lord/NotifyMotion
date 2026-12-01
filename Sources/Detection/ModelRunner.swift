@@ -45,9 +45,8 @@ actor ModelRunner {
     private let queue = DispatchSerialQueue(label: "com.doomlord.NotifyMotion.model", qos: .userInitiated)
     nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
 
-    private(set) var model: MLModel?
-    private(set) var info: ModelInfo?
-    private(set) var labels: [String] = []
+    private var model: MLModel?
+    private var info: ModelInfo?
     private var letterboxer: Letterboxer?
     /// Rebuilt by `load` for the model's class count (the labels file).
     private var postprocessor = YOLOPostprocessor()
@@ -69,7 +68,7 @@ actor ModelRunner {
     @discardableResult
     func load(compiledModel modelURL: URL, labels labelsURL: URL, computeUnits: MLComputeUnits = .all) async throws -> ModelInfo {
         let start = ContinuousClock.now
-        labels = Self.parseLabels(try String(contentsOf: labelsURL, encoding: .utf8))
+        let labels = Self.parseLabels(try String(contentsOf: labelsURL, encoding: .utf8))
 
         let config = MLModelConfiguration()
         config.computeUnits = computeUnits
@@ -236,12 +235,5 @@ extension MLComputeDevice {
         case .neuralEngine: "ANE"
         @unknown default: "other"
         }
-    }
-}
-
-extension Duration {
-    var seconds: Double {
-        let c = components
-        return Double(c.seconds) + Double(c.attoseconds) / 1e18
     }
 }

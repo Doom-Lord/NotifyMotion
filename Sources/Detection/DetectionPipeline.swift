@@ -128,8 +128,7 @@ actor DetectionPipeline {
             return
         }
         do {
-            var out = try await processor.process(frame)
-            if !out.engine.events.isEmpty { out.snapshotFrame = frame }
+            let out = try await processor.process(frame)
             stats.secondLooks &+= UInt64(out.engine.secondLooks.count)
             stats.events &+= UInt64(out.engine.events.count)
             summary.add(out.engine)

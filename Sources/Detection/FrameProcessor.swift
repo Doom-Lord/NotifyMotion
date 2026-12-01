@@ -10,7 +10,7 @@ final class FrameProcessor {
         var result: DetectionResult
         var engine: EngineOutput
         /// The detected frame, set only when `engine.events` isn't empty (the snapshot is drawn
-        /// from it, PRD §6).
+        /// from it, PRD §6); nil otherwise, so no pixel buffer is held past the frame.
         var snapshotFrame: Frame?
     }
 
@@ -56,6 +56,6 @@ final class FrameProcessor {
                 box \(String(format: "%.3f,%.3f %.3fx%.3f", e.rect.minX, e.rect.minY, e.rect.width, e.rect.height), privacy: .public)
                 """)
         }
-        return Output(result: result, engine: out)
+        return Output(result: result, engine: out, snapshotFrame: out.events.isEmpty ? nil : frame)
     }
 }
