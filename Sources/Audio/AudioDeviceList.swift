@@ -47,10 +47,7 @@ enum AudioDeviceList {
 
     /// The device macOS plays to right now (System Settings → Sound → Output).
     static func defaultOutputID() -> AudioDeviceID? {
-        var addr = address(kAudioHardwarePropertyDefaultOutputDevice)
-        var id = AudioDeviceID(0)
-        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
-        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &id) == noErr,
+        guard let id = uint32(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice),
               id != kAudioObjectUnknown else { return nil }
         return id
     }
@@ -65,10 +62,7 @@ enum AudioDeviceList {
               !uid.hasPrefix("CADefaultDeviceAggregate") // CoreAudio's private per-process helper, not a speaker
         else { return nil }
         let name = string(id, kAudioObjectPropertyName) ?? uid
-        var transport: UInt32 = 0
-        var addr = address(kAudioDevicePropertyTransportType)
-        var size = UInt32(MemoryLayout<UInt32>.size)
-        _ = AudioObjectGetPropertyData(id, &addr, 0, nil, &size, &transport)
+        let transport = uint32(id, kAudioDevicePropertyTransportType) ?? 0
         return AudioOutputDevice(id: id, uid: uid, name: name, transport: transport)
     }
 
@@ -86,10 +80,15 @@ enum AudioDeviceList {
     }
 
     private static func isHidden(_ id: AudioDeviceID) -> Bool {
-        var addr = address(kAudioDevicePropertyIsHidden)
-        var hidden: UInt32 = 0
+        (uint32(id, kAudioDevicePropertyIsHidden) ?? 0) != 0
+    }
+
+    /// A UInt32-sized global property (AudioDeviceID is a UInt32 too); nil when the call fails.
+    private static func uint32(_ id: AudioObjectID, _ selector: AudioObjectPropertySelector) -> UInt32? {
+        var addr = address(selector)
+        var value: UInt32 = 0
         var size = UInt32(MemoryLayout<UInt32>.size)
-        return AudioObjectGetPropertyData(id, &addr, 0, nil, &size, &hidden) == noErr && hidden != 0
+        return AudioObjectGetPropertyData(id, &addr, 0, nil, &size, &value) == noErr ? value : nil
     }
 
     private static func string(_ id: AudioObjectID, _ selector: AudioObjectPropertySelector) -> String? {

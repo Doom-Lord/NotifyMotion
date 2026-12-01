@@ -190,12 +190,13 @@ struct SettingsStore: Sendable {
     func load() -> AppSettings {
         guard let data = try? Data(contentsOf: fileURL) else { return AppSettings() }
         do {
-            if let version = Self.schemaVersion(of: data), version > AppSettings.currentSchemaVersion {
+            let version = Self.schemaVersion(of: data)
+            if let version, version > AppSettings.currentSchemaVersion {
                 // written by a newer NotifyMotion: keep a copy before this version saves over it
                 backUp(suffix: "v\(version)")
                 Log.app.notice("settings are from a newer version (schema \(version, privacy: .public)), copy kept")
             }
-            if let version = Self.schemaVersion(of: data), version < AppSettings.currentSchemaVersion {
+            if let version, version < AppSettings.currentSchemaVersion {
                 // converted on load (one zone, schema 5): keep the old file as it was
                 backUp(suffix: "v\(version)")
                 Log.app.notice("settings converted from schema \(version, privacy: .public), copy kept")

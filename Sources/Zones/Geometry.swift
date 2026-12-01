@@ -92,6 +92,18 @@ enum Geometry {
         return union > 0 ? inter / union : 0
     }
 
+    /// Index of the point nearest `p` within `tolerance` (distances measured after scaling x and y by
+    /// `scale`, e.g. view points per normalised unit); nil points are skipped. Editors' hit tests.
+    static func nearestIndex(of points: [CGPoint?], to p: CGPoint, scale: CGSize, tolerance: CGFloat) -> Int? {
+        var best: (Int, CGFloat)?
+        for (i, v) in points.enumerated() {
+            guard let v else { continue }
+            let d = hypot((v.x - p.x) * scale.width, (v.y - p.y) * scale.height)
+            if d <= tolerance, d < (best?.1 ?? .infinity) { best = (i, d) }
+        }
+        return best?.0
+    }
+
     static func distance(_ a: CGPoint, _ b: CGPoint) -> Double {
         Double(hypot(a.x - b.x, a.y - b.y))
     }

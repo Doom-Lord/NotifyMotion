@@ -82,12 +82,6 @@ struct LineEditor: Equatable, Sendable {
     }
 
     func hitEndpoint(_ p: CGPoint, scale: CGSize) -> Int? {
-        var best: (Int, CGFloat)?
-        for (i, v) in [start, end].enumerated() {
-            guard let v else { continue }
-            let d = hypot((v.x - p.x) * scale.width, (v.y - p.y) * scale.height)
-            if d <= Self.tolerance, d < (best?.1 ?? .infinity) { best = (i, d) }
-        }
-        return best?.0
+        Geometry.nearestIndex(of: [start, end], to: p, scale: scale, tolerance: Self.tolerance)
     }
 }

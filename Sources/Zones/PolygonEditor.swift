@@ -119,12 +119,7 @@ struct PolygonEditor: Equatable, Sendable {
     }
 
     func hitVertex(_ p: CGPoint, scale: CGSize) -> Int? {
-        var best: (Int, CGFloat)?
-        for (i, v) in points.enumerated() {
-            let d = hypot((v.x - p.x) * scale.width, (v.y - p.y) * scale.height)
-            if d <= Self.tolerance, d < (best?.1 ?? .infinity) { best = (i, d) }
-        }
-        return best?.0
+        Geometry.nearestIndex(of: points, to: p, scale: scale, tolerance: Self.tolerance)
     }
 
     /// Index of the edge (i → i+1) under `p`, closed shapes only.
