@@ -48,13 +48,11 @@ struct AppSettings: Codable, Equatable, Sendable {
         // (`useSubStreamForDetection`, the Hikvision `…/102` guess, was dropped with direct camera
         // connections on 2026-11-30; old files' key is ignored. `detectStreamURL`, an optional second
         // SecuritySpy URL for detection, went in simplification Batch 4; old files' key is ignored too.)
-        /// Files written before 2026-11-30 said `rememberLogin: true` when the key was in the Keychain. Read
-        /// only for the one-time move into this file (`CameraController.migrateRememberedKey`), never written.
-        var legacyRememberLogin = false
+        // (`rememberLogin`, from files written before 2026-11-30 when the key could be in the Keychain, is
+        // ignored: the one-time move into this file was removed on 2026-12-01, DECISIONS.md.)
 
         enum CodingKeys: String, CodingKey {
             case url
-            case legacyRememberLogin = "rememberLogin"
         }
 
         func encode(to encoder: any Encoder) throws {
@@ -164,7 +162,6 @@ extension AppSettings.RTSPSettings {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = Self()
         url = c.value(.url, d.url)
-        legacyRememberLogin = c.value(.legacyRememberLogin, d.legacyRememberLogin)
         self = sanitized()
     }
 }

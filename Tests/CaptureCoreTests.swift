@@ -315,7 +315,7 @@ struct SettingsTests {
     @Test func defaults() {
         let s = AppSettings()
         #expect(s.rtsp.url == "rtsp://localhost:8000/stream?cameraNum=0&vcodec=h264&acodec=none")
-        #expect(s.rtsp.key == nil && !s.rtsp.legacyRememberLogin)
+        #expect(s.rtsp.key == nil)
     }
 
     /// The SecuritySpy URL is saved whole, `auth=` included (2026-11-30); a `user:pass@` part never is.

@@ -11,9 +11,9 @@ import Testing
             .appending(path: "login-\(UUID().uuidString)", directoryHint: .isDirectory).appending(path: "settings.json")
     }
 
-    func makeCamera(_ legacy: FakeLegacyKey = FakeLegacyKey(), settings: URL? = nil, useSavedLogin: Bool = true) -> (CameraController, URL) {
+    func makeCamera(settings: URL? = nil, useSavedLogin: Bool = true) -> (CameraController, URL) {
         let file = settings ?? tempFile()
-        return (CameraController(store: SettingsStore(fileURL: file), legacyKey: legacy.key, useSavedLogin: useSavedLogin), file)
+        return (CameraController(store: SettingsStore(fileURL: file), useSavedLogin: useSavedLogin), file)
     }
 
     func eventually(_ cond: () -> Bool) async throws {
@@ -46,13 +46,11 @@ import Testing
         #expect(json(file).contains("cameraNum=0&vcodec=h264&auth=API_SeCrEt"))
         camera.stopSources()
 
-        // next launch: straight to the stream, no sheet, no Keychain
-        let legacy = FakeLegacyKey()
-        let (again, _) = makeCamera(legacy, settings: file)
+        // next launch: straight to the stream, no sheet
+        let (again, _) = makeCamera(settings: file)
         #expect(again.settings.rtsp.key == token)
         again.startAtLaunch()
         #expect(!again.showLogin && again.sourceName == "127.0.0.1")
-        #expect(legacy.readCount == 0)
         again.stopSources()
     }
 
@@ -124,100 +122,40 @@ import Testing
     }
 }
 
-/// One-time move of a key an older build remembered in the Keychain into settings.json (2026-11-30).
-@MainActor @Suite struct RememberedKeyMigrationTests {
+/// Files from before 2026-11-30: `rememberLogin` (the key was in the Keychain) is ignored since the
+/// one-time Keychain move was removed (2026-12-01): without an `auth=` token the login sheet asks.
+@MainActor @Suite struct OldSettingsLoginTests {
     private final class Token {}
 
     func fixtureFile(_ name: String) throws -> URL {
         let src = try #require(Bundle(for: Token.self).url(forResource: name, withExtension: "json"))
-        let dir = FileManager.default.temporaryDirectory.appending(path: "migrate-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let dir = FileManager.default.temporaryDirectory.appending(path: "old-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let file = dir.appending(path: "settings.json")
         try FileManager.default.copyItem(at: src, to: file)
         return file
     }
 
-    func camera(_ file: URL, _ legacy: FakeLegacyKey) -> CameraController {
-        CameraController(store: SettingsStore(fileURL: file), legacyKey: legacy.key, useSavedLogin: true)
-    }
-
-    func eventually(_ cond: () -> Bool) async throws {
-        for _ in 0..<80 where !cond() { try await Task.sleep(for: .milliseconds(25)) }
-    }
-
-    func json(_ file: URL) -> String {
-        (try? Data(contentsOf: file)).map { String(decoding: $0, as: UTF8.self) } ?? ""
-    }
-
-    @Test func aRememberedKeyMovesIntoSettings() async throws {
-        let file = try fixtureFile("settings_v5_remembered")
-        let legacy = FakeLegacyKey(#"{"kind":"urlKey","password":"API_FromKeychain","username":""}"#)
-        let first = camera(file, legacy)
-        #expect(first.settings.rtsp.legacyRememberLogin && first.settings.rtsp.key == nil)
-        first.startAtLaunch()
-        try await eventually { legacy.deleteCount == 1 }
-        #expect(legacy.readCount == 1 && legacy.stored == nil)
-        #expect(!first.showLogin && first.sourceName == "127.0.0.1")
-        #expect(first.settings.rtsp.key == RTSPCredentials(username: "", password: "API_FromKeychain", kind: .urlKey))
-        first.stopSources()
-
-        // the file has the whole URL and no flag (deleted only after it was saved)
-        let out = json(file)
-        #expect(out.contains("cameraNum=0&vcodec=h264&acodec=none&auth=API_FromKeychain"))
-        #expect(!out.contains("rememberLogin"))
-        #expect(out.contains("Gate"))
-
-        // next launch: never reads the Keychain again
-        let again = FakeLegacyKey()
-        let second = camera(file, again)
-        second.startAtLaunch()
-        #expect(!second.showLogin && again.readCount == 0)
-        second.stopSources()
-    }
-
-    /// A camera's own login from before SecuritySpy-only, or nothing at all: deleted, flag gone, sheet asks.
-    @Test(arguments: [#"{"password":"old","username":"admin"}"#, "garbage", nil])
-    func anUnusableItemLeavesTheLoginSheet(_ item: String?) async throws {
-        let file = try fixtureFile("settings_v5_remembered")
-        let legacy = FakeLegacyKey(item)
-        let c = camera(file, legacy)
+    /// Schema 4 (`rememberLogin: true`, a direct camera URL): SecuritySpy default, login sheet.
+    @Test func aV4FileAsks() throws {
+        let c = CameraController(store: SettingsStore(fileURL: try fixtureFile("settings_v4")), useSavedLogin: true)
+        #expect(c.settings.rtsp.url == RTSPURL.defaultMain && c.settings.rtsp.key == nil)
         c.startAtLaunch()
-        try await eventually { c.showLogin }
-        #expect(c.showLogin && c.settings.rtsp.key == nil && !c.settings.rtsp.legacyRememberLogin)
-        try await eventually { legacy.deleteCount == 1 }
-        #expect(legacy.readCount == 1 && legacy.stored == nil)
-        try await eventually { !json(file).contains("rememberLogin") }
-        #expect(!json(file).contains("rememberLogin") && !json(file).contains("admin"))
+        #expect(c.showLogin)
     }
 
-    /// Schema 4 (`rememberLogin: true`, a direct camera URL) with nothing in the Keychain: login sheet as today.
-    @Test func aV4FileWithoutAKeyAsks() async throws {
-        let file = try fixtureFile("settings_v4")
-        let legacy = FakeLegacyKey()
-        let c = camera(file, legacy)
-        #expect(c.settings.rtsp.url == RTSPURL.defaultMain)
+    /// Schema 5 that still says `rememberLogin: true` (no token in the URL): the login sheet, and the flag
+    /// is not written back.
+    @Test func aRememberLoginFlagIsIgnored() throws {
+        let raw = #"{"schemaVersion":5,"rtsp":{"url":"rtsp://127.0.0.1:9/stream?cameraNum=0","rememberLogin":true}}"#
+        let s = try SettingsStore.decode(Data(raw.utf8))
+        #expect(s.rtsp.key == nil)
+        #expect(!(String(data: try SettingsStore.encode(s), encoding: .utf8) ?? "").contains("rememberLogin"))
+        let file = FileManager.default.temporaryDirectory.appending(path: "remember-\(UUID().uuidString).json")
+        try Data(raw.utf8).write(to: file)
+        let c = CameraController(store: SettingsStore(fileURL: file), useSavedLogin: true)
         c.startAtLaunch()
-        try await eventually { c.showLogin }
-        #expect(c.showLogin && legacy.readCount == 1)
-    }
-
-    /// A file that never remembered a key: the Keychain is never read.
-    @Test func noFlagNoKeychain() async throws {
-        let file = FileManager.default.temporaryDirectory.appending(path: "nokey-\(UUID().uuidString).json")
-        try Data(#"{"schemaVersion":5,"rtsp":{"url":"rtsp://localhost:8000/stream?cameraNum=0"}}"#.utf8).write(to: file)
-        let legacy = FakeLegacyKey(#"{"kind":"urlKey","password":"API_x","username":""}"#)
-        let c = camera(file, legacy)
-        c.startAtLaunch()
-        try await Task.sleep(for: .milliseconds(100))
-        #expect(c.showLogin && legacy.readCount == 0 && legacy.deleteCount == 0)
-    }
-
-    @Test func decodesOnlySecuritySpyKeys() {
-        #expect(LegacyCameraKey.decode(#"{"kind":"urlKey","password":"API_abc","username":""}"#)
-            == RTSPCredentials(username: "", password: "API_abc", kind: .urlKey))
-        #expect(LegacyCameraKey.decode(#"{"kind":"urlKey","password":"","username":""}"#) == nil)
-        #expect(LegacyCameraKey.decode(#"{"password":"p","username":"admin"}"#) == nil)
-        #expect(LegacyCameraKey.decode("garbage") == nil)
+        #expect(c.showLogin)
     }
 }
 
@@ -228,11 +166,11 @@ import Testing
             .appending(path: "debugurl-\(UUID().uuidString)", directoryHint: .isDirectory).appending(path: "settings.json")
         let real = "rtsp://192.0.2.10:8000/stream?cameraNum=3"
         let realKey = RTSPCredentials(username: "", password: "RealToken", kind: .urlKey)
-        let first = CameraController(store: SettingsStore(fileURL: file), legacyKey: .none)
+        let first = CameraController(store: SettingsStore(fileURL: file))
         first.updateSettings { $0.rtsp.url = real; $0.rtsp.key = realKey }
         try await waitForFile(file) { $0.rtsp.url == real }
 
-        let camera = CameraController(store: SettingsStore(fileURL: file), legacyKey: .none)
+        let camera = CameraController(store: SettingsStore(fileURL: file))
         #expect(!camera.useDebugStream("rtsp://testuser:testpass@127.0.0.1:9/Streaming/Channels/101")) // SecuritySpy only
         #expect(camera.useDebugStream("rtsp://127.0.0.1:9/stream?cameraNum=0&auth=TESTKEY123"))
         #expect(camera.settings.rtsp.url == "rtsp://127.0.0.1:9/stream?cameraNum=0")

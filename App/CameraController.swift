@@ -41,16 +41,12 @@ final class CameraController {
     /// Debug test URL only: the camera as settings.json had it. Saves write this back instead of the
     /// session's test stream, until the user picks a camera themselves (login sheet, Settings → Camera).
     @ObservationIgnored private var savedRTSP: AppSettings.RTSPSettings?
-    @ObservationIgnored private let legacyKey: LegacyCameraKey
-    /// False for the app as unit-test host: it must not connect with (or migrate) the owner's saved URL, and
-    /// shows no login sheet.
+    /// False for the app as unit-test host: it must not connect with the owner's saved URL, and shows no
+    /// login sheet.
     @ObservationIgnored private let useSavedLogin: Bool
 
-    init(store: SettingsStore = SettingsStore(),
-         legacyKey: LegacyCameraKey = Bundle.isUnitTestHost ? .none : .keychain,
-         useSavedLogin: Bool = !Bundle.isUnitTestHost) {
+    init(store: SettingsStore = SettingsStore(), useSavedLogin: Bool = !Bundle.isUnitTestHost) {
         self.store = store
-        self.legacyKey = legacyKey
         self.useSavedLogin = useSavedLogin
         self.settings = store.load()
     }
@@ -101,38 +97,11 @@ final class CameraController {
         // The app as unit-test host: no connection and no login sheet (its focus-ring animation allocates in
         // the middle of SteadyStateTests' process-wide count).
         guard useSavedLogin else { return }
-        if settings.rtsp.legacyRememberLogin {
-            Task {
-                if await migrateRememberedKey() { startRTSP() } else { showLogin = true }
-            }
-        } else if settings.rtsp.key != nil {
+        if settings.rtsp.key != nil {
             startRTSP()
         } else {
             showLogin = true
         }
-    }
-
-    /// One-time move (2026-11-30) of a key an older build remembered in the Keychain into settings.json.
-    /// Runs only while the file still says `rememberLogin: true`; that flag is gone after the first save, so
-    /// the Keychain is read at most once. The item is deleted after the settings are saved. True = a key.
-    func migrateRememberedKey() async -> Bool {
-        guard settings.rtsp.legacyRememberLogin else { return settings.rtsp.key != nil }
-        let legacy = legacyKey
-        let item = await Task.detached(priority: .userInitiated) { legacy.read() }.value
-        let key = item.flatMap(LegacyCameraKey.decode)
-        updateSettings {
-            $0.rtsp.legacyRememberLogin = false
-            if $0.rtsp.key == nil { $0.rtsp.key = key }
-        }
-        saveQueue.async { legacy.delete() }   // after the save above (same serial queue)
-        if key != nil {
-            Log.capture.notice("remembered key moved from the Keychain into settings: \(RTSPURL.redacted(self.settings.rtsp.url, self.settings.rtsp.key), privacy: .public)")
-        } else if item != nil {
-            Log.capture.notice("remembered camera login is not a SecuritySpy key: deleted from the Keychain")
-        } else {
-            Log.capture.notice("no remembered key in the Keychain")
-        }
-        return settings.rtsp.key != nil
     }
 
     /// Login sheet "Connect": the SecuritySpy URL Generator link with its `auth=<token>`.

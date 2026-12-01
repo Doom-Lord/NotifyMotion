@@ -68,7 +68,6 @@ struct SettingsMigrationTests {
         #expect(s.schemaVersion == AppSettings.currentSchemaVersion)
         #expect(s.cameraName == "Shop")
         #expect(s.rtsp.url == RTSPURL.defaultMain && s.rtsp.key == nil) // direct camera URLs → SecuritySpy default
-        #expect(s.rtsp.legacyRememberLogin) // the Keychain is checked once at launch (RememberedKeyMigrationTests)
         #expect(s.detection.fps == 7)
         let z = try #require(s.zone) // the IP camera's zone; the webcam's are gone
         #expect(z.name == "Desk" && z.minScore == nil && z.cooldownSeconds == 45 && z.sound.volume == 0.8)
@@ -78,10 +77,7 @@ struct SettingsMigrationTests {
         #expect(!out.contains("webcam") && !out.contains("falsePositives") && !out.contains("Tree") && !out.contains("onboarding"))
         #expect(!out.contains("rememberLogin"))
         #expect(!out.contains("tapo") && !out.contains("192.168.1.30") && !out.contains("someone@example.com") && !out.contains("ringsHub"))
-        var back = try SettingsStore.decode(SettingsStore.encode(s))
-        #expect(!back.rtsp.legacyRememberLogin) // never written back
-        back.rtsp.legacyRememberLogin = true
-        #expect(back == s)
+        #expect(try SettingsStore.decode(SettingsStore.encode(s)) == s)
     }
 
     @Test func aFileWithoutAVersionIsConvertedToo() throws {

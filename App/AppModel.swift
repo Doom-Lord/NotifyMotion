@@ -80,7 +80,7 @@ final class AppModel {
 
 extension Bundle {
     /// The app is running as the host of the unit tests (xcodebuild test): it must not connect with the
-    /// owner's saved SecuritySpy URL (it reads the real settings.json) or touch the old Keychain item.
+    /// owner's saved SecuritySpy URL (it reads the real settings.json).
     static let isUnitTestHost = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
     var appVersion: String {

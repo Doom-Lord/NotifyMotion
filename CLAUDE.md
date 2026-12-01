@@ -22,7 +22,7 @@ the separate Settings picture; the second zone, ignore masks, size/shape filters
 snapshot Export, Export Diagnostics and the file entitlement; the Getting Started guide; release/DMG tooling;
 the Tapo H200 hub siren (2026-11-30: its DHCP address changed and the owner uses speakers only; old
 settings drop the `tapo` block); the Keychain (opt-in key storage, 2026-11-30: the URL with its token is in
-settings.json now; a remembered key is moved there once).
+settings.json now) and its one-time migration (2026-12-01: an old `rememberLogin` is ignored, the login sheet asks).
 
 ## Tech stack (do not change without asking)
 - Swift 6 (strict concurrency), SwiftUI app lifecycle, AppKit where SwiftUI can't (preview, overlays, window chrome).
@@ -37,7 +37,7 @@ settings.json now; a remembered key is moved there once).
 
 ## Hard rules
 1. **Least permissions.** Exactly 2 entitlements (sandbox, network client). Never add an entitlement, Info.plist usage string or framework that triggers a permission prompt without asking first; record why in docs/DECISIONS.md. See docs/PERMISSIONS_AND_PRIVACY.md.
-2. **Credentials: the SecuritySpy token is saved in settings.json, never in logs; no Keychain.** The URL is stored whole (`rtsp.url` with `auth=<token>`, owner decision 2026-11-30, docs/DECISIONS.md); in memory the token is `RTSPSettings.key`. Never log or show it: `auth=***` / `user:***@` in log lines, About, error text and the UI (`RTSPURL.redacted`). A `user:pass@` part is never stored. Tests use temp settings files and a fake `LegacyCameraKey`; the app as test host neither connects with the saved URL nor reads the Keychain (`Bundle.isUnitTestHost`).
+2. **Credentials: the SecuritySpy token is saved in settings.json, never in logs; no Keychain.** The URL is stored whole (`rtsp.url` with `auth=<token>`, owner decision 2026-11-30, docs/DECISIONS.md); in memory the token is `RTSPSettings.key`. Never log or show it: `auth=***` / `user:***@` in log lines, About, error text and the UI (`RTSPURL.redacted`). A `user:pass@` part is never stored. Tests use temp settings files; the app as test host never connects with the saved URL (`Bundle.isUnitTestHost`).
 3. **Everything bundled, LAN only.** Works with the internet unplugged.
 4. **Licence compliance.** docs/LICENSING.md; every third-party file gets an entry in `THIRD_PARTY_NOTICES.md`.
 5. **No recording.** Only still JPEG snapshots of events that played a sound.
@@ -105,7 +105,7 @@ Sources/Zones/       Zone, CrossingLine, Geometry, PolygonEditor, LineEditor, Zo
 Sources/Audio/       AudioDeviceList, SoundPlayer, SoundLibrary, AlarmPolicy
 Sources/Library/     SnapshotStore, SnapshotModel, SnapshotRenderer, Retention
 Sources/Settings/    AppSettings (+ migration), FilterSettings, SoundSettings, LibrarySettings, SettingsDraft, SettingsPages, TolerantDecoding
-Sources/Support/     Log, LegacyCameraKey (one-time Keychain migration), PowerAssertion, ThirdPartyComponents
+Sources/Support/     Log, PowerAssertion, ThirdPartyComponents
 Resources/           Models/ (yolov9-s.mlpackage, coco80.txt), Sounds/ (8 tones)
 Vendor/FFmpeg/       static LGPL xcframework + build script
 Tests/               Swift Testing suites + Fixtures/ (CC0 images, model outputs, a schema 4 settings file)
