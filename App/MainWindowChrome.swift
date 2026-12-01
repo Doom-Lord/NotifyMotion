@@ -114,7 +114,7 @@ struct MainToolbar: ToolbarContent {
             LibraryButton()
             StatusDetailsButton()
             SettingsLink { Label("Settings", systemImage: "gearshape") }
-                .help("Camera, zones, sounds and detection (⌘,)")
+                .help("Camera, zone, line, sounds and detection (⌘,)")
         }
     }
 }
@@ -175,7 +175,7 @@ private struct StatusBadges: View {
                     .foregroundStyle(sound.armed ? Color.green : Color.secondary)
             }
             .buttonStyle(.plain)
-            .help(sound.armed ? "Armed: zones play their sounds. Click to disarm (⌘⇧A)" : "Disarmed: no sounds. Click to arm (⌘⇧A)")
+            .help(sound.armed ? "Armed: the zone and the line play their sounds. Click to disarm (⌘⇧A)" : "Disarmed: no sounds. Click to arm (⌘⇧A)")
         }
         .font(.callout)
         .padding(.horizontal, 6)

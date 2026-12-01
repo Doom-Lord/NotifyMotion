@@ -10,7 +10,14 @@ struct MenuBarLabel: View {
 
     var body: some View {
         Image(systemName: Self.symbol(armed: sound.armed, playing: sound.isPlaying, muted: sound.isMuted))
-            .accessibilityLabel(sound.isPlaying ? "NotifyMotion, sound playing" : sound.armed ? "NotifyMotion, armed" : "NotifyMotion, disarmed")
+            .accessibilityLabel(Self.accessibilityLabel(armed: sound.armed, playing: sound.isPlaying, muted: sound.isMuted))
+    }
+
+    /// Says what the icon shows (same order as `symbol`).
+    static func accessibilityLabel(armed: Bool, playing: Bool, muted: Bool) -> String {
+        if playing { return "NotifyMotion, sound playing" }
+        if !armed { return "NotifyMotion, disarmed" }
+        return muted ? "NotifyMotion, armed, muted" : "NotifyMotion, armed"
     }
 
     static func symbol(armed: Bool, playing: Bool, muted: Bool) -> String {

@@ -27,7 +27,7 @@ struct LibrarySettingsView: View {
                             StepperValue($e.draft.value.maxCount, in: LibrarySettings.countRange,
                                          step: s.maxCount >= 1000 ? 500 : 100, width: 130) { "\($0) snapshots" }
                                 .disabled(!s.maxCountEnabled)
-                            InfoButton("A snapshot (full frame + crop) is saved each time a zone plays its sound. The oldest are deleted automatically at launch, every hour and after new ones, whichever limit is reached first. At least one limit stays on.")
+                            InfoButton("A snapshot (full frame + crop) is saved each time the zone or the line plays its sound. The oldest are deleted automatically at launch, every hour and after new ones, whichever limit is reached first. At least one limit stays on.")
                         }
                     }
                 }

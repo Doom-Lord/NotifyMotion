@@ -232,7 +232,7 @@ private struct ZoneDetail: View {
             }
         }
         MinScoreRow(minScore: $zone.minScore, global: filters.minScore,
-                    info: "Score a person in this zone needs. By default the Min confidence under Detection below.")
+                    info: "Score a person in this zone needs. By default the Min confidence on the Detector tab.")
         SettingsRow("Cooldown") {
             HStack(spacing: 6) {
                 StepperValue($zone.cooldownSeconds, in: Zone.cooldownRange, step: 5) { "\(Int($0)) s" }
@@ -341,7 +341,7 @@ private struct LineDetail: View {
         SoundLinkRow(soundID: live.sound.soundID, tab: .line)
         SettingsSectionHeader("Rules")
         MinScoreRow(minScore: $line.minScore, global: filters.minScore,
-                    info: "Score a person crossing the line needs. By default the Min confidence under Detection below.")
+                    info: "Score a person crossing the line needs. By default the Min confidence on the Detector tab.")
         SettingsRow("Cooldown") {
             HStack(spacing: 6) {
                 StepperValue($line.cooldownSeconds, in: CrossingLine.cooldownRange, step: 5) { "\(Int($0)) s" }

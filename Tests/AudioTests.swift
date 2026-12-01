@@ -284,3 +284,14 @@ struct SoundPlayerTests {
         #expect(events.all.contains { if case .failed(_, 5, _) = $0.1 { true } else { false } })
     }
 }
+
+@Suite("Menu-bar icon")
+struct MenuBarLabelTests {
+    @Test func accessibilityLabelSaysWhatTheIconShows() {
+        #expect(MenuBarLabel.accessibilityLabel(armed: true, playing: false, muted: false) == "NotifyMotion, armed")
+        #expect(MenuBarLabel.accessibilityLabel(armed: true, playing: false, muted: true) == "NotifyMotion, armed, muted")
+        #expect(MenuBarLabel.accessibilityLabel(armed: false, playing: false, muted: true) == "NotifyMotion, disarmed")
+        #expect(MenuBarLabel.accessibilityLabel(armed: true, playing: true, muted: true) == "NotifyMotion, sound playing")
+        #expect(MenuBarLabel.symbol(armed: true, playing: false, muted: true) == "shield.lefthalf.filled.slash")
+    }
+}
