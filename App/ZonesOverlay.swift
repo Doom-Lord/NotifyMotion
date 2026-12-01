@@ -12,12 +12,6 @@ final class ZoneEditorModel {
         case zone(UUID?)
         case line(UUID?)
 
-        var id: UUID? {
-            switch self {
-            case .zone(let id), .line(let id): id
-            }
-        }
-
         var isLine: Bool { if case .line = self { true } else { false } }
     }
 
@@ -29,9 +23,10 @@ final class ZoneEditorModel {
     var isEditing: Bool { target != nil }
     var isEditingLine: Bool { target?.isLine ?? false }
 
-    func begin(_ target: Target, points: [CGPoint] = []) {
-        self.target = target
-        editor = points.isEmpty ? PolygonEditor() : PolygonEditor(points: points)
+    /// Draw a new zone (nil) or edit this one's shape.
+    func begin(zone: Zone?) {
+        target = .zone(zone?.id)
+        editor = zone.map { PolygonEditor(points: $0.points) } ?? PolygonEditor()
         lineEditor = LineEditor()
         message = nil
     }
@@ -63,8 +58,14 @@ final class ZoneEditorModel {
     /// Saves the shape into the settings. False (with a message) when it isn't a valid polygon yet.
     @discardableResult
     func finish(_ detection: DetectionController) -> Bool {
-        guard let target else { return false }
-        if case .line(let id) = target { return finishLine(id, detection) }
+        switch target {
+        case nil: return false
+        case .line(let id): return finishLine(id, detection)
+        case .zone(let id): return finishZone(id, detection)
+        }
+    }
+
+    private func finishZone(_ id: UUID?, _ detection: DetectionController) -> Bool {
         guard editor.canFinish else {
             message = editor.points.count < 3 ? "Add at least 3 points."
                 : !Geometry.isValidPolygon(editor.points) ? "The shape is too small. Spread the points out."
@@ -72,17 +73,14 @@ final class ZoneEditorModel {
             return false
         }
         let points = editor.points
-        switch target {
-        case .zone(let id?):
+        if let id {
             detection.updateZone { if $0?.id == id { $0?.points = points } }
-        case .zone(nil):
-            let zone = detection.newZone(points: points)
+        } else {
+            let zone = Zone(name: "Zone", points: points)   // default sound: the doorbell
             detection.updateZone { $0 = zone }
             Log.zone.notice("zone added: \(points.count, privacy: .public) points")
-        case .line:
-            return false
         }
-        self.target = nil
+        target = nil
         message = nil
         return true
     }
@@ -283,7 +281,7 @@ final class ZonesNSView: NSView {
                      lineWidth: lineFlashing ? (flashOn ? 5 : 3) : 3)
         }
         if let target {
-            if target.isLine { drawLineEditor() } else { drawEditor(target) }
+            if target.isLine { drawLineEditor() } else { drawEditor() }
         }
     }
 
@@ -366,7 +364,7 @@ final class ZonesNSView: NSView {
         path.stroke()
     }
 
-    private func drawEditor(_: ZoneEditorModel.Target) {
+    private func drawEditor() {
         let color = NSColor(Zone.color)
         // dim everything outside the picture area? No: just draw the shape clearly.
         if let r = editor.rect {

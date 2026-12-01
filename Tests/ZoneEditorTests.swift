@@ -165,3 +165,49 @@ struct CooldownTextTests {
         #expect(DetectionController.cooldownSecondsLeft(until: now - .seconds(1), now: now) == nil)
     }
 }
+
+/// The preview's zone / line editor: new shapes get the default name and sound, edits keep the id.
+@MainActor @Suite struct ZoneEditorModelTests {
+    func controller() -> DetectionController {
+        let file = FileManager.default.temporaryDirectory
+            .appending(path: "editor-\(UUID().uuidString)", directoryHint: .isDirectory).appending(path: "settings.json")
+        return DetectionController(camera: CameraController(store: SettingsStore(fileURL: file)), runner: ModelRunner())
+    }
+
+    let square = [CGPoint(x: 0.1, y: 0.1), CGPoint(x: 0.5, y: 0.1), CGPoint(x: 0.5, y: 0.5), CGPoint(x: 0.1, y: 0.5)]
+
+    @Test func newZoneThenEditKeepsTheID() throws {
+        let detection = controller()
+        let model = ZoneEditorModel()
+        model.begin(zone: nil)
+        #expect(model.target == .zone(nil) && model.editor.points.isEmpty && !model.isEditingLine)
+        #expect(!model.finish(detection) && model.message != nil) // no points yet
+        model.editor = PolygonEditor(points: square)
+        #expect(model.finish(detection) && !model.isEditing)
+        let zone = try #require(detection.zone)
+        #expect(zone.name == "Zone" && zone.points == square && zone.sound.soundID == ZoneSound.defaultSoundID)
+
+        model.begin(zone: zone)
+        #expect(model.target == .zone(zone.id) && model.editor.points == square)
+        let moved = square.map { CGPoint(x: $0.x + 0.1, y: $0.y) }
+        model.editor = PolygonEditor(points: moved)
+        #expect(model.finish(detection))
+        #expect(detection.zone?.id == zone.id && detection.zone?.points == moved)
+    }
+
+    @Test func newLineThenCancel() throws {
+        let detection = controller()
+        let model = ZoneEditorModel()
+        model.begin(line: nil)
+        #expect(model.isEditingLine)
+        model.lineEditor = LineEditor(start: CGPoint(x: 0.1, y: 0.8), end: CGPoint(x: 0.9, y: 0.8))
+        #expect(model.finish(detection))
+        let line = try #require(detection.line)
+        #expect(line.name == "Line" && line.direction == .both && line.sound.soundID == ZoneSound.defaultSoundID)
+
+        model.begin(line: line)
+        model.cancel()
+        #expect(!model.isEditing && !model.finish(detection))
+        #expect(detection.line == line)
+    }
+}

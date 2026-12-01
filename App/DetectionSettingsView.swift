@@ -113,7 +113,7 @@ private struct NewShapeRow: View {
                     SettingsNote(camera.state == .idle ? "No camera. Choose one in Settings → Camera." : "Waiting for the camera…")
                 }
                 Button(line ? "Draw Line…" : "Draw Zone…") {
-                    if line { editor.begin(line: nil) } else { editor.begin(.zone(nil)) }
+                    if line { editor.begin(line: nil) } else { editor.begin(zone: nil) }
                     openWindow(id: WindowID.main)
                 }
                 .disabled(editor.isEditing || !camera.state.isLive)
@@ -206,7 +206,7 @@ private struct ZoneDetail: View {
         SettingsRow("Shape") {
             HStack {
                 Button("Edit Shape") {
-                    editor.begin(.zone(zone.id), points: live.points)
+                    editor.begin(zone: live)
                     openWindow(id: WindowID.main)
                 }
                 .disabled(editor.isEditing || !camera.state.isLive)
