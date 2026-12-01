@@ -472,9 +472,11 @@ struct FileImage: View {
         .task(id: url) {
             guard let url else { image = nil; return }
             let px = maxPixels
-            image = await Task.detached(priority: .userInitiated) {
+            let loaded = await Task.detached(priority: .userInitiated) {
                 SnapshotRenderer.thumbnail(of: url, maxPixels: px).map(ThumbnailCache.Box.init)
             }.value?.image
+            guard !Task.isCancelled else { return }   // the url changed or the view went away
+            image = loaded
         }
     }
 }

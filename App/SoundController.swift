@@ -232,7 +232,7 @@ final class SoundController {
     /// Warning for Settings → Alarm and the title-bar badge when the global device is missing.
     var globalFallback: Fallback? { fallback(for: settings.outputDeviceUID) }
 
-    func zoneFallback(_ zone: some AlarmSource) -> Fallback? { fallback(for: zone.sound.outputDeviceUID) }
+    private func zoneFallback(_ zone: some AlarmSource) -> Fallback? { fallback(for: zone.sound.outputDeviceUID) }
 
     /// A chosen output (`uid`, nil = system default) that isn't connected, and what plays instead (the
     /// system default). Settings → Alarm passes its draft's choices, so the warning follows the edit.

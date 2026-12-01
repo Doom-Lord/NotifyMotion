@@ -14,7 +14,7 @@ final class AppModel {
     }
 
     private(set) var modelStatus: ModelStatus = .notLoaded
-    /// Page shown in the Settings window (set before `openSettings()` to jump to one).
+    /// Page shown in the Settings window. Navigate with `goToSettings(_:)` (it asks about unsaved edits first).
     var settingsPane: SettingsPane = .general
     /// The Detection and Alarm pages' tabs; the last one is remembered (UserDefaults, a convenience).
     var detectionTab: DetectionTab = DetectionTab(rawValue: UserDefaults.standard.string(forKey: "detectionTab") ?? "") ?? .zone {

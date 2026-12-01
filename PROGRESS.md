@@ -73,6 +73,7 @@ Engineering:
 - 24 h soak on the current build.
 
 ## Recent changes (last 10, newest first)
+- 2026-12-01 Post-audit follow-up (no behaviour change): second-look ⓘ and `SecondLook` comments say the person must beat an overlapping animal (carried/ridden objects don't count); `settingsPane` comment points to `goToSettings(_:)`; `zoneFallback` private; `FileImage` drops a load whose task was cancelled.
 - 2026-12-01 v1.2.0 (build 12) released on GitHub with a DMG (owner asked): the external review's fixes and cleanups; installed in /Applications.
 - 2026-12-01 Owner's calls on the review: the Library info no longer shows "· night" on old snapshots (the SwiftData column stays); Debug: a dropped clip that can't be played shows "Can't play this clip" with Back to Camera instead of spinning on "retrying in 0 s".
 - 2026-12-01 External review, Batch C (duplication): a NaN/∞ loop limit falls back to 120 s (was NaN / a range end); one `Color(ZoneColor)`, `percentText`, `Geometry.nearestIndex`, CoreAudio `uint32` helper; Library filters once per render; About reads each text file once, when opened; settings schema header read once; `Zone.defaultCooldown`; shared test helpers. Replay unchanged.
@@ -82,4 +83,3 @@ Engineering:
 - 2026-11-30 v1.1.0 (build 11, with the sound-queue QoS fix; first upload was build 10) released on GitHub with a DMG (owner asked); README has a Download section.
 - 2026-11-30 New built-in tone "Modern buzzer" (the owner's WAV, converted to 48 kHz mono CAF, 2.7 s): 8 tones; no import, no entitlement.
 - 2026-11-30 Crossing line back (the removal was reverted the same hour: replay showed it is what catches people at the gate); detection now always runs on the whole frame (no ROI crop or "detect region" box): a zone-only crop had hidden everyone at the gate and on the street.
-- 2026-11-30 Zone "Counts when" rule (Settings → Detection → Zone): Feet inside (default, as before) / Legs inside (bottom 40 % of the box overlaps) / Any overlap.

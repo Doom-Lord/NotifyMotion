@@ -158,7 +158,7 @@ private struct DetectorRows: View {
         SettingsRow("Second look") {
             HStack(spacing: 6) {
                 StepperValue($page.filters.secondLookScore, in: FilterSettings.scoreRange, step: 0.05) { percentText($0) }
-                InfoButton("Before the zone or the line fires, the person is checked again on a sharper crop of the full picture. It must score at least this and beat every other kind of object there (a pigeon, a dog). A failed check in the zone is retried after 3 s while someone is still inside; a failed crossing doesn't fire.")
+                InfoButton("Before the zone or the line fires, the person is checked again on a sharper crop of the full picture. It must score at least this and beat any animal overlapping it (a pigeon, a dog); things a person carries or rides (a bicycle, a backpack, an umbrella) don't count. A failed check in the zone is retried after 3 s while someone is still inside; a failed crossing doesn't fire.")
             }
         }
         SettingsRow("Detect rate") {

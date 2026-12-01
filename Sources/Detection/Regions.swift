@@ -12,7 +12,8 @@ enum SecondLook {
     struct Verdict: Sendable, Equatable {
         var passed: Bool
         var personScore: Float
-        /// The best other class overlapping the person (a bird, a dog…).
+        /// The best animal overlapping the person (a bird, a dog…). Carried or ridden objects (bicycle,
+        /// backpack, umbrella) aren't kept on the crop, so they never count here.
         var otherScore: Float
     }
 
@@ -31,8 +32,9 @@ enum SecondLook {
         return CGRect(x: x, y: y, width: w, height: h).integral.intersection(CGRect(x: 0, y: 0, width: fw, height: fh))
     }
 
-    /// Pass = the best person overlapping the target scores ≥ `minScore` and beats every other class
-    /// overlapping it (person must be the crop's best class there).
+    /// Pass = the best person overlapping the target scores ≥ `minScore` and beats every animal overlapping
+    /// it (bird, dog…). `detections` holds only `Detection.secondLookKept` classes, so carried or ridden
+    /// objects (bicycle, backpack, umbrella) don't count.
     static func verdict(_ detections: [Detection], target: CGRect, minScore: Float, matchIoU: Double = 0.3) -> Verdict {
         var person: Float = 0, other: Float = 0
         for d in detections where Geometry.iou(d.rect, target) >= matchIoU {
