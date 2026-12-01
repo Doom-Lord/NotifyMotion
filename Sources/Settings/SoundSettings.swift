@@ -29,7 +29,8 @@ struct SoundSettings: Codable, Equatable, Sendable {
 
     func sanitized() -> SoundSettings {
         var s = self
-        s.loopMaxSeconds = min(max(s.loopMaxSeconds, Self.loopMaxRange.lowerBound), Self.loopMaxRange.upperBound)
+        s.loopMaxSeconds = s.loopMaxSeconds.isFinite
+            ? min(max(s.loopMaxSeconds, Self.loopMaxRange.lowerBound), Self.loopMaxRange.upperBound) : Self().loopMaxSeconds
         if s.outputDeviceUID == nil { s.outputDeviceName = nil }
         return s
     }

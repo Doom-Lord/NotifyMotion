@@ -165,6 +165,16 @@ private func dev(_ uid: String, _ id: AudioDeviceID = 1, transport: UInt32 = kAu
         #expect(back.sound.loopMaxSeconds == SoundSettings.loopMaxRange.lowerBound)
     }
 
+    /// A NaN or infinite loop limit (a hand-edited file) goes back to the default, like every other number.
+    @Test(arguments: [Double.nan, .infinity, -.infinity])
+    func nonFiniteLoopLimitIsTheDefault(_ v: Double) {
+        var s = SoundSettings()
+        s.loopMaxSeconds = v
+        #expect(s.sanitized().loopMaxSeconds == SoundSettings().loopMaxSeconds)
+        s.loopMaxSeconds = 5000
+        #expect(s.sanitized().loopMaxSeconds == SoundSettings.loopMaxRange.upperBound)
+    }
+
     @Test func removedSoundsAndModesFallBack() throws {
         // spoken / imported sounds and "repeat N" (removed 2026-11-30) → the doorbell, played once
         let json = #"{"schemaVersion":5,"zone":{"name":"Gate","points":[[0,0],[1,0],[1,1]],"sound":{"soundID":"spoken:zone-one","mode":"repeatCount","repeatCount":4,"gapSeconds":2}},"line":{"name":"L","start":[0.1,0.5],"end":[0.9,0.5],"sound":{"soundID":"imported:9D1C2B3A-4E5F-4A6B-8C7D-0E1F2A3B4C5D","mode":"loop"}},"sound":{"imported":[{"name":"Bark","fileName":"x.wav","duration":1}]}}"#
