@@ -36,7 +36,8 @@ final class FrameProcessor {
         let minScore = Float(engine.config.filters.secondLookScore)
         for req in engine.secondLookRequests {
             let c = SecondLook.cropRect(for: req.rect, frameWidth: frame.width, frameHeight: frame.height)
-            let check = try await runner.detect(frame, crop: c)
+            // Person + animals only: an animal scoring higher vetoes, a bicycle or a backpack can't.
+            let check = try await runner.detect(frame, crop: c, keepClasses: DetectionClass.secondLookKept)
             let v = SecondLook.verdict(check.detections, target: req.rect, minScore: minScore)
             out.secondLooks.append(v)
             Log.zone.notice("""

@@ -15,7 +15,7 @@ time without stopping anything the second look didn't. The debug overlay shows w
    Grey reasons: `low score`, `outside the zone`.
 3. **Second look** on the zone's best person: the model runs again on a crop of the full-resolution
    frame (box + 30 % on every side, at least 160 px). It passes when the best person overlapping
-   the box (IoU ≥ 0.3) scores ≥ **0.60** and beats every other class overlapping it (a pigeon, a dog…).
+   the box (IoU ≥ 0.3) scores ≥ **0.60** and beats every animal overlapping it (a pigeon, a dog…; the crop keeps person + COCO's 10 animals, so a bicycle or backpack can't veto).
    A fail is retried after **3 s** while someone is still in the zone (grey: `second look failed`, with the
    score); leaving the zone clears the wait.
 4. **Cooldown**: after a trigger the zone is quiet for its cooldown (default **30 s**), or until it has

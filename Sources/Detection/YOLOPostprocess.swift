@@ -47,10 +47,11 @@ final class YOLOPostprocessor {
     // MARK: - Entry points
 
     /// Raw output as Float32, row-major `[4 + C, numAnchors]`, rows `rowStride` elements apart.
+    /// `keepClasses` overrides `config.keepClasses` for this call (second-look crops).
     func detections(raw: UnsafeBufferPointer<Float>, numAnchors: Int, rowStride: Int? = nil,
-                    geometry: LetterboxGeometry) -> [Detection] {
+                    geometry: LetterboxGeometry, keepClasses: Set<Int>? = nil) -> [Detection] {
         let stride = rowStride ?? numAnchors
-        return map(nms(decode(raw: raw, numAnchors: numAnchors, rowStride: stride)), geometry)
+        return map(nms(decode(raw: raw, numAnchors: numAnchors, rowStride: stride, keepClasses: keepClasses)), geometry)
     }
 
     private func map(_ kept: [Candidate], _ geometry: LetterboxGeometry) -> [Detection] {
@@ -64,7 +65,8 @@ final class YOLOPostprocessor {
     /// Raw output as Float16 (what the bundled FP16 model returns): converted to Float32 with vImage
     /// into reused scratch, then decoded. Library code (vImage/vDSP) does the 705 k-value work, so this
     /// is fast in Debug builds too; a hand-written SIMD Float16 loop took 0.1 ms with -O but 20 ms at -Onone.
-    func detections(raw16: UnsafeRawPointer, numAnchors: Int, rowStride: Int, geometry: LetterboxGeometry) -> [Detection] {
+    func detections(raw16: UnsafeRawPointer, numAnchors: Int, rowStride: Int, geometry: LetterboxGeometry,
+                    keepClasses: Set<Int>? = nil) -> [Detection] {
         let rows = 4 + numClasses
         if floats.count != rows * numAnchors { floats = [Float](repeating: 0, count: rows * numAnchors) }
         floats.withUnsafeMutableBytes { dst in
@@ -77,14 +79,15 @@ final class YOLOPostprocessor {
         }
         let converted = floats // shares storage (no copy): decode() only touches maxScores
         return converted.withUnsafeBufferPointer {
-            detections(raw: $0, numAnchors: numAnchors, rowStride: numAnchors, geometry: geometry)
+            detections(raw: $0, numAnchors: numAnchors, rowStride: numAnchors, geometry: geometry, keepClasses: keepClasses)
         }
     }
 
     // MARK: - Steps
 
     /// Candidates sorted by score, highest first.
-    func decode(raw: UnsafeBufferPointer<Float>, numAnchors n: Int, rowStride: Int) -> [Candidate] {
+    func decode(raw: UnsafeBufferPointer<Float>, numAnchors n: Int, rowStride: Int, keepClasses: Set<Int>? = nil) -> [Candidate] {
+        let keep = keepClasses ?? config.keepClasses
         guard let base = raw.baseAddress, raw.count >= (3 + numClasses) * rowStride + n else { return [] }
         // Best class score per anchor: element-wise max over the C class rows (vectorised).
         if maxScores.count != n { maxScores = [Float](repeating: 0, count: n) }
@@ -111,7 +114,7 @@ final class YOLOPostprocessor {
                 var offset: vDSP_Length = 0
                 vDSP_maxvi(base + 4 * rowStride + a, vDSP_Stride(rowStride), &score, &offset, vDSP_Length(numClasses))
                 let cls = Int(offset) / rowStride
-                guard config.keepClasses.contains(cls) else { continue }
+                guard keep.contains(cls) else { continue }
                 let cx = base[a], cy = base[rowStride + a]
                 let hw = base[2 * rowStride + a] / 2, hh = base[3 * rowStride + a] / 2
                 out.append(Candidate(classID: cls, score: score, x1: cx - hw, y1: cy - hh, x2: cx + hw, y2: cy + hh))

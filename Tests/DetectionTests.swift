@@ -222,8 +222,58 @@ struct YOLOPostprocessTests {
 }
 
 extension YOLOPostprocessor {
-    func detectionsFloat(_ t: [Float], anchors: Int, geometry: LetterboxGeometry) -> [Detection] {
-        t.withUnsafeBufferPointer { detections(raw: $0, numAnchors: anchors, geometry: geometry) }
+    func detectionsFloat(_ t: [Float], anchors: Int, geometry: LetterboxGeometry, keepClasses: Set<Int>? = nil) -> [Detection] {
+        t.withUnsafeBufferPointer { detections(raw: $0, numAnchors: anchors, geometry: geometry, keepClasses: keepClasses) }
+    }
+}
+
+/// Second looks keep person + animals: an animal over the person vetoes it, an object carried or ridden
+/// (bicycle, backpack, umbrella…) does not (owner, 2026-12-01).
+@Suite("Second-look classes")
+struct SecondLookClassTests {
+    /// Two anchors on the same box: a person at 0.7 and `other` at 0.8 (its own best class).
+    func crop(other: Int) -> [Float] {
+        let n = 2
+        var t = [Float](repeating: 0, count: 84 * n)
+        func set(_ row: Int, _ a: Int, _ v: Float) { t[row * n + a] = v }
+        for a in 0..<n { set(0, a, 320); set(1, a, 320); set(2, a, 100); set(3, a, 200) }
+        set(4 + DetectionClass.person, 0, 0.7)
+        set(4 + other, 1, 0.8); set(4 + DetectionClass.person, 1, 0.3)
+        return t
+    }
+
+    func verdict(other: Int, keep: Set<Int>?) -> SecondLook.Verdict {
+        let g = LetterboxGeometry(frameWidth: 640, frameHeight: 640, inputSize: 640)
+        let d = YOLOPostprocessor().detectionsFloat(crop(other: other), anchors: 2, geometry: g, keepClasses: keep)
+        let target = CGRect(x: 270.0 / 640, y: 220.0 / 640, width: 100.0 / 640, height: 200.0 / 640)
+        return SecondLook.verdict(d, target: target, minScore: 0.6)
+    }
+
+    @Test func dogOverPersonFails() {
+        let v = verdict(other: 16, keep: DetectionClass.secondLookKept) // dog
+        #expect(!v.passed && v.personScore == 0.7 && v.otherScore == 0.8)
+    }
+
+    @Test func bicycleOverPersonPasses() {
+        let v = verdict(other: 1, keep: DetectionClass.secondLookKept) // bicycle: dropped by the postprocess
+        #expect(v.passed && v.personScore == 0.7 && v.otherScore == 0)
+        for carried in [24, 25, 3] { #expect(verdict(other: carried, keep: DetectionClass.secondLookKept).passed) } // backpack, umbrella, motorbike
+    }
+
+    @Test func everyAnimalVetoes() {
+        for animal in 14...23 { #expect(!verdict(other: animal, keep: DetectionClass.secondLookKept).passed, "class \(animal)") }
+    }
+
+    @Test func wholeFrameStillKeepsOnlyPersonAndBird() {
+        #expect(YOLOPostprocessor.Config().keepClasses == [DetectionClass.person, DetectionClass.bird])
+        #expect(verdict(other: 16, keep: nil).passed) // the default config drops the dog
+    }
+
+    @Test func animalIDsMatchTheLabelsFile() throws {
+        let labels = try ModelRunner.loadLabels(from: .main)
+        #expect(DetectionClass.animals.sorted().map { labels[$0] }
+                == ["bird", "cat", "dog", "horse", "sheep", "cow", "elephant", "bear", "zebra", "giraffe"])
+        #expect(!DetectionClass.secondLookKept.contains(1) && DetectionClass.secondLookKept.contains(0))
     }
 }
 

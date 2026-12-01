@@ -6,8 +6,14 @@ import Foundation
 enum DetectionClass {
     static let person = 0
     static let bird = 14
-    /// Classes kept by the postprocess: people trigger, birds are negative evidence.
+    /// Classes kept by the whole-frame postprocess: people trigger, birds are negative evidence.
     static let kept: Set<Int> = [person, bird]
+    /// COCO-80's animals (coco80.txt ids 14–23): bird, cat, dog, horse, sheep, cow, elephant, bear, zebra, giraffe.
+    static let animals: Set<Int> = Set(14...23)
+    /// Classes kept on a second-look crop: a person, and the animals that may veto it (a dog or a pigeon
+    /// scoring higher there means no alarm). Objects a person carries or rides (bicycle, backpack, umbrella…)
+    /// are left out so they can't veto a real person (owner, 2026-12-01, DECISIONS.md).
+    static let secondLookKept: Set<Int> = animals.union([person])
 
     static func label(_ id: Int) -> String {
         switch id {

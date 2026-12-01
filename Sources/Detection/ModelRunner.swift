@@ -107,8 +107,9 @@ actor ModelRunner {
     // MARK: - Inference
 
     /// Runs the model on one frame. `crop` (frame pixels) letterboxes only that region; boxes are
-    /// still returned in normalised **full-frame** coordinates.
-    func detect(_ frame: Frame, crop: CGRect? = nil) throws -> DetectionResult {
+    /// still returned in normalised **full-frame** coordinates. `keepClasses` overrides the postprocess's
+    /// classes for this call (second looks: `DetectionClass.secondLookKept`).
+    func detect(_ frame: Frame, crop: CGRect? = nil, keepClasses: Set<Int>? = nil) throws -> DetectionResult {
         guard let model, let info, let letterboxer else { throw ModelError.notLoaded }
 
         let t0 = ContinuousClock.now
@@ -124,7 +125,7 @@ actor ModelRunner {
         guard let output = result.featureValue(for: info.outputName)?.multiArrayValue else {
             throw ModelError.unexpectedOutput("no multi-array named \(info.outputName)")
         }
-        let detections = try decode(output, anchors: info.outputShape[2], geometry: geometry)
+        let detections = try decode(output, anchors: info.outputShape[2], geometry: geometry, keepClasses: keepClasses)
         let t3 = ContinuousClock.now
 
         return DetectionResult(
@@ -139,7 +140,7 @@ actor ModelRunner {
         )
     }
 
-    private func decode(_ output: MLMultiArray, anchors: Int, geometry: LetterboxGeometry) throws -> [Detection] {
+    private func decode(_ output: MLMultiArray, anchors: Int, geometry: LetterboxGeometry, keepClasses: Set<Int>?) throws -> [Detection] {
         let strides = output.strides.map(\.intValue)
         guard output.shape.map(\.intValue) == [1, 4 + postprocessor.numClasses, anchors], strides.last == 1 else {
             throw ModelError.unexpectedOutput("shape \(output.shape) strides \(strides)")
@@ -148,11 +149,12 @@ actor ModelRunner {
         switch output.dataType {
         case .float16:
             return output.withUnsafeBytes { raw in
-                postprocessor.detections(raw16: raw.baseAddress!, numAnchors: anchors, rowStride: rowStride, geometry: geometry)
+                postprocessor.detections(raw16: raw.baseAddress!, numAnchors: anchors, rowStride: rowStride, geometry: geometry,
+                                         keepClasses: keepClasses)
             }
         case .float32:
             return output.withUnsafeBufferPointer(ofType: Float.self) { buf in
-                postprocessor.detections(raw: buf, numAnchors: anchors, rowStride: rowStride, geometry: geometry)
+                postprocessor.detections(raw: buf, numAnchors: anchors, rowStride: rowStride, geometry: geometry, keepClasses: keepClasses)
             }
         default:
             throw ModelError.unexpectedOutput("data type \(output.dataType.rawValue)")
