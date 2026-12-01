@@ -198,11 +198,12 @@ final class SoundController {
     }
 
     private func devicesChanged() {
-        let before = Set(devices.map(\.uid))
+        // Names before the refresh: a removed device is no longer in `devices` afterwards.
+        let before = Dictionary(devices.map { ($0.uid, $0.name) }, uniquingKeysWith: { a, _ in a })
         refreshDevices()
         let after = Set(devices.map(\.uid))
-        for uid in before.subtracting(after) { Log.audio.notice("output removed: \(self.deviceName(uid), privacy: .public)") }
-        for d in devices where !before.contains(d.uid) { Log.audio.notice("output added: \(d.name, privacy: .public) [\(d.transportLabel, privacy: .public)]") }
+        for (uid, name) in before where !after.contains(uid) { Log.audio.notice("output removed: \(name, privacy: .public)") }
+        for d in devices where before[d.uid] == nil { Log.audio.notice("output added: \(d.name, privacy: .public) [\(d.transportLabel, privacy: .public)]") }
         if let f = globalFallback { Log.audio.notice("chosen output \(f.wanted, privacy: .public) missing, using \(f.using, privacy: .public)") }
         player.devicesChanged()
     }

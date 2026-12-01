@@ -471,7 +471,7 @@ struct FileImage: View {
             }
         }
         .task(id: url) {
-            guard let url else { return }
+            guard let url else { image = nil; return }
             let px = maxPixels
             image = await Task.detached(priority: .userInitiated) {
                 SnapshotRenderer.thumbnail(of: url, maxPixels: px).map(ThumbnailCache.Box.init)
