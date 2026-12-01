@@ -7,7 +7,7 @@
 ## Status
 - Working app on `main`, in daily use on the owner's Mac (SecuritySpy, 1 zone + 1 line, 5 detect fps, armed).
 - **Simplification done** (2026-11-30, Batches 0–6; plan: `git show 790ade7:docs/SIMPLIFY.md`, old code: tag `pre-simplify`): personal use, one stream, 1 zone + 1 line, short chain, Mac tone, 2 entitlements. Tapo hub siren removed afterwards (same day). Numbers below.
-- Mode: **polish and refactor**, personal use. v1.1.0 (build 11) released on GitHub 2026-11-30 at the owner's request (v1.0.0 build 9 earlier the same day); releases only when the owner asks, otherwise build Release and copy to /Applications.
+- Mode: **polish and refactor**, personal use. v1.2.0 (build 12) released on GitHub 2026-12-01 at the owner's request (v1.1.0 build 11 and v1.0.0 build 9 on 2026-11-30); releases only when the owner asks, otherwise build Release and copy to /Applications.
 - Tests: 213 in 48 suites (the RTSP integration suite skips without its test server). CI: `.github/workflows/ci.yml` (macos-latest, no Neural Engine → CPU limits in `SteadyStateTests`).
 
 ## Simplification: baseline vs final (owner's Debug build from Xcode, live camera, armed, 5 fps, debug overlay on)
@@ -73,6 +73,7 @@ Engineering:
 - 24 h soak on the current build.
 
 ## Recent changes (last 10, newest first)
+- 2026-12-01 v1.2.0 (build 12) released on GitHub with a DMG (owner asked): the external review's fixes and cleanups; installed in /Applications.
 - 2026-12-01 Owner's calls on the review: the Library info no longer shows "· night" on old snapshots (the SwiftData column stays); Debug: a dropped clip that can't be played shows "Can't play this clip" with Back to Camera instead of spinning on "retrying in 0 s".
 - 2026-12-01 External review, Batch C (duplication): a NaN/∞ loop limit falls back to 120 s (was NaN / a range end); one `Color(ZoneColor)`, `percentText`, `Geometry.nearestIndex`, CoreAudio `uint32` helper; Library filters once per render; About reads each text file once, when opened; settings schema header read once; `Zone.defaultCooldown`; shared test helpers. Replay unchanged.
 - 2026-12-01 External review, Batch B (dead code): one-time Keychain migration removed after checking the owner's settings.json (no Keychain/Security code left; an old `rememberLogin` just shows the login sheet); RTSPURL keeps only the SecuritySpy `auth=` key (`RTSPKey`, one parse; `user:pass@` still stripped and redacted); no stream role / hub name (log prefix `rtsp:`); ZoneEditorModel simplified (+ first tests); unused methods/parameters gone; `Duration.seconds` in Support. Replay unchanged.
@@ -82,4 +83,3 @@ Engineering:
 - 2026-11-30 New built-in tone "Modern buzzer" (the owner's WAV, converted to 48 kHz mono CAF, 2.7 s): 8 tones; no import, no entitlement.
 - 2026-11-30 Crossing line back (the removal was reverted the same hour: replay showed it is what catches people at the gate); detection now always runs on the whole frame (no ROI crop or "detect region" box): a zone-only crop had hidden everyone at the gate and on the street.
 - 2026-11-30 Zone "Counts when" rule (Settings → Detection → Zone): Feet inside (default, as before) / Legs inside (bottom 40 % of the box overlaps) / Any overlap.
-- 2026-11-30 Zone "Re-arm when empty" setting (Settings → Detection → Zone, 0–60 s, default 5 s as before, Off = full cooldown); old files read as 5 s.
