@@ -140,6 +140,9 @@ struct ZoneSoundRows<Source: AlarmSource>: View {
                 }
                 .labelsHidden()
                 .fixedSize()
+                if s.mode == .twice {
+                    SettingsNote("Plays the sound two times with a 1 s gap.")
+                }
                 if s.mode == .loop {
                     SettingsNote("Plays with a 1 s gap until you press Stop (⌘.), or for at most \(LoopLimit.text(loopMaxSeconds)).")
                 }

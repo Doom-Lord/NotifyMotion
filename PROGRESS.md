@@ -73,6 +73,7 @@ Engineering:
 - 24 h soak on the current build.
 
 ## Recent changes (last 10, newest first)
+- 2026-12-03 Alarm "Play" has a third choice, **Play twice** (owner): the sound plays two times with the fixed 1 s gap; saved as `"mode": "twice"` (schema unchanged; an older build reading it falls back to Play once).
 - 2026-12-01 Tests for the Settings session (`SliceEditor` save/revert/refresh, unsaved pages, Detection/Camera Save through real controllers), `DetectionPage.mergedLine` (replaced / missing line) and `SoundController` arm + trigger decisions; `SoundController(sendPlay:)` lets tests record play requests instead of sounding (no behaviour change).
 - 2026-12-01 Post-audit follow-up (no behaviour change): second-look ⓘ and `SecondLook` comments say the person must beat an overlapping animal (carried/ridden objects don't count); `settingsPane` comment points to `goToSettings(_:)`; `zoneFallback` private; `FileImage` drops a load whose task was cancelled.
 - 2026-12-01 v1.2.0 (build 12) released on GitHub with a DMG (owner asked): the external review's fixes and cleanups; installed in /Applications.
@@ -82,4 +83,3 @@ Engineering:
 - 2026-12-01 External review, Batch A (user-visible): second-look crops keep person + COCO animals (a dog can veto, a bicycle/backpack can't; replay unchanged); Settings context menu asks about unsaved edits; Alarm warnings / loop note follow the draft; stale copy (Detector tab, "zone and line", About licences); menu-bar label says muted; removed-output log names the device; FrameHub stats republish only on visible change.
 - 2026-11-30 Sound queue at Default QoS (was User-initiated): `AVAudioPlayerNode.stop()` waits on AVAudioEngine's Default-QoS timer queue, which Xcode flagged as a priority inversion (Hang Risk).
 - 2026-11-30 v1.1.0 (build 11, with the sound-queue QoS fix; first upload was build 10) released on GitHub with a DMG (owner asked); README has a Download section.
-- 2026-11-30 New built-in tone "Modern buzzer" (the owner's WAV, converted to 48 kHz mono CAF, 2.7 s): 8 tones; no import, no entitlement.

@@ -199,7 +199,7 @@ final class SoundPlayer: @unchecked Sendable {
     private func playedBack(_ p: Playback) {
         p.plays += 1
         let elapsed = (ContinuousClock.now - p.started) / .seconds(1)
-        switch p.request.schedule.next(elapsed: elapsed) {
+        switch p.request.schedule.next(elapsed: elapsed, plays: p.plays) {
         case .done:
             finish(p)
         case .again(let gap) where gap <= 0:

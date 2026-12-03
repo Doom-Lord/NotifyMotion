@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import Foundation
 
-/// Once, or loop until Stop with a fixed gap (PRD §5; the gap is not a setting, docs/DECISIONS.md).
+/// Once, twice, or loop until Stop with a fixed gap (PRD §5; the gap is not a setting, docs/DECISIONS.md).
 /// Pure: the player asks it after every play.
 struct PlaybackSchedule: Equatable, Sendable {
     enum Next: Equatable, Sendable {
@@ -9,7 +9,7 @@ struct PlaybackSchedule: Equatable, Sendable {
         case done
     }
 
-    /// Silence between plays when looping.
+    /// Silence between plays (twice and loop).
     static let loopGap = 1.0
 
     var mode: PlaybackMode
@@ -27,11 +27,13 @@ struct PlaybackSchedule: Equatable, Sendable {
         self.init(mode: sound.mode, maxDuration: loopMax)
     }
 
-    /// After a play ended, `elapsed` seconds since the first one started.
-    func next(elapsed: Double) -> Next {
+    /// After play number `plays` (1-based) ended, `elapsed` seconds since the first one started.
+    func next(elapsed: Double, plays: Int = 1) -> Next {
         switch mode {
         case .once:
             return .done
+        case .twice:
+            return plays < 2 ? .again(after: gap) : .done
         case .loop:
             // the next play would start after the safety limit: stop now (a timer also stops
             // a long sound mid-play at the limit)

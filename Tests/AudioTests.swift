@@ -67,6 +67,20 @@ private func dev(_ uid: String, _ id: AudioDeviceID = 1, transport: UInt32 = kAu
         #expect(PlaybackSchedule(mode: .once).next(elapsed: 1) == .done)
     }
 
+    @Test func twiceStopsAfterTheSecondPlay() {
+        let s = PlaybackSchedule(mode: .twice)
+        #expect(s.next(elapsed: 1, plays: 1) == .again(after: 1))
+        #expect(s.next(elapsed: 3, plays: 2) == .done)
+        #expect(s.hardStopAfter == nil)
+    }
+
+    @Test func twiceDecodesAndRoundTrips() throws {
+        var z = ZoneSound()
+        z.mode = .twice
+        let back = try JSONDecoder().decode(ZoneSound.self, from: JSONEncoder().encode(z))
+        #expect(back.mode == .twice)
+    }
+
     @Test func loopRunsUntilTheSafetyLimit() {
         let s = PlaybackSchedule(mode: .loop, gap: 0.5, maxDuration: 120)
         #expect(s.next(elapsed: 100) == .again(after: 0.5))

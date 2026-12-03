@@ -36,15 +36,17 @@ struct SoundSettings: Codable, Equatable, Sendable {
     }
 }
 
-/// Play once, or loop with a fixed 1 s gap until Stop (or the safety stop). Old files' `repeatCount`
-/// ("repeat N times", removed 2026-11-30) decodes as `once`.
+/// Play once, twice (fixed 1 s gap), or loop with a fixed 1 s gap until Stop (or the safety stop).
+/// Old files' `repeatCount` ("repeat N times", removed 2026-11-30) decodes as `once`.
 enum PlaybackMode: String, Codable, Sendable, CaseIterable, Identifiable {
     case once
+    case twice
     case loop
     var id: String { rawValue }
     var label: String {
         switch self {
         case .once: "Play once"
+        case .twice: "Play twice"
         case .loop: "Loop until Stop"
         }
     }
