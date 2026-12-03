@@ -7,7 +7,7 @@ The repo stays public (GPL), but nothing is distributed: the owner builds Releas
 One camera, watched **only through SecuritySpy's RTSP re-stream** (one URL with `cameraNum=` + `auth=<resource token>`, saved in settings.json)
 → on-device **YOLOv9-s** person detection (Core ML, Neural Engine) → **one polygon zone** (feet inside) and
 **one crossing line** (Both / A→B / B→A) → a short chain: score ≥ 0.50 → **second look** ≥ 0.60 on a full-res
-crop → cooldown → per-trigger **built-in tone** on a chosen output (Play once / Loop until Stop)
+crop → cooldown → per-trigger **built-in tone** on a chosen output (Play once / Play twice / Loop until Stop)
 → a **snapshot library** of events that played a sound.
 Main window = the live preview only (drawing pauses while it is hidden); everything else is in a **Settings
 window with a sidebar where each page edits a draft and applies on Save** (Detection and Alarm have
