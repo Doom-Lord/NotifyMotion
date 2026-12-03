@@ -7,8 +7,8 @@
 ## Status
 - Working app on `main`, in daily use on the owner's Mac (SecuritySpy, 1 zone + 1 line, 5 detect fps, armed).
 - **Simplification done** (2026-11-30, Batches 0–6; plan: `git show 790ade7:docs/SIMPLIFY.md`, old code: tag `pre-simplify`): personal use, one stream, 1 zone + 1 line, short chain, Mac tone, 2 entitlements. Tapo hub siren removed afterwards (same day). Numbers below.
-- Mode: **polish and refactor**, personal use. v1.2.0 (build 12) released on GitHub 2026-12-01 at the owner's request (v1.1.0 build 11 and v1.0.0 build 9 on 2026-11-30); releases only when the owner asks, otherwise build Release and copy to /Applications.
-- Tests: 228 in 51 suites (the RTSP integration suite skips without its test server). CI: `.github/workflows/ci.yml` (macos-latest, no Neural Engine → CPU limits in `SteadyStateTests`).
+- Mode: **polish and refactor**, personal use. v1.3.0 (build 13) released on GitHub 2026-12-03 at the owner's request (v1.2.0 build 12 on 2026-12-01, v1.1.0 build 11 and v1.0.0 build 9 on 2026-11-30); releases only when the owner asks, otherwise build Release and copy to /Applications.
+- Tests: 230 in 51 suites (the RTSP integration suite skips without its test server). CI: `.github/workflows/ci.yml` (macos-latest, no Neural Engine → CPU limits in `SteadyStateTests`).
 
 ## Simplification: baseline vs final (owner's Debug build from Xcode, live camera, armed, 5 fps, debug overlay on)
 | | Batch 0 (87b9be8) | Batch 6 (790ade7 + docs) |
@@ -73,6 +73,7 @@ Engineering:
 - 24 h soak on the current build.
 
 ## Recent changes (last 10, newest first)
+- 2026-12-03 v1.3.0 (build 13) released on GitHub with a DMG (owner asked): Play twice; installed in /Applications.
 - 2026-12-03 Alarm "Play" has a third choice, **Play twice** (owner): the sound plays two times with the fixed 1 s gap; saved as `"mode": "twice"` (schema unchanged; an older build reading it falls back to Play once).
 - 2026-12-01 Tests for the Settings session (`SliceEditor` save/revert/refresh, unsaved pages, Detection/Camera Save through real controllers), `DetectionPage.mergedLine` (replaced / missing line) and `SoundController` arm + trigger decisions; `SoundController(sendPlay:)` lets tests record play requests instead of sounding (no behaviour change).
 - 2026-12-01 Post-audit follow-up (no behaviour change): second-look ⓘ and `SecondLook` comments say the person must beat an overlapping animal (carried/ridden objects don't count); `settingsPane` comment points to `goToSettings(_:)`; `zoneFallback` private; `FileImage` drops a load whose task was cancelled.
@@ -82,4 +83,3 @@ Engineering:
 - 2026-12-01 External review, Batch B (dead code): one-time Keychain migration removed after checking the owner's settings.json (no Keychain/Security code left; an old `rememberLogin` just shows the login sheet); RTSPURL keeps only the SecuritySpy `auth=` key (`RTSPKey`, one parse; `user:pass@` still stripped and redacted); no stream role / hub name (log prefix `rtsp:`); ZoneEditorModel simplified (+ first tests); unused methods/parameters gone; `Duration.seconds` in Support. Replay unchanged.
 - 2026-12-01 External review, Batch A (user-visible): second-look crops keep person + COCO animals (a dog can veto, a bicycle/backpack can't; replay unchanged); Settings context menu asks about unsaved edits; Alarm warnings / loop note follow the draft; stale copy (Detector tab, "zone and line", About licences); menu-bar label says muted; removed-output log names the device; FrameHub stats republish only on visible change.
 - 2026-11-30 Sound queue at Default QoS (was User-initiated): `AVAudioPlayerNode.stop()` waits on AVAudioEngine's Default-QoS timer queue, which Xcode flagged as a priority inversion (Hang Risk).
-- 2026-11-30 v1.1.0 (build 11, with the sound-queue QoS fix; first upload was build 10) released on GitHub with a DMG (owner asked); README has a Download section.

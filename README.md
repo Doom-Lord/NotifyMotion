@@ -34,7 +34,7 @@ Copy `build/Build/Products/Release/NotifyMotion.app` to `/Applications`.
 - **Settings** (⌘,): General, Camera, **Detection** (Zone | Line | Detector: draw and tune the zone and the
   line, when the zone counts — Feet inside / Legs inside / Any overlap —, re-arm when empty, line direction,
   confidence, second look, detect rate, debug overlay), **Alarm** (Zone | Line | General: one of 8 built-in
-  tones, volume, output, Play once / Loop until Stop), Snapshots (retention).
+  tones, volume, output, Play once / Play twice / Loop until Stop), Snapshots (retention).
 - Detection always runs on the whole camera picture; after a trigger the title bar shows a "Zone N s" /
   "Line N s" countdown until it can fire again.
 - **Arm / Disarm, Mute, Stop** from the title bar, the menu-bar shield or the Alarm menu. Closing the window
