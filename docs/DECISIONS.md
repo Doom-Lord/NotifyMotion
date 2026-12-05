@@ -71,4 +71,4 @@ One line each; history is in git.
 ## Build / signing
 - **Ad-hoc signing, no notarisation** (no paid Apple account). Hardened runtime on Release only; Debug keeps Xcode's default so the test bundle can be injected.
 - `START_HERE.md` is local-only (git-ignored).
-- **`ARCHS: arm64` stays set** although Xcode recommends removing it (it would make Release universal); `project.yml` sets `xcodeVersion` so the other recommendations don't reappear after every regenerate.
+- **Release is universal (arm64 + x86_64)** (owner, 2026-12-05: to run on an Intel Mac with macOS 15). `project.yml` no longer sets `ARCHS` (Xcode's recommendation, now taken); `xcodeVersion` keeps the other recommendations from reappearing after every regenerate. The FFmpeg xcframework already had an x86_64 slice. Build Release with `-destination 'generic/platform=macOS'`, else `xcodebuild` builds only the host chip. On Intel there is no Neural Engine: Core ML runs YOLOv9-s on CPU/GPU (much more CPU), and HEVC needs a ~2017+ Intel chip for hardware decode. Swift's `Float16` type doesn't exist on x86_64, so the one test that uses it is `#if arch(arm64)`; app code converts FP16 with vImage.

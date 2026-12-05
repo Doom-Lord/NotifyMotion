@@ -26,7 +26,7 @@ settings.json now) and its one-time migration (2026-12-01: an old `rememberLogin
 
 ## Tech stack (do not change without asking)
 - Swift 6 (strict concurrency), SwiftUI app lifecycle, AppKit where SwiftUI can't (preview, overlays, window chrome).
-- Deployment target **macOS 15**, arm64 only. Dev machine: **Mac mini M4, macOS 27.2**. GitHub: `Doom-Lord/NotifyMotion` (public, GPL-3.0-or-later; the `doomlord` login is someone else). Bundle id `com.doomlord.NotifyMotion`.
+- Deployment target **macOS 15**; Release is universal (arm64 + x86_64, build with `-destination 'generic/platform=macOS'`), Debug builds the active arch. Dev machine: **Mac mini M4, macOS 27.2**. GitHub: `Doom-Lord/NotifyMotion` (public, GPL-3.0-or-later; the `doomlord` login is someone else). Bundle id `com.doomlord.NotifyMotion`.
 - **XcodeGen**: `project.yml` is the source of truth; `.xcodeproj` is git-ignored and regenerated.
 - Video: FFmpeg `libavformat` (RTSP demux only, **statically linked**, LGPL) + VideoToolbox decode. TCP only.
 - ML: `Resources/Models/yolov9-s.mlpackage` (FP16, 640×640), post-processing in Swift with vImage/vDSP.

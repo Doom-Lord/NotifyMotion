@@ -73,6 +73,7 @@ Engineering:
 - 24 h soak on the current build.
 
 ## Recent changes (last 10, newest first)
+- 2026-12-05 Release builds are universal, Apple silicon + Intel (owner): `ARCHS` override dropped, README build command uses `-destination 'generic/platform=macOS'`; the `Float16` test is arm64-only. Not yet run on an Intel Mac.
 - 2026-12-03 v1.3.0 (build 13) released on GitHub with a DMG (owner asked): Play twice; installed in /Applications.
 - 2026-12-03 Alarm "Play" has a third choice, **Play twice** (owner): the sound plays two times with the fixed 1 s gap; saved as `"mode": "twice"` (schema unchanged; an older build reading it falls back to Play once).
 - 2026-12-01 Tests for the Settings session (`SliceEditor` save/revert/refresh, unsaved pages, Detection/Camera Save through real controllers), `DetectionPage.mergedLine` (replaced / missing line) and `SoundController` arm + trigger decisions; `SoundController(sendPlay:)` lets tests record play requests instead of sounding (no behaviour change).
@@ -82,4 +83,3 @@ Engineering:
 - 2026-12-01 External review, Batch C (duplication): a NaN/∞ loop limit falls back to 120 s (was NaN / a range end); one `Color(ZoneColor)`, `percentText`, `Geometry.nearestIndex`, CoreAudio `uint32` helper; Library filters once per render; About reads each text file once, when opened; settings schema header read once; `Zone.defaultCooldown`; shared test helpers. Replay unchanged.
 - 2026-12-01 External review, Batch B (dead code): one-time Keychain migration removed after checking the owner's settings.json (no Keychain/Security code left; an old `rememberLogin` just shows the login sheet); RTSPURL keeps only the SecuritySpy `auth=` key (`RTSPKey`, one parse; `user:pass@` still stripped and redacted); no stream role / hub name (log prefix `rtsp:`); ZoneEditorModel simplified (+ first tests); unused methods/parameters gone; `Duration.seconds` in Support. Replay unchanged.
 - 2026-12-01 External review, Batch A (user-visible): second-look crops keep person + COCO animals (a dog can veto, a bicycle/backpack can't; replay unchanged); Settings context menu asks about unsaved edits; Alarm warnings / loop note follow the draft; stale copy (Detector tab, "zone and line", About licences); menu-bar label says muted; removed-output log names the device; FrameHub stats republish only on visible change.
-- 2026-11-30 Sound queue at Default QoS (was User-initiated): `AVAudioPlayerNode.stop()` waits on AVAudioEngine's Default-QoS timer queue, which Xcode flagged as a priority inversion (Hang Risk).

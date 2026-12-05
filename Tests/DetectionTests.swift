@@ -168,6 +168,7 @@ struct YOLOPostprocessTests {
         }
     }
 
+    #if arch(arm64) // Swift's Float16 type does not exist on Intel Macs
     @Test func float16PathMatchesFloat32Path() throws {
         let fixture = try YOLOFixture.load()
         let image = try #require(fixture.images.first { $0.image == "people_pigeons.jpg" })
@@ -182,6 +183,7 @@ struct YOLOPostprocessTests {
         let from32 = p.detectionsFloat(tensor, anchors: n, geometry: image.geometry)
         #expect(from16 == from32)
     }
+    #endif
 
     @Test func classWiseNMS() {
         typealias C = YOLOPostprocessor.Candidate

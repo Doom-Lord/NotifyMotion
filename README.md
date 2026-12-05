@@ -9,22 +9,22 @@ No video recording, no cloud, no account, no telemetry; it works with the intern
 
 ## Download
 The latest DMG is on the [Releases page](https://github.com/Doom-Lord/NotifyMotion/releases/latest)
-(Apple silicon, macOS 15 or later). Open it and drag NotifyMotion to Applications. The app is ad-hoc signed
+(macOS 15 or later). Open it and drag NotifyMotion to Applications. The app is ad-hoc signed
 and not notarised: the first time, open it once, click Done, then System Settings → Privacy & Security →
 **Open Anyway** (or `xattr -dr com.apple.quarantine /Applications/NotifyMotion.app`). Check the download with
 `shasum -a 256` against the release's `SHA256SUMS.txt`. Or build it yourself (below).
 
 ## Requirements
-- A Mac with Apple silicon, macOS 15 or later; to build: Xcode 16 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
+- A Mac with macOS 15 or later, Apple silicon or Intel (one universal app; on Intel the detector runs on the CPU/GPU, so it uses noticeably more CPU); to build: Xcode 16 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
 - [SecuritySpy](https://www.bensoftware.com/securityspy/) with the camera added (this Mac or another on the LAN).
   NotifyMotion only reads SecuritySpy's RTSP re-stream; it never connects to the camera itself.
 
 ## Build and install
 ```sh
 xcodegen generate
-xcodebuild -project NotifyMotion.xcodeproj -scheme NotifyMotion -configuration Release -derivedDataPath build build
+xcodebuild -project NotifyMotion.xcodeproj -scheme NotifyMotion -configuration Release -destination 'generic/platform=macOS' -derivedDataPath build build
 ```
-Copy `build/Build/Products/Release/NotifyMotion.app` to `/Applications`.
+Copy `build/Build/Products/Release/NotifyMotion.app` to `/Applications`. The generic destination makes it universal (Apple silicon + Intel); without it `xcodebuild` builds only for this Mac's chip.
 
 ## Use
 - **Camera**: on first launch a sheet asks for the URL from SecuritySpy's **Window → URL Generator** (H.264 RTSP,
